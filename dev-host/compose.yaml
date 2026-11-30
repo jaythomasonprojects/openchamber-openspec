@@ -1,0 +1,25 @@
+name: openspec-dev-host
+
+services:
+  openchamber:
+    build:
+      context: .
+      args:
+        USER_ID: ${DEV_HOST_UID:-1000}
+        GROUP_ID: ${DEV_HOST_GID:-1000}
+    ports:
+      - "127.0.0.1:${DEV_HOST_PORT:-57124}:3000"
+    environment:
+      # Docker needs a wildcard container bind; the published host port stays loopback-only.
+      OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN: "true"
+    volumes:
+      - ..:/extension:ro
+      - ./workspace:/workspace
+      - config:/home/node/.config
+      - share:/home/node/.local/share
+      - state:/home/node/.local/state
+
+volumes:
+  config:
+  share:
+  state:
