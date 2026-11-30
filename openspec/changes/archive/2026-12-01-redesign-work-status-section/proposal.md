@@ -8,6 +8,13 @@ open the full Change view when work is needed.
 
 ## What Changes
 
+Completion covers the compact section described here and the user's explicit acceptance of its
+matching candidate. Config/spec authoring (`project-actions-for-config-and-specs`), Board filtering
+(`add-board-filtering`) and later tracking enhancements (`improve-change-tracking`) are separate
+changes, not completion dependencies. tasks.md records the user's explicit confirmation that
+verification, deployment and installation are complete, and their authorisation to archive.
+Superseded feedback rounds were not marked accepted by consolidation.
+
 - Use a non-expandable list modelled on the host's Subagents section. Each row has session activity
   at the left, the change name and a compact ghost `Open` icon button at the right.
 - Show compact muted task-completion text below the name, percentage at the right and a thin

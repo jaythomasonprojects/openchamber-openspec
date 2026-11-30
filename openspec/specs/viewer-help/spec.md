@@ -7,18 +7,24 @@ control.
 
 ## Requirements
 
-### Requirement: Open quickstart from the board header
+### Requirement: Open quickstart from the board bottom bar
 
-The board SHALL expose a circled question-mark help button in its content header, styled like
-OpenChamber's Walkthrough help control; change detail SHALL NOT show help. It SHALL have the
-accessible name and tooltip `OpenSpec quickstart`, support keyboard activation and open exactly
-`https://openspec.dev/docs/quickstart` through the host's URL-opening facility. Help SHALL remain
-available when no project is selected or the board has a load error. Activating help SHALL NOT
-navigate the extension iframe away, compose a prompt or change OpenSpec data.
+The board SHALL expose a circled question-mark help button in its bottom bar, after settings, styled
+like OpenChamber's Walkthrough help control; change detail SHALL NOT show help.
+
+#### Scenario: Apply the open quickstart from the board bottom bar constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+It SHALL have the accessible name and tooltip `OpenSpec quickstart`, support keyboard activation and
+open exactly `https://openspec.dev/docs/quickstart` through the host's URL-opening facility. Help
+SHALL remain available when no project is selected or the board has a load error. Activating help
+SHALL NOT navigate the extension iframe away, compose a prompt or change OpenSpec data.
 
 #### Scenario: Open help from the board
 
-- **WHEN** the user activates help on the board, in the sidebar or expanded page
+- **WHEN** the user activates help in the board's bottom bar, in the sidebar or expanded page
 - **THEN** the host receives the quickstart URL and the board retains its content
 - **AND** opening change detail exposes no redundant help control
 

@@ -37,17 +37,19 @@ and metadata byte bounds SHALL apply to the metadata read.
 
 ### Requirement: Cards and detail show the same read-only badges
 
-Each card SHALL show neutral affected-area badges beneath its title. Detail SHALL show the same
-badges in a row below the change name and above the goal, wrapping when needed. Badges SHALL
-preserve labels and metadata order, render labels as text, and have no action. The viewer SHALL hide
-the group when the list is empty. The existing stage badge SHALL retain its meaning and appearance.
+Each card SHALL show neutral affected-area badges beneath its goal, following the title. Detail
+SHALL show the same labels as the value of its `Labels` property, after `Goal`, wrapping when
+needed. Badges SHALL preserve labels and metadata order, render labels as text, and have no action
+of their own; editing labels in detail follows `change-metadata-editing`. The viewer SHALL hide the
+card's group when the list is empty. The existing stage badge SHALL retain its meaning and
+appearance.
 
 #### Scenario: Show areas on both surfaces
 
 - **WHEN** the user views a card and opens its detail
 - **THEN** both surfaces show the recorded areas in the same order
-- **AND** the card places them beneath the title and detail places them below the change name
-- **AND** badges do not change workflow stage, task counts, or search behaviour
+- **AND** the card places goal above labels, as in detail's `Goal` then `Labels` properties
+- **AND** badges do not change workflow stage or task counts
 
 #### Scenario: Fit long labels and narrow layouts
 

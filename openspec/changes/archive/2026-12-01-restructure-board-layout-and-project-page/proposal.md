@@ -5,17 +5,23 @@
 The 1.3.0 release reworks the panel around a layout agreed through three mockup rounds: fixed top
 and bottom bars on every view, a project page for specs and project facts, archived changes on the
 board, every workflow runnable in the current chat, a new chat or a new worktree, editable goals and
-labels, live session icons, and a small settings dialog. The board today crowds its controls into
-one header row, hides project-wide specs and archived changes, offers new-worktree only for Apply,
-and shows goals and labels read-only. This change delivers that design on `dev` and adds the Docker
-development host the release is verified in.
+labels, live session icons, and a small settings dialog. This change unifies navigation and makes
+project information, archived changes and workflow destinations accessible. It delivers that design
+on `dev` and adds the Docker development host the release is verified in.
 
 ## What Changes
 
-Release scope: 1.3.0 is an incremental step towards the wider redesign. The unfinished Board filter
-entry point is not mounted while `SHOW_BOARD_FILTER` in `src/panel/release-features.ts` is false.
-Search and Collapse all/Expand all remain. Project authoring entry points are deferred separately;
-read-only Config/Specs inspection remains available.
+Release scope: the Board filter entry point is not mounted while `SHOW_BOARD_FILTER` in
+`src/panel/release-features.ts` is false. The separate `add-board-filtering` change owns filtering
+requirements, implementation and review. Search and Collapse all/Expand all remain. Config/spec
+authoring belongs to `project-actions-for-config-and-specs`; read-only Config/Specs inspection
+remains available.
+
+Completion covers this implemented redesign and the user's explicit acceptance of its matching
+candidate. Filter, config/spec authoring and the separate Work Status redesign are not completion
+dependencies. tasks.md records the user's explicit confirmation that verification, deployment and
+installation are complete, and their authorisation to archive. Retiring old feedback rounds alone
+does not establish acceptance.
 
 - **BREAKING:** Require OpenSpec 2.0 or later. `openspec list --archived` and
   `openspec version --json` are missing from 1.x; no fallback is planned. README states the floor.
@@ -94,9 +100,9 @@ Decisions recorded with the user:
 - The settings dialog shows no OpenCode version, so the service needs no new executable.
 - Live checks run in the Docker host. No real-host test file is added.
 
-Out of scope: filter options, working project actions (generate specs, create or update config),
-text after the session icon, links between specs and the changes that touch them, the Work Status
-section.
+Out of scope: Board filtering (`add-board-filtering`), working project actions
+(`project-actions-for-config-and-specs`), text after the session icon, links between specs and the
+changes that touch them, and the Work Status section (`redesign-work-status-section`).
 
 ## Capabilities
 

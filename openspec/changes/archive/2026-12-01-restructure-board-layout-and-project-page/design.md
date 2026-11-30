@@ -2,18 +2,24 @@
 
 ## 1.3.0 release scope
 
-Keep the Board filter implementation, but gate its mounting with `SHOW_BOARD_FILTER` in
+Keep the inert Board Filter placeholder hidden with `SHOW_BOARD_FILTER` in
 `src/panel/release-features.ts`. A false flag creates no control, popup, keyboard stop or accessible
-entry point. Re-enabling is one constant change after implementation and review, not a setting or
-CSS override. Project Config/Specs remain read-only; their authoring actions have their own flag.
+entry point. Changing the flag alone would expose a no-op, not working filtering.
+`add-board-filtering` owns the feature's requirements, implementation and review.
+
+Project Config/Specs remain read-only; `project-actions-for-config-and-specs` owns authoring and its
+separate release flag. Neither deferred feature blocks this redesign's completion. Recorded
+implementation and automated evidence are in tasks.md, together with the user's explicit
+confirmation of current-candidate verification, deployment and installation, and authorisation to
+archive.
 
 ## Context
 
 See proposal.md for motivation. The specs under `specs/` define behaviour; this file covers how.
 
-- The panel mounts two views from `src/panel/controller.ts`: the board (`board-view.ts`) and change
-  detail (`detail-view.ts`). The board grows the page and the page scrolls. Detail is already a
-  full-height column with its own scrolling content and a footer.
+- The panel mounts Board, Change and Project views from `src/panel/controller.ts`, using
+  `board-view.ts`, `detail-view.ts` and `project-view.ts`. Each uses the shared full-height shell
+  with fixed bars and an inner content scroller.
 - `src/panel/resources.ts` retains task and document reads per directory, root, planning target and
   change until Refresh or a context change, within a 4 MiB budget.
 - The service (`src/service/http.ts`, `src/service/openspec.ts`) checks the root and planning target
@@ -21,8 +27,8 @@ See proposal.md for motivation. The specs under `specs/` define behaviour; this 
   except for setup and setting writes. Detail documents are read by the service from the paths
   `status --change` reports (`documentsFor`, `readDocument`); goal and labels come from
   `.openspec.yaml` (`metadataFor`).
-- Apply's destination menu (`src/panel/primary-action.ts`, `mountMenu`) and new-worktree launch
-  (`src/panel/worktree.ts`, `host.startSession`) exist for Apply only.
+- Shared workflow controls and the destination launcher use `src/panel/workflow.ts`,
+  `src/panel/worktree.ts` and `host.startSession` for the per-stage workflows.
 - The combined release uses SDK 2.7.3 and a matched development host. The Work Status contribution
   sets that supported host/SDK requirement; the board also uses storage, generation, attachment and
   session/worktree APIs from the same SDK.

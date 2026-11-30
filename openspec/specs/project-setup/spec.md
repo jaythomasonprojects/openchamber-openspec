@@ -1,0 +1,93 @@
+# project-setup Specification
+
+## Purpose
+
+Let users set up OpenSpec and install OpenCode skills through the installed CLI, from Settings.
+
+## Requirements
+
+### Requirement: The board directs project setup to Settings
+
+When the selected project has no OpenSpec root and nothing named `openspec` at its top level, the
+board SHALL show a shared native top alert telling the user to open Settings to set it up, not a
+setup button.
+
+#### Scenario: Setup availability follows the existing root and context checks
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Settings SHALL offer `Set up OpenSpec` without a Project heading only for that same absent-root
+state. When `openspec` exists but is not a usable root, the board SHALL show its existing error
+instead and Settings SHALL NOT offer setup. With no selected project, Settings SHALL NOT offer
+setup.
+
+#### Scenario: Project without OpenSpec
+
+- **WHEN** the selected project has no `openspec` folder
+- **THEN** a native board alert directs the user to Settings
+- **AND** Settings offers `Set up OpenSpec` without a Project heading
+
+#### Scenario: Broken planning link
+
+- **WHEN** the project's `openspec` is a dangling link
+- **THEN** the board shows the planning error and Settings does not offer `Set up OpenSpec`
+
+#### Scenario: An established planning root disappears
+
+- **WHEN** a fresh listing confirms the root is absent while Project or Change is open
+- **THEN** the obsolete planning scope and retained view are invalidated
+- **AND** the board shows its setup alert, with setup available only through Settings
+
+### Requirement: Setup is confirmed before anything is written
+
+Activating `Set up OpenSpec` SHALL close Settings and open the existing confirmation dialog that
+names the project folder and states that it creates an `openspec` folder with a config file, a
+changes folder and a specs folder, and installs OpenCode skills. It SHALL state that the CLI may
+install skills for the account. The dialog SHALL offer `Cancel` and `Set up` and support Escape.
+Nothing SHALL be written before `Set up`. A context change SHALL invalidate an open dialog.
+
+#### Scenario: Cancel setup
+
+- **WHEN** the user opens the dialog and activates `Cancel` or presses Escape
+- **THEN** the dialog closes and the project is unchanged
+
+#### Scenario: Context changes while confirming
+
+- **WHEN** the selected project changes while the dialog is open
+- **THEN** the dialog cannot set up either project
+
+### Requirement: Confirmed setup initialises OpenSpec and installs OpenCode skills
+
+Confirming SHALL initialise OpenSpec in the originating project and install OpenCode skills through
+the installed CLI, then reload the board. Existing path/context safeguards and uncertain-outcome
+reconciliation SHALL remain unchanged.
+
+#### Scenario: Set up a project
+
+- **WHEN** the user confirms setup for a project without OpenSpec
+- **THEN** the project gains `openspec/`, the CLI installs its selected OpenCode skills, and the
+  board shows its empty state for a project with no changes
+- **AND** the CLI controls skill location, including account-wide installation where supported
+
+#### Scenario: Setup is rejected before writing
+
+- **WHEN** setup reports an error before writing
+- **THEN** the confirmation dialog shows the error and setup is not retried automatically
+
+#### Scenario: Setup outcome unknown
+
+- **WHEN** the setup response is lost after dispatch
+- **THEN** the viewer reads a fresh listing for the original project and does not dispatch setup
+  again
+
+### Requirement: Missing skills are explained after setup
+
+If skill discovery reports missing workflows after setup, Project SHALL show its existing
+missing-skills guidance. Setup SHALL NOT force a different CLI profile or run another installation.
+
+#### Scenario: The installed profile omits a workflow
+
+- **WHEN** setup succeeds but the CLI profile omits a workflow such as Verify
+- **THEN** Project explains the missing skill through its existing guidance
+- **AND** available workflow actions remain enabled

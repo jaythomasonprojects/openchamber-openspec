@@ -1,0 +1,164 @@
+# change-metadata-editing Specification
+
+## Purpose
+
+Let users edit an active change's goal and labels in place from the change view, or generate them
+with their Small Model, without opening the metadata file.
+
+## Requirements
+
+### Requirement: Goal edits in place without changing its field
+
+For an active change, `Goal` SHALL keep one SDK multiline field mounted, with its own label above.
+
+#### Scenario: Apply the goal edits in place without changing its field constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Unfocused it SHALL show all wrapped content at its natural height, with no cut-off text. Focused it
+SHALL show the full wrapped content plus exactly one empty visual row and grow with the text,
+without a resize handle. Only the field's own growth SHALL move neighbouring rows; its label SHALL
+stay above the field. Focus SHALL not replace the field, add a heading or move the caret. There
+SHALL be no pencil or edit button. Enter or moving focus away SHALL save the trimmed text; Escape
+SHALL cancel without saving. An empty goal SHALL show the placeholder
+`Empty. Click to write a goal, or use the wand.`
+
+Goal/Labels SHALL be inside the existing document-content scroller, not its fixed header. Their
+natural height SHALL add scrollable content without pushing the footer outside the viewport.
+
+#### Scenario: Edit a goal
+
+- **WHEN** the user activates the goal, types new text and presses Enter
+- **THEN** editing ends in the same field, and the new goal shows in the change view and on the card
+
+#### Scenario: Cancel an edit
+
+- **WHEN** the user edits the goal and presses Escape
+- **THEN** editing ends in the same field and the goal is unchanged
+
+### Requirement: Labels edit in place as chips
+
+For an active change, the outlined `Labels` box SHALL show vertically centred chips with visible
+remove affordances and an input, without an `Edit labels` button.
+
+#### Scenario: Apply the labels edit in place as chips constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Activating it SHALL show matching labels used in this project that the change lacks. A new typed
+label SHALL have an `Add label` option below the suggestions. Choosing that option, choosing a
+suggestion or typing a label and pressing Enter SHALL add it; a chip's remove control SHALL remove
+it. Moving focus away SHALL save; Escape SHALL cancel. Suggestions SHALL come from the labels on
+loaded active and archived changes. The Add label input SHALL retain the same inner padding as other
+SDK fields and occupy its own full-width row when revealed. With existing chips and an empty draft,
+the row SHALL collapse while not editing, using zero height and clipped overflow rather than
+display:none. The input SHALL stay mounted and in the native tab order. Tapping the box outside
+buttons or tabbing to the input SHALL reveal it and focus the caret. Existing remove and suggestion
+buttons SHALL retain their behaviour. An input with text or a box with no chips SHALL keep the Add
+label row visible. Save, Escape and empty-draft blur SHALL collapse it again when chips exist,
+preserving existing focus restoration. Only the row's own natural height SHALL change; chip layout
+and the field label SHALL remain stable. No separate reveal button or disclosure state is required.
+
+Ordinary renders SHALL retain chip controls when their labels and effective disabled state have not
+changed, including when keyboard focus is on Remove before input editing begins.
+
+#### Scenario: Preserve a focused Remove control
+
+- **WHEN** the user tabs to a chip's Remove button without starting input editing
+- **AND** an activity or ordinary metadata render leaves the labels and disabled state unchanged
+- **THEN** the same Remove button stays mounted and focused, with add/remove behaviour unchanged
+
+#### Scenario: Reveal with touch or keyboard
+
+- **WHEN** a change has labels and an empty draft outside editing
+- **THEN** its Add label row is collapsed but its input remains in the tab order
+- **WHEN** the user taps the box outside a button or tabs to that input
+- **THEN** the row expands with the caret focused, without replacing the field or shifting the chips
+
+#### Scenario: Cancel and resume adding
+
+- **WHEN** the user presses Escape while editing labels
+- **THEN** edits are cancelled and the empty Add label row collapses if chips remain
+- **AND** focus follows the existing input-restoration behaviour
+- **WHEN** the user types into that restored input or focuses it afresh
+- **THEN** the row expands before accepting the draft
+
+#### Scenario: Add a suggested label
+
+- **WHEN** the user activates labels on a change and chooses `backend` from the suggestions
+- **THEN** `backend` is added and shows in the change view and on the card after saving
+
+#### Scenario: Create a new label
+
+- **WHEN** the user types `billing`, which no change uses, and presses Enter
+- **THEN** `billing` is added to the change
+
+### Requirement: Metadata uses stacked SDK fields
+
+Goal and Labels SHALL use the same SDK field labels, typography, padding, radius and control sizes
+as New change.
+
+#### Scenario: Apply the metadata uses stacked SDK fields constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Each label SHALL sit above its field, with the standard small ghost wand button at the right end of
+that label row. There SHALL be no shared label column or property grid, no compacted icon buttons
+and no normal-field metric overrides.
+
+Goal SHALL use the SDK textarea itself, with content sizing and its focus-only spare row. Labels
+SHALL use one SDK-styled composite surface around the chips and the normal SDK Add label input,
+without a second inner frame. Chip and suggestion behaviour SHALL remain unchanged. Save
+confirmations, unconfirmed saves, generation failures and other operational feedback SHALL use
+host-native toasts, with errors persistent until dismissed and success/info timed.
+
+#### Scenario: Show an editing error
+
+- **WHEN** a metadata save or generation fails at a narrow width
+- **THEN** a host-native error toast shows the failure, without a field warning
+- **AND** chip editing has no visible Enter/Escape instruction
+
+### Requirement: Wands generate goals and labels with the Small Model
+
+`Goal` and `Labels` SHALL each show a wand button with the tooltip
+`Generate goal with your small model` or `Generate labels with your small model`. Activating it
+SHALL generate the value with the user's Small Model from the change's proposal, and from its goal
+for labels, then save it without a review step. While pending, its wand SHALL show native loading
+feedback and the field SHALL remain locked.
+
+#### Scenario: Generate a goal
+
+- **WHEN** the user activates the goal wand on a change with a proposal
+- **THEN** the wand shows loading feedback, then the saved goal appears and a native toast confirms
+  it
+
+#### Scenario: No Small Model
+
+- **WHEN** the host reports that no Small Model is available
+- **THEN** the property keeps its previous value and shows that a Small Model must be set in
+  OpenChamber
+
+### Requirement: Metadata saves are bound to a fresh active context
+
+Saving a goal or labels SHALL write only that change's `goal` or `affected_areas` metadata,
+preserving its other metadata. A save SHALL be rejected when the project, root or change no longer
+matches, or the change is no longer active. A failed save SHALL keep the previous value and show the
+error. A lost or unknown outcome SHALL be reconciled with a fresh read without retrying the save.
+
+#### Scenario: Change archived before saving
+
+- **WHEN** a change is archived after the change view opened and the user saves its goal
+- **THEN** no metadata is written and the change view reports the change as no longer available
+
+### Requirement: Archived changes are not editable
+
+Archived changes SHALL show a read-only Goal field and plain label badges beneath their stacked
+labels, with no wand and no editing.
+
+#### Scenario: Open an archived change
+
+- **WHEN** the user opens an archived change and activates its goal
+- **THEN** nothing becomes editable

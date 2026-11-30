@@ -6,11 +6,16 @@ Gate mounting of the config/spec authoring split controls with `SHOW_PROJECT_AUT
 `src/panel/release-features.ts`. False creates no buttons, menus or accessible/keyboard entry
 points. Keep the workflow code and read-only document tabs. Tests requiring those entry points are
 explicitly skipped with the constant as their reason; document/service/contract coverage runs.
-Re-enable with one constant change after the deferred authoring work is complete and reviewed. The
-same flag gates `/project/config` presence reads. Only the separate read-only
-`/project/config/document` and Specs reads remain on Project open/Refresh while authoring is hidden.
+Re-enabling requires explicit user approval, restoration of the entry-point-dependent tests and
+adaptation of the hidden-release assertions, not just a constant change. The same flag gates
+`/project/config` presence reads. Only the separate read-only `/project/config/document` and Specs
+reads remain on Project open/Refresh while authoring is hidden.
 
-## Round-two presentation refinement
+Read-only Project presentation acceptance belongs to the foundation. This change's open authoring
+review, re-enable verification and explicit user acceptance are consolidated in tasks.md and do not
+block either redesign.
+
+## Shared Project presentation
 
 Use the foundation's shared SDK banner only for missing skills. Operational read failures use
 host-native toasts and the existing Refresh control, with no local error panel or scoped retry
@@ -22,7 +27,8 @@ first, initially selected, then Specs with its count. Its scoped retained reads 
 expansion and survive ordinary reopen/refresh without replacing the view shell. Keep the separate
 Board title caret and shared Project/Change back. Scope and destination guards are unchanged.
 Split-button edge styles target only triggers, not menu items. No new component framework or runtime
-dependency. Candidate verification waits for manual inspection and explicit approval.
+dependency. The recorded read-only verification remains valid evidence for that release scope, not
+acceptance of enabled authoring.
 
 ## Context
 
@@ -205,9 +211,12 @@ planning, including when host setup does not share uncommitted source-checkout p
 
 ## Migration Plan
 
-Apply after the board foundation. Replace its inert footer test with active project-action
-expectations, retaining its other project-view tests. Extend existing tests only, rebuild both
-tracked bundles after protocol changes and update existing README workflow guidance. The lead owns
-consolidated full checks, three-browser evidence and authorised development-host checks. Rollback
-restores the previous prompt/control/protocol and rebuilds both bundles; no persisted config/spec
-migration is needed.
+Use the integrated board foundation. After explicit re-enable approval, restore the authoring tests
+and adapt the hidden-release assertions and read-only integration cases to exercise active actions,
+while retaining Config/Specs regression coverage. Extend existing tests only, rebuild affected
+tracked bundles after protocol changes and keep README guidance aligned with the enabled feature.
+
+The open tasks require current full checks, three-browser and CLI-floor evidence, authorised
+development-host checks and the user's explicit acceptance. Historical authoring passes do not close
+those tasks. Rollback hides the authoring entry points and rebuilds the affected bundles; no
+persisted config/spec migration is needed.

@@ -1,0 +1,273 @@
+# session-change-section Specification
+
+## Purpose
+
+Show the current session's automatically linked change, session activity and task progress in Work
+Status. Open the full Change view for workflows rather than duplicating them in the section.
+
+## Requirements
+
+### Requirement: Contribute a project-gated Work Status section
+
+The extension SHALL contribute `OpenSpec` only when a project is open. It SHALL follow the shown
+session and rebuild from current scoped data when reopened. Session/project replacement SHALL
+invalidate old responses and mounted rows.
+
+#### Scenario: Switch sessions
+
+- **WHEN** another session opens while Work Status remains mounted
+- **THEN** the section follows that session and ignores late responses for its predecessor
+
+### Requirement: Track automatically with exact directory coverage
+
+Tracking SHALL be scoped to project, checkout, OpenSpec root, planning target and session.
+
+#### Scenario: Apply the track automatically with exact directory coverage constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+The section SHALL resolve at most one active change: the first matching extension-owned change item,
+otherwise the session's exact worktree name. It SHALL not parse titles or conversation text.
+
+The snapshot project, session record's project/directory/id and attached item's directory/root/
+planning/change identity SHALL match. The exact directory's coverage SHALL be ready before inferring
+either a link or its absence. Aggregate project topology errors SHALL not override ready directory
+coverage. Missing, loading or errored directory coverage SHALL not become empty success.
+
+#### Scenario: Attached change
+
+- **WHEN** an authoritatively covered session has a matching scoped item for `add-login`
+- **THEN** the section shows `add-login` if it is in the fresh active listing
+
+#### Scenario: Aggregate topology failure
+
+- **WHEN** the aggregate sessions snapshot is in error but this exact directory's coverage is ready
+- **THEN** the matching session and change item remain usable without weakening identity checks
+
+#### Scenario: Unknown coverage
+
+- **WHEN** the exact directory's session metadata is still loading or failed
+- **THEN** inference stays pending or unavailable, not a saved empty list
+
+#### Scenario: Worktree fallback
+
+- **WHEN** there is no matching item and the session's worktree name equals an active change
+- **THEN** that change is shown without suffix stripping
+
+### Requirement: Remove manual tracking and workflows
+
+The section SHALL have no Track/Untrack UI, picker, saved manual-list precedence, workflow buttons,
+workflow menus, inline creation forms, row disclosures or Collapse/Expand all controls. It SHALL not
+read, write or delete legacy manual-tracking storage. Existing keys SHALL remain untouched and
+ignored. The board's own workflows, creation and stage-collapse controls remain outside this change.
+
+#### Scenario: Legacy manual list
+
+- **WHEN** a session has an old saved list different from its current automatic link
+- **THEN** the section uses automatic tracking and does not access the saved list
+
+#### Scenario: No matching change
+
+- **WHEN** no automatic change link or exact worktree fallback exists
+- **THEN** the section is empty, with no control to add a manual link
+
+### Requirement: Display only active automatic changes
+
+Automatic tracking SHALL be intersected with the fresh active listing. Cached or legacy data SHALL
+not reintroduce archived, deleted or unrelated changes.
+
+#### Scenario: Change archived
+
+- **WHEN** the automatic change leaves the active listing
+- **THEN** its row disappears without a storage mutation
+
+### Requirement: Show non-expandable activity and progress rows
+
+Each tracked change SHALL have one name row: observed session activity icon at the left, truncated
+change name, and one compact ghost icon button named `Open` at the right.
+
+#### Scenario: Apply the show non-expandable activity and progress rows constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+There SHALL be no row expansion, stage dot, stage workflow, goal or hidden detail strip.
+
+Under the name, a more compact muted line SHALL show `C of T tasks complete` at the left and task
+percentage at the right, with the shared SDK check icon at 100%. A thin progress bar SHALL follow.
+With zero tasks, the whole progress block (task text, percentage and bar) SHALL be hidden, leaving
+only activity, name and Open. It SHALL appear as soon as the scoped counts show at least one task.
+The shared progress treatment SHALL supply percentage, completion check, theme colours and
+accessibility when shown.
+
+#### Scenario: Complete change
+
+- **WHEN** the tracked change has one completed task out of one
+- **THEN** its compact line reads `1 of 1 tasks complete`, with the 100% check and a full bar
+
+#### Scenario: Tasks added to a taskless change
+
+- **WHEN** a tracked change has zero tasks
+- **THEN** only its activity, name and Open are shown, with no progress caption, percentage or bar
+- **WHEN** a subsequent scoped read reports at least one task
+- **THEN** its progress block appears with those counts
+
+#### Scenario: Long name
+
+- **WHEN** a name exceeds the available width
+- **THEN** it truncates before Open wraps, while task text and percentage remain on their own line
+
+### Requirement: Activity reflects the shown session
+
+The activity icon SHALL reuse the running play, waiting pause and failed alert treatment, with
+neutral idle/unknown indicators. Running includes retries; waiting includes questions and
+permissions. Idle SHALL not imply task completion. Activity SHALL update from the scoped session
+subscription without reading the board or reloading task progress.
+
+#### Scenario: Session becomes idle
+
+- **WHEN** the shown session stops running
+- **THEN** its row's activity changes without a board-wide read
+
+### Requirement: Keep header navigation, Refresh and an honest empty state
+
+The header SHALL show a tracked count, New change, Open board and Refresh, or an
+unavailable/loading/empty state as appropriate.
+
+#### Scenario: Apply the keep header navigation, Refresh and an honest empty state constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+With no automatic tracked changes in a session it SHALL show `Nothing tracked` and
+`No changes tracked in this session.`. New change SHALL use the scoped mailbox to open the board's
+existing creation dialogue, requiring a fresh ready scope. Open board SHALL only require a directory
+and reveal the rail through the SDK without a mailbox action. Neither SHALL restore manual tracking.
+
+Extension-owned labels, tooltips and accessible names SHALL use sentence case, including
+`New change`, `Open board`, `Refresh` and `Open`. Literal change names and attached label data SHALL
+retain their spelling; mailbox actions, storage values and any dispatched prompts SHALL remain
+unchanged.
+
+#### Scenario: Create from the header
+
+- **WHEN** New change is activated in a ready scope with no automatic change link
+- **THEN** the matching rail opens its existing creation dialogue without a board reload or an
+  automatic create operation
+
+#### Scenario: Project has no OpenSpec root
+
+- **WHEN** a listing confirms that the project has no OpenSpec root
+- **THEN** the section shows its normal empty state without an error toast or retained change rows
+- **AND** New change is disabled without a ready scope, while Open board remains available
+- **AND** broken roots and genuine read failures still report errors
+
+### Requirement: Read progress from the scoped listing
+
+Task counts SHALL come from the fresh scoped active listing. The section SHALL fetch neither task
+contents, per-change planning status nor board-wide summaries. Section-only workflow summary
+projections and prompt builders SHALL be removed.
+
+#### Scenario: One tracked among many
+
+- **WHEN** the project has many active changes
+- **THEN** one scoped listing supplies progress without per-change summary or task reads
+
+### Requirement: Refresh on context and finished turns
+
+Reads SHALL occur on mount, session/project replacement, explicit Refresh and a completed turn of
+the shown session. Initial signals SHALL coalesce; reads SHALL not overlap and SHALL retain at most
+one queued refresh. Session snapshots SHALL trigger another read only when automatic tracking
+changes or pending coverage resolves. There SHALL be no polling or visibility-triggered reads.
+
+#### Scenario: Other session finishes
+
+- **WHEN** another session finishes a turn
+- **THEN** this section does not read
+
+### Requirement: Keep display-only stale counts
+
+While a read is pending or fails, available prior counts SHALL remain explicitly labelled
+`Last known` and non-actionable.
+
+#### Scenario: Apply the keep display-only stale counts constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+The optional display cache SHALL retain at most 50 full-context snapshots in memory and supported
+device storage. Cached data SHALL never enable Open or cross project/session/checkout/root/planning
+boundaries.
+
+Restored rows SHALL be filtered to the current automatic selection. Unsupported or failed device
+storage SHALL not prevent live reads, and SHALL not cause an instance-storage fallback.
+
+#### Scenario: Failed listing
+
+- **WHEN** a refresh fails after progress was shown
+- **THEN** a persistent native error toast reports the failure, last-known progress remains marked
+  stale, Open is disabled and Refresh remains available
+
+### Requirement: Open the main-panel Change view through the SDK
+
+Open SHALL reveal the existing rail panel and select the requested active change only within a
+matching project, session, checkout, root and planning target.
+
+#### Scenario: Apply the open the main-panel Change view through the SDK constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+It SHALL use the SDK and the scoped consume-once mailbox, without a new permission, browser HTTP or
+cross-frame DOM access.
+
+Already loaded matching boards SHALL not reload their listing; a newly opened board SHALL use its
+normal initial load. A stale or unavailable target SHALL require Refresh rather than force a
+board-wide read. Full-screen extension pages SHALL not be opened by this action.
+
+Requests SHALL be bounded, latest-wins per scope, consumed once, cancellable by id and expiring.
+Failed or lost replies SHALL not cause automatic retries. The scaffold handoff SHALL use the same
+scoped consume-once path; board creation itself is unchanged.
+
+#### Scenario: Open a tracked change
+
+- **WHEN** Open is activated on a live row and the matching board is already loaded
+- **THEN** its Change view opens without another board listing
+
+#### Scenario: Context differs
+
+- **WHEN** the board cannot match the originating scope
+- **THEN** it keeps its current selection and reports the failure
+
+### Requirement: Preserve native geometry and mounted controls
+
+Retain desktop 13px text/icons, a 24px header minimum with 2px following gap and 26px name-row
+minimum. All right-side controls SHALL use the pinned host Context sources' 13px glyph and 2px
+padding, with no border or text-button label slot, giving a 17×17px desktop hit box.
+
+#### Scenario: Apply the preserve native geometry and mounted controls constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+Header controls SHALL have a 4px gap. Their boxes SHALL share the percentage/bar's right edge and be
+vertically centred. Coarse-pointer control padding SHALL be 8px, giving a 29×29px box with the same
+13px glyph. Touch SHALL retain the 36px header minimum, 6px gap, 44px row minimum and 16px activity
+icons. The progress caption SHALL use the SDK default `0.75rem` for task text and percentage,
+matching cards and the Change Tasks tab, with a 3px progress bar. The name row SHALL use pinned
+Context sources' 8px desktop / 12px touch gap, including the space between the truncated name and
+Open.
+
+The total body inset SHALL match pinned Context sources: 4px desktop and 10px touch. Because the
+host iframe wrapper already supplies 4px side margins, the guest root SHALL add zero desktop padding
+and 6px horizontal touch padding, with no vertical root padding. The host-owned touch card SHALL
+supply its existing tint and 2px vertical padding; no duplicate card SHALL be added. Header text,
+row activity and progress SHALL share one left edge; header controls, Open, percentage and bar SHALL
+share one right edge. There SHALL be no per-row progress indent or article top margin.
+
+The progress line adds its natural height beneath the name only when tasks exist. Host gutters,
+status-only automatic scrollbar gutter and auto-height reporting SHALL remain intact. Long names
+SHALL fit narrow widths without horizontal overflow. Theme changes and ordinary reads SHALL keep
+keyed row controls and focus. Tooltips SHALL honour the extension preference, with accessible names
+retained when hints are disabled.

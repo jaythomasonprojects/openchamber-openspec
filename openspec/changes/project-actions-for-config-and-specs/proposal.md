@@ -2,8 +2,9 @@
 
 ## Why
 
-The project page needs useful actions for maintaining its planning brief and documenting the
-implemented project. Its placeholder config action cannot launch either workflow.
+The project page needs useful actions for maintaining its planning brief and documenting implemented
+behaviour. These authoring workflows need their own review and verification, independently of the
+read-only Project view and layout redesign.
 
 ## What Changes
 
@@ -11,6 +12,11 @@ For 1.3.0, authoring entry points are deferred: Create config, Update config and
 not mounted while `SHOW_PROJECT_AUTHORING_ACTIONS` in `src/panel/release-features.ts` is false.
 Their workflow implementation remains for later review. Read-only Config and Specs remain useful for
 inspecting planning guidance and requirements independently of authoring.
+
+This change retains ownership of authoring, its config/spec skill prompts, destination launches and
+re-enable verification. The foundation and Work Status redesign can be accepted independently while
+authoring remains hidden. Read-only Project presentation acceptance is consolidated in the
+foundation; authoring review and the user's explicit acceptance remain open here.
 
 - Replace the project page's inert action with right-aligned `Create config` or `Update config`,
   followed by `Generate specs`, using the shared workflow split button. These display labels do not
@@ -45,8 +51,9 @@ is enabled after review.
 
 ## Impact
 
-- Requires `restructure-board-layout-and-project-page`'s project view, shared workflow control,
-  destination launcher and project read lifecycle before implementation.
+- Uses `restructure-board-layout-and-project-page`'s implemented project view, shared workflow
+  control, destination launcher and project read lifecycle. This is a one-way foundation dependency,
+  not a requirement to finish authoring before accepting either redesign.
 - Extends existing panel/controller, prompt, client, resource, service and private-contract seams.
   Tests extend existing panel, contracts, service and integration files only.
 - No added manifest grants, SDK upgrade, external dependency, skill installation or upstream skill

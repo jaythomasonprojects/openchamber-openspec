@@ -9,9 +9,9 @@ sit at the bottom left and actions sit at the bottom right wherever the user is.
 
 ### Requirement: Hide the unfinished filter in 1.3.0
 
-For 1.3.0, the Board SHALL NOT mount the Filter button or an associated entry point. The placeholder
-filter requirements below are deferred until the release feature constant is enabled. Search,
-Collapse all and Expand all SHALL remain available.
+For 1.3.0, the Board SHALL NOT mount the Filter button or an associated entry point. Search,
+Collapse all and Expand all SHALL remain available. Working filtering belongs to the separate
+`add-board-filtering` change and is not required to complete this redesign.
 
 #### Scenario: Inspect release navigation
 
@@ -148,17 +148,6 @@ controls. An absent-root setup alert MAY precede these rows and SHALL direct the
 - **THEN** the top bar shows the project name, the counts, and the search row with search,
   `Collapse all` and `Expand all`, with no Filter control
 - **AND** settings, help, refresh, `Archive all` and `New change` appear only in the bottom bar
-
-### Requirement: The filter button is a placeholder
-
-Only when its release constant is enabled, the placeholder `Filter` button SHALL be shown and
-focusable, SHALL have the tooltip `Filter (coming in a later change)`, and SHALL do nothing when
-activated.
-
-#### Scenario: Activate filter
-
-- **WHEN** the release constant enables the placeholder and the user activates `Filter`
-- **THEN** the board, its search text and its sections are unchanged
 
 ### Requirement: Archive all drops its label at phone widths
 

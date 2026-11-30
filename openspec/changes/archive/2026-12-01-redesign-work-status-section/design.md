@@ -7,38 +7,38 @@ without the property grid. Label-row actions, the footer and the shared document
 main panel. Work Status retains its compact layout and native SDK controls. Operational failures use
 host-native toasts rather than a top error paragraph or row-level error/retry panel. Keep stale
 progress explicitly marked and Open disabled, with the existing header Refresh for recovery. No new
-polling or timer is introduced. Manual approval precedes each round's automated verification; the
-later approved Chromium/Firefox and CLI checks are recorded in tasks.md.
+polling or timer is introduced. tasks.md records automated checks and the user's explicit
+confirmation of current-candidate verification, deployment and installation.
 
 ## Approved native presentation refinement
 
-Round five uses the same pinned WorkStatusPrimitives vertical references: desktop header minimum
-24px with a 2px bottom gap, and 26px name-row minimum; coarse-pointer header minimum 36px with a 6px
-bottom gap and 44px row minimum. Express them in the SDK's 14px-reference rem convention. Controls
-use the compact icon treatment below rather than text-button hit heights. Retain host gutters and
-auto-height. Section padding accounts for the host's existing inset as described below.
+Use the pinned WorkStatusPrimitives vertical references: desktop header minimum 24px with a 2px
+bottom gap, and 26px name-row minimum; coarse-pointer header minimum 36px with a 6px bottom gap and
+44px row minimum. Express them in the SDK's 14px-reference rem convention. Controls use the compact
+icon treatment below rather than text-button hit heights. Retain host gutters and auto-height.
+Section padding accounts for the host's existing inset as described below.
 
 Sources are pinned `WorkStatusPrimitives.tsx`'s `h-6`, `mb-0.5`, `h-[1.625rem]`, `min-h-9`, `mb-1.5`
-and `min-h-11`; text sizing remains round four's 13px / 19.5px desktop reference and rounded 1.45em
+and `min-h-11`; text sizing uses the 13px / 19.5px desktop reference and rounded 1.45em
 coarse-pointer line. This is source-based sizing, not new browser proof.
 
-Round four matches pinned OpenChamber 2.7.3's WorkStatusPrimitives desktop text/icon reference: 13px
-text and icons, with a 19.5px text line box. Express the text as `13/14rem` in the guest because the
-SDK root receives the host's 14px markdown reference; coarse-pointer text follows the host-scaled
-root, with the host touch row's 16px icons and rounded 1.45em text line. Remove per-part 0.8/0.85rem
-reductions and let SDK buttons inherit the status text size. The SDK default progress caption and
-3px SDK progress bar appear below each name only when its task total is positive, adding their
-natural height instead of a collapsible strip. Hide the entire retained progress root for 0-of-0
-rows; a subsequent scoped count update reveals it without remounting the row or adding a read.
+Match pinned OpenChamber 2.7.3's WorkStatusPrimitives desktop text/icon reference: 13px text and
+icons, with a 19.5px text line box. Express the text as `13/14rem` in the guest because the SDK root
+receives the host's 14px markdown reference; coarse-pointer text follows the host-scaled root, with
+the host touch row's 16px icons and rounded 1.45em text line. Remove per-part 0.8/0.85rem reductions
+and let SDK buttons inherit the status text size. The SDK default progress caption and 3px SDK
+progress bar appear below each name only when its task total is positive, adding their natural
+height instead of a collapsible strip. Hide the entire retained progress root for 0-of-0 rows; a
+subsequent scoped count update reveals it without remounting the row or adding a read.
 
-Round 7b uses pinned `WorkStatusContextSection.tsx:479–490`: an inline-flex, shrink-0 wrapper, 13px
-glyph, `p-0.5` (2px each side) and `pointer-coarse:p-2` (8px). With no border, text-button padding
-or empty label slot, the desktop hit box is 17×17px and coarse-pointer box 29×29px. The same host's
-Subagents opener uses `size-6` (24px) with a 13px glyph, not the Context sources' 17px box. Use the
-compact Context sources treatment consistently for every Work Status control, with the host's
-`gap-1` (4px) between header controls. Keep SDK focus and native button semantics. The header group
-and each row's Open box end at the progress value/bar's right edge, vertically centred within
-retained row minima. These are source-derived dimensions, not browser acceptance.
+Use pinned `WorkStatusContextSection.tsx:479–490`: an inline-flex, shrink-0 wrapper, 13px glyph,
+`p-0.5` (2px each side) and `pointer-coarse:p-2` (8px). With no border, text-button padding or empty
+label slot, the desktop hit box is 17×17px and coarse-pointer box 29×29px. The same host's Subagents
+opener uses `size-6` (24px) with a 13px glyph, not the Context sources' 17px box. Use the compact
+Context sources treatment consistently for every Work Status control, with the host's `gap-1` (4px)
+between header controls. Keep SDK focus and native button semantics. The header group and each row's
+Open box end at the progress value/bar's right edge, vertically centred within retained row minima.
+These are source-derived dimensions, not browser acceptance.
 
 Sources: pinned OpenChamber 2.7.3 `WorkStatusPrimitives.tsx` and `useHostTypography.ts`. Inspection
 found the 6px desktop SDK gutter inside otherwise correct host bounds; coarse pointers reserved no
@@ -50,33 +50,33 @@ reserve none. Preserve host 4px margins and auto-height reporting. Remove the re
 session instruction. Manual tracking and workflow controls are removed; the top bar retains a
 tracked count, New change, Open board and Refresh.
 
-Round eight measures pinned `WorkStatusContextSection.tsx` using `WorkStatusRow` inside the shared
-`TouchCard`. `WorkStatusPrimitives.tsx:201–206` supplies `px-1` (4px) on desktop and `px-2.5` (10px)
-on touch, without vertical row padding for these single-line rows. `TouchCard` supplies `py-0.5`
-(2px) on touch. `WorkStatusExtensionSection.tsx:78` wraps the iframe with `mx-1` (4px) inside that
-same touch card. Keep that host-owned tint, vertical padding and margin, with no duplicate card. The
-guest root therefore has zero padding on desktop and only 6px horizontal padding on touch, in SDK
-reference units, yielding the same total 4px/10px inset. Delete the guest's 4px vertical root
-padding, article top margin and 17px/20px progress offsets. Header text, activity and progress share
-one left edge; the header control group, row Open, percentage and bar share one right edge. Existing
-header/row minima, taskless-progress rule and auto-height remain. Source-derived sizing only; no new
-browser acceptance is claimed.
+Pinned `WorkStatusContextSection.tsx` uses `WorkStatusRow` inside the shared `TouchCard`.
+`WorkStatusPrimitives.tsx:201–206` supplies `px-1` (4px) on desktop and `px-2.5` (10px) on touch,
+without vertical row padding for these single-line rows. `TouchCard` supplies `py-0.5` (2px) on
+touch. `WorkStatusExtensionSection.tsx:78` wraps the iframe with `mx-1` (4px) inside that same touch
+card. Keep that host-owned tint, vertical padding and margin, with no duplicate card. The guest root
+therefore has zero padding on desktop and only 6px horizontal padding on touch, in SDK reference
+units, yielding the same total 4px/10px inset. Delete the guest's 4px vertical root padding, article
+top margin and 17px/20px progress offsets. Header text, activity and progress share one left edge;
+the header control group, row Open, percentage and bar share one right edge. Existing header/row
+minima, taskless-progress rule and auto-height remain. Source-derived sizing only; no new browser
+acceptance is claimed.
 
 ## Context
 
-Round nine removes the status caption's `12/14rem` override: cards and the Change Tasks tab already
-use the SDK's `0.75rem`, which supplies task text and percentage consistently. Keep the existing
-thin bar and taskless rule. The name row uses the pinned `WorkStatusRow` gap directly: `gap-2` (8px)
-on desktop and `gap-3` (12px) on touch, including label-to-value spacing. Use the row's gap property
-rather than button margins, preserving common outer edges and ellipsis.
+Use the SDK's `0.75rem` caption, matching cards and the Change Tasks tab for task text and
+percentage. Keep the existing thin bar and taskless rule. The name row uses the pinned
+`WorkStatusRow` gap directly: `gap-2` (8px) on desktop and `gap-3` (12px) on touch, including
+label-to-value spacing. Use the row's gap property rather than button margins, preserving common
+outer edges and ellipsis.
 
 See proposal.md and specs/session-change-section/spec.md. The section uses existing attached change
 identity, project ownership, session subscriptions, scoped listing and the board request mailbox.
 The host's Subagents list is the row reference; workflows belong in the main panel.
 
 The restructure supplies shared activity icons, SDK progress, tooltip preferences and the main-panel
-Change view. Preserve its board refresh policy. Round-specific manual review remains distinct from
-the subsequently authorised automated tests.
+Change view. Preserve its board refresh policy. Current manual acceptance remains distinct from
+recorded automated tests.
 
 ## Goals / Non-Goals
 
@@ -112,9 +112,8 @@ combined update's re-approval. Do not add `files`, `conversation`, `sessionContr
 contributions or a new executable. `apiVersion` stays 1. Keep OpenSpec 2.0 as the CLI floor and
 document the requirement rather than emulate unsupported hosts.
 
-Alternative: use installed SDK 1.24.2. Rejected because it has neither the section contribution nor
-frame sizing and device-cache options. Do not install dependencies until the lead coordinates the
-shared checkout's package and lockfile changes.
+Alternative: use SDK 1.24.2. Rejected because it has neither the section contribution nor frame
+sizing and device-cache options.
 
 ### Entry and mounted DOM
 
@@ -157,7 +156,7 @@ snapshot project and session/item identity checks remain strict.
 `src/panel/tracked-change.ts` retains context identity and inference only. Delete manual storage
 hashing, saved-list decoding, reads/writes and empty-list precedence. Existing `tracking:` keys are
 not migrated or deleted, but are ignored. The separate metadata-only `improve-change-tracking`
-placeholder records the later design work; this round adds no replacement manual mechanism.
+placeholder records the later design work; this change adds no replacement manual mechanism.
 
 ### Listing-only progress
 
@@ -257,36 +256,27 @@ require an OpenSpec root. A failed notification does not undo or misreport the s
 preference; report the synchronisation failure without retrying, and a later section mount or
 explicit refresh reads the saved value.
 
-## Shared-file ownership
+## Change boundaries
 
-During concurrent foundation work, this change owns only its planning directory. Implementation
-starts after the lead consolidates shared APIs. Desired integration contracts are specified above;
-module names may follow the landed foundation without changing the observable requirements.
+The integrated foundation supplies the shared activity, progress, tooltip and navigation APIs. This
+change owns the compact status entry and its scoped lifecycle, not Project authoring or Board
+filtering. Those features remain in `project-actions-for-config-and-specs` and
+`add-board-filtering`. Their completion is independent of this redesign's acceptance.
 
-Future touches:
-
-- New `src/status.ts`, `src/panel/status-controller.ts`, `tracked-change.ts`, `status-cache.ts`,
-  `panel/status.html`, generated `panel/status.js`.
-- Shared `src/panel/controller.ts`, `client.ts`, `workflow.ts`, `prompts.ts`, change-item/project
-  identity and tooltip modules, `button-icon.ts`, and the settings write handler.
-- `src/contracts.ts`, `src/service.ts`, `src/service/http.ts`, `src/service/openspec.ts`.
-- `package.json`, lockfile, README, AGENTS.md build guidance and `dev-host/Dockerfile`.
-- Existing `test/panel.test.mjs`, `test/service.test.mjs`, `test/contracts.test.mjs`,
-  `test/integration.test.mjs`; generated `panel/main.js` and `service/main.js`.
-
-No project-page action handlers are owned here. Keep the board's destination menus intact.
+Keep the board's destination menus intact. Later tracking enhancements belong to
+`improve-change-tracking`, independently of this change's completed acceptance.
 
 ## Test seams
 
-The user approved only existing panel, service, contracts and integration seams. Round-seven
-assertion changes and test execution wait for explicit manual approval; no new test/helper file is
-needed.
+The agreed seams are the existing panel, service, contracts and integration tests. No new
+test/helper file is needed. Recorded implementation and automated verification are complete;
+tasks.md records current user acceptance without reopening historical assertion gates.
 
-After approval, use the fake SDK host for automatic tracking/coverage, absence of manual-storage
-access, activity updates, cached counts, frame sizing and rail handoff races. Service/contracts
-assertions must reflect the removed summary projection and retained scaffold action, retaining
-mailbox bounds and scope checks. The real-service integration keeps its existing fake host. No new
-CLI output shape or model test is introduced.
+Use the fake SDK host for automatic tracking/coverage, absence of manual-storage access, activity
+updates, cached counts, frame sizing and rail handoff races. Service/contracts assertions must
+reflect the removed summary projection and retained scaffold action, retaining mailbox bounds and
+scope checks. The real-service integration keeps its existing fake host. No new CLI output shape or
+model test is introduced.
 
 ## Risks / Trade-offs
 
@@ -305,9 +295,11 @@ The section is a new capability, so no unpublished PR state is migrated. Add `bu
 include the entry in aggregate build/test, version staging, clean and HTML formatting paths.
 Document section usage and the host floor in the same slice as packaging.
 
-The lead owns final `npm run check`, Chromium/Firefox/WebKit evidence and live-host verification.
-Use `dev-host/`, update/reinstall the extension, Disable then Enable and confirm Enabled. Verify
-fresh and existing installs, the combined model re-approval, rail handoffs and the 320px section.
-Report unavailable coverage explicitly. Stop every host started for verification before final
-completion; persistent LAN service is not a completion condition. No commit, archive, tag or push is
-part of this change's implementation tasks.
+tasks.md records completed `npm run check`, Chromium/Firefox/WebKit and CLI-floor evidence. For
+deployment checks, use `dev-host/`, update/reinstall the matching extension, Disable then Enable and
+confirm Enabled. Review the compact section, rail handoffs, absent-root fix and 320px layout against
+its acceptance criteria. tasks.md records the user's confirmation for this change.
+
+Report unavailable coverage explicitly. Ask before real session/worktree creation, and stop every
+host started for verification. A persistent LAN service is not a completion condition. No commit,
+archive, tag or push is part of this change's implementation tasks.
