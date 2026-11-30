@@ -9526,7 +9526,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
   // package.json
   var package_default = {
     name: "openchamber-openspec",
-    version: "1.2.3",
+    version: "1.3.0-rc.0",
     private: true,
     type: "module",
     scripts: {
