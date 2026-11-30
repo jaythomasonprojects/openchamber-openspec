@@ -47,7 +47,7 @@ var require_identity = __commonJS({
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
     var isScalar = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
     var isSeq = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
@@ -83,7 +83,7 @@ var require_identity = __commonJS({
     exports2.isAlias = isAlias;
     exports2.isCollection = isCollection;
     exports2.isDocument = isDocument;
-    exports2.isMap = isMap;
+    exports2.isMap = isMap2;
     exports2.isNode = isNode;
     exports2.isPair = isPair;
     exports2.isScalar = isScalar;
@@ -1434,6 +1434,7 @@ var require_stringify = __commonJS({
         nullStr: "null",
         simpleKeys: false,
         singleQuote: null,
+        trailingComma: false,
         trueStr: "true",
         verifyAliasOrder: true
       }, doc.schema.toStringOptions, options);
@@ -1951,12 +1952,19 @@ ${indent}${line}` : "\n";
         if (comment)
           reqNewline = true;
         let str = stringify.stringify(item, itemCtx, () => comment = null);
-        if (i < items.length - 1)
+        reqNewline || (reqNewline = lines.length > linesAtValue || str.includes("\n"));
+        if (i < items.length - 1) {
           str += ",";
+        } else if (ctx.options.trailingComma) {
+          if (ctx.options.lineWidth > 0) {
+            reqNewline || (reqNewline = lines.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
+          }
+          if (reqNewline) {
+            str += ",";
+          }
+        }
         if (comment)
           str += stringifyComment.lineComment(str, itemIndent, commentString(comment));
-        if (!reqNewline && (lines.length > linesAtValue || str.includes("\n")))
-          reqNewline = true;
         lines.push(str);
         linesAtValue = lines.length;
       }
@@ -4180,9 +4188,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token2) => token2 && (token2.type === "block-map" || token2.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap = fc.start.source === "{";
-      const fcName = isMap ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const isMap2 = fc.start.source === "{";
+      const fcName = isMap2 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap2 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -4218,7 +4226,7 @@ var require_resolve_flow_collection = __commonJS({
             offset = props.end;
             continue;
           }
-          if (!isMap && ctx.options.strict && utilContainsNewline.containsNewline(key))
+          if (!isMap2 && ctx.options.strict && utilContainsNewline.containsNewline(key))
             onError(
               key,
               // checked by containsNewline()
@@ -4258,7 +4266,7 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap && !sep2 && !props.found) {
+        if (!isMap2 && !sep2 && !props.found) {
           const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
@@ -4281,7 +4289,7 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap && !props.found && ctx.options.strict) {
+            if (!isMap2 && !props.found && ctx.options.strict) {
               if (sep2)
                 for (const st of sep2) {
                   if (st === valueProps.found)
@@ -4313,7 +4321,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap) {
+          if (isMap2) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -4329,7 +4337,7 @@ var require_resolve_flow_collection = __commonJS({
           offset = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap ? "}" : "]";
+      const expectedEnd = isMap2 ? "}" : "]";
       const [ce, ...ee] = fc.end;
       let cePos = offset;
       if (ce?.source === expectedEnd)
@@ -4970,17 +4978,22 @@ var require_compose_node = __commonJS({
         case "block-map":
         case "block-seq":
         case "flow-collection":
-          node = composeCollection.composeCollection(CN, ctx, token2, props, onError);
-          if (anchor)
-            node.anchor = anchor.source.substring(1);
+          try {
+            node = composeCollection.composeCollection(CN, ctx, token2, props, onError);
+            if (anchor)
+              node.anchor = anchor.source.substring(1);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            onError(token2, "RESOURCE_EXHAUSTION", message);
+          }
           break;
         default: {
           const message = token2.type === "error" ? token2.message : `Unsupported token (type: ${token2.type})`;
           onError(token2, "UNEXPECTED_TOKEN", message);
-          node = composeEmptyNode(ctx, token2.offset, void 0, null, props, onError);
           isSrcToken = false;
         }
       }
+      node ?? (node = composeEmptyNode(ctx, token2.offset, void 0, null, props, onError));
       if (anchor && node.anchor === "")
         onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
       if (atKey && ctx.options.stringKeys && (!identity.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
@@ -7204,7 +7217,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument(source, options = {}) {
+    function parseDocument2(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7230,7 +7243,7 @@ var require_public_api = __commonJS({
       } else if (options === void 0 && reviver && typeof reviver === "object") {
         options = reviver;
       }
-      const doc = parseDocument(src, options);
+      const doc = parseDocument2(src, options);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -7266,7 +7279,7 @@ var require_public_api = __commonJS({
     }
     exports2.parse = parse;
     exports2.parseAllDocuments = parseAllDocuments;
-    exports2.parseDocument = parseDocument;
+    exports2.parseDocument = parseDocument2;
     exports2.stringify = stringify;
   }
 });
@@ -7823,6 +7836,7 @@ var require_cross_spawn = __commonJS({
 // src/service.ts
 var service_exports = {};
 __export(service_exports, {
+  createHostedService: () => createHostedService,
   createOpenSpecService: () => createOpenSpecService,
   runOpenSpec: () => runOpenSpec
 });
@@ -7830,9 +7844,12 @@ module.exports = __toCommonJS(service_exports);
 
 // src/service/http.ts
 var import_node_http = require("node:http");
+var import_node_path2 = require("node:path");
 
 // src/service/openspec.ts
 var import_promises = require("node:fs/promises");
+var import_node_crypto = require("node:crypto");
+var import_node_os = require("node:os");
 var import_node_path = require("node:path");
 var import_yaml = __toESM(require_dist(), 1);
 
@@ -7842,6 +7859,21 @@ function isChangeName(value) {
 }
 
 // src/contracts.ts
+function decodePlanning(value) {
+  if (typeof value !== "string" || !value.length || value.length > 4096 || value.includes("\0"))
+    throw new Error("Invalid planning identity.");
+  return value;
+}
+var workflowSkills = [
+  "openspec-propose",
+  "openspec-explore",
+  "openspec-apply-change",
+  "openspec-update-change",
+  "openspec-verify-change",
+  "openspec-archive-change"
+];
+var configSkills = ["openspec-create-config", "openspec-update-config"];
+var discoveredSkills = [...workflowSkills, ...configSkills];
 function record(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid data.");
   return value;
@@ -7867,6 +7899,62 @@ function decodeListingEntry(value, key = "id") {
   const totalTasks = count(item.totalTasks);
   if (completedTasks > totalTasks) throw new Error("Invalid task count bounds.");
   return { id, completedTasks, totalTasks };
+}
+function decodeVersion(value) {
+  return { version: string(record(value).version) };
+}
+function decodeSettingsVersion(value) {
+  const input = record(value);
+  const update = record(input.update);
+  if (typeof update.status !== "string" || !["available", "current", "offline", "disabled"].includes(update.status))
+    throw new Error("Invalid update status.");
+  if (update.latest !== null && typeof update.latest !== "string")
+    throw new Error("Invalid latest version.");
+  if (update.command !== null && typeof update.command !== "string")
+    throw new Error("Invalid update command.");
+  if (update.status === "available" && (!update.latest || !update.command))
+    throw new Error("Missing update details.");
+  return {
+    ...decodeVersion(input),
+    update: {
+      status: update.status,
+      latest: update.latest,
+      command: update.command
+    }
+  };
+}
+function boundedString(value, limit = 4096) {
+  const result = string(value);
+  if (result.length > limit || result.includes("\0")) throw new Error("Invalid bounded string.");
+  return result;
+}
+function decodeBoardScope(value) {
+  const item = record(value);
+  if (item.sessionId !== null && typeof item.sessionId !== "string")
+    throw new Error("Invalid session.");
+  return {
+    projectId: boundedString(item.projectId, 512),
+    sessionId: item.sessionId === null ? null : boundedString(item.sessionId, 512),
+    directory: boundedString(item.directory),
+    root: boundedString(item.root),
+    planning: decodePlanning(item.planning)
+  };
+}
+function decodeRequestId(value) {
+  return boundedString(value, 512);
+}
+function decodeBoardAction(value) {
+  const item = record(value);
+  if (item.action === "create") return { action: "create" };
+  if (item.action !== "change") throw new Error("Invalid board action.");
+  const change = boundedString(item.change, 255);
+  if (!isChangeName(change)) throw new Error("Invalid change.");
+  return { action: "change", change };
+}
+function decodeSettingsNotification(value) {
+  const item = record(value);
+  if (item.key !== "tooltips") throw new Error("Invalid preference notification.");
+  return { key: "tooltips" };
 }
 function decodeArtifacts(value, requires) {
   if (!Array.isArray(value)) throw new Error("Invalid artefacts.");
@@ -7921,16 +8009,18 @@ var STDERR_BYTES = 64 * 1024;
 var TERMINATION_GRACE_MS = 500;
 var MAX_RESPONSE_BYTES = 24e4;
 var ServiceFault = class extends Error {
-  constructor(code, message, status, outcome) {
+  constructor(code, message, status, outcome, openspec) {
     super(message);
     this.code = code;
     this.status = status;
     this.outcome = outcome;
+    this.openspec = openspec;
     Object.defineProperty(this, "message", { value: message, enumerable: true });
   }
   code;
   status;
   outcome;
+  openspec;
 };
 function serviceError(code, message, status = 400, outcome) {
   return new ServiceFault(code, message, status, outcome);
@@ -7947,11 +8037,15 @@ async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, op
   if (remainingMs <= 0)
     return { ok: false, error: serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504) };
   return await new Promise((complete) => {
-    const child = (0, import_cross_spawn.default)(options.binary ?? "openspec", [...args, "--json"], {
-      cwd: directory,
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true
-    });
+    const child = (0, import_cross_spawn.default)(
+      options.binary ?? "openspec",
+      options.json === false ? args : [...args, "--json"],
+      {
+        cwd: directory,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true
+      }
+    );
     const stdout = [];
     const stderr = [];
     let stdoutSize = 0;
@@ -7986,7 +8080,7 @@ async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, op
       stdoutSize += value.length;
       if (stdoutSize > (options.stdoutBytes ?? STDOUT_BYTES))
         terminate(serviceError("CLI_OUTPUT_TOO_LARGE", "OpenSpec output is too large.", 413));
-      else stdout.push(value);
+      else if (options.json !== false) stdout.push(value);
     });
     child.stderr.on("data", (value) => {
       stderrSize += value.length;
@@ -8006,6 +8100,10 @@ async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, op
         return;
       }
       let value = null;
+      if (code === 0 && options.json === false) {
+        finish({ ok: true, value: {} });
+        return;
+      }
       try {
         value = JSON.parse(Buffer.concat(stdout).toString("utf8"));
       } catch {
@@ -8030,7 +8128,22 @@ async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, op
 // src/service/openspec.ts
 var failure = (error) => ({ ok: false, error });
 var inside = (path, parent) => path === parent || path.startsWith(`${parent}${import_node_path.sep}`);
-function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm) {
+function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, beforeMutation = () => {
+}, metadataWrites = /* @__PURE__ */ new Map()) {
+  async function noRoot(directory, message = "This directory does not resolve to an OpenSpec project.") {
+    let presence = "present";
+    try {
+      await (0, import_promises.lstat)((0, import_node_path.join)(directory, "openspec"));
+    } catch (caught) {
+      if (caught.code === "ENOENT") presence = "absent";
+      else throw caught;
+    }
+    return new ServiceFault("NO_OPENSPEC_ROOT", message, 404, void 0, presence);
+  }
+  function validDirectory(directory) {
+    if (!(0, import_node_path.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+      throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
+  }
   async function planningScope(root, expectedPlanning) {
     try {
       const planningRoot = await (0, import_promises.realpath)((0, import_node_path.join)(root, "openspec"));
@@ -8047,40 +8160,28 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm) {
       return { root, planning, planningRoot };
     } catch (caught) {
       if (caught instanceof ServiceFault) throw caught;
-      throw serviceError("NO_OPENSPEC_ROOT", "The planning target is missing or invalid.", 404);
+      throw await noRoot(root, "The planning target is missing or invalid.");
     }
   }
   async function context(directory, expectedRoot, expectedPlanning) {
-    if (!(0, import_node_path.isAbsolute)(directory)) return serviceError("BAD_DIRECTORY", "Directory must be absolute.");
+    validDirectory(directory);
     const result = await run(directory, ["context"]);
-    if (!result.ok) return result.error;
+    if (!result.ok) return result.value?.root === null ? noRoot(directory) : result.error;
     const root = result.value.root?.path;
-    if (typeof root !== "string")
-      return serviceError(
-        "NO_OPENSPEC_ROOT",
-        "This directory does not resolve to an OpenSpec project.",
-        404
-      );
+    if (typeof root !== "string") return noRoot(directory);
     const canonical = await (0, import_promises.realpath)(root);
     if (expectedRoot !== void 0 && canonical !== expectedRoot)
       return serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409);
     return planningScope(canonical, expectedPlanning);
   }
   async function checked(directory, args, current, strict = false, reconcileRootless = false) {
-    if (!(0, import_node_path.isAbsolute)(directory))
-      return failure(serviceError("BAD_DIRECTORY", "Directory must be absolute."));
+    validDirectory(directory);
     const result = await run(directory, args);
     const rootlessFailure = reconcileRootless && !result.ok && result.error.code === "OPENSPEC_ERROR" && result.value && !("root" in result.value);
     if (strict && result.value && !rootlessFailure) {
       const root = result.value.root;
       if (!root || typeof root.path !== "string" || root.source === "implicit")
-        return failure(
-          serviceError(
-            "NO_OPENSPEC_ROOT",
-            "This directory does not resolve to an OpenSpec project.",
-            404
-          )
-        );
+        return failure(await noRoot(directory));
       if (current && await (0, import_promises.realpath)(root.path) !== current.root)
         return failure(
           serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409)
@@ -8224,7 +8325,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm) {
     if (!inside(canonical, state.changeRoot))
       throw serviceError("BAD_DOCUMENT_PATH", "Change metadata is outside the change.", 502);
     const file = await (0, import_promises.open)(canonical, "r");
-    let metadata;
+    let metadata2;
     try {
       const buffer = Buffer.alloc(240001);
       let length = 0;
@@ -8235,11 +8336,15 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm) {
       }
       if (length > 24e4)
         throw serviceError("METADATA_TOO_LARGE", "Change metadata is too large to read.", 413);
-      metadata = (0, import_yaml.parse)(buffer.toString("utf8", 0, length));
+      metadata2 = (0, import_yaml.parse)(buffer.toString("utf8", 0, length));
     } finally {
       await file.close();
     }
-    const fields = metadata && typeof metadata === "object" ? metadata : {};
+    if (metadata2 !== null && metadata2 !== void 0 && (typeof metadata2 !== "object" || Array.isArray(metadata2)))
+      throw new Error("Invalid metadata mapping.");
+    const fields = metadata2 ?? {};
+    if (fields.goal !== void 0 && fields.goal !== null && typeof fields.goal !== "string")
+      throw new Error("Invalid goal.");
     const areas = fields.affected_areas === void 0 ? [] : fields.affected_areas;
     if (!Array.isArray(areas) || areas.some((area) => typeof area !== "string" || !area.length))
       throw new Error("Invalid affected areas.");
@@ -8272,7 +8377,15 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm) {
     const listing = await list(directory, expectedRoot ? { root: expectedRoot } : void 0);
     if ("code" in listing) return failure(listing);
     const current = await planningScope(listing.root, expectedPlanning);
-    return { ok: true, value: { directory, ...listing, planning: current.planning } };
+    return {
+      ok: true,
+      value: {
+        directory,
+        ...listing,
+        planning: current.planning,
+        planningRoot: current.planningRoot
+      }
+    };
   }
   async function summaries(directory, expectedRoot, expectedPlanning) {
     const current = await planningScope(expectedRoot, expectedPlanning);
@@ -8535,17 +8648,452 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm) {
       throw caught;
     }
   }
-  return { changes, summaries, tasks, documentFor, createChange, deleteChange };
+  async function scoped(directory, expectedRoot, expectedPlanning) {
+    validDirectory(directory);
+    validDirectory(expectedRoot);
+    const current = await context(directory, expectedRoot, expectedPlanning);
+    if ("code" in current) throw current;
+    return current;
+  }
+  async function namedDirectory(parent, name) {
+    if (!isChangeName(name)) throw serviceError("BAD_CHANGE", "Invalid named path.");
+    const target = (0, import_node_path.join)(parent, name);
+    for (const path of [parent, target]) {
+      const stat = await (0, import_promises.lstat)(path);
+      if (stat.isSymbolicLink() || !stat.isDirectory() || await (0, import_promises.realpath)(path) !== path)
+        throw serviceError("BAD_DOCUMENT_PATH", "Path is not a real contained directory.", 409);
+    }
+    return target;
+  }
+  async function archivedListing(directory, current) {
+    const result = await checked(directory, ["list", "--archived"], current, true);
+    if (!result.ok) throw result.error;
+    try {
+      if (!Array.isArray(result.value.changes)) throw new Error("Missing changes.");
+      const entries = result.value.changes.map((entry) => decodeListingEntry(entry, "name"));
+      if (new Set(entries.map((entry) => entry.id)).size !== entries.length)
+        throw new Error("Duplicate changes.");
+      return entries;
+    } catch {
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid archived change listing.", 502);
+    }
+  }
+  async function archivedState(directory, change, current) {
+    const entries = await archivedListing(directory, current);
+    if (!entries.some((entry) => entry.id === change))
+      throw serviceError("CHANGE_UNAVAILABLE", "Archived change is no longer listed.", 404);
+    await namedDirectory((0, import_node_path.join)(current.planningRoot, "changes"), "archive");
+    const changeRoot = await namedDirectory(
+      (0, import_node_path.join)(current.planningRoot, "changes", "archive"),
+      change
+    );
+    return { ...current, changeRoot };
+  }
+  async function archived(directory, expectedRoot, expectedPlanning) {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const entries = await archivedListing(directory, current);
+    const changes2 = [];
+    for (const entry of entries) {
+      await namedDirectory((0, import_node_path.join)(current.planningRoot, "changes"), "archive");
+      const changeRoot = await namedDirectory(
+        (0, import_node_path.join)(current.planningRoot, "changes", "archive"),
+        entry.id
+      );
+      try {
+        changes2.push({ ...entry, ...await metadataFor({ changeRoot }) });
+      } catch (caught) {
+        if (caught instanceof ServiceFault) throw caught;
+        throw serviceError("BAD_CLI_OUTPUT", "Invalid archived metadata.", 502);
+      }
+    }
+    await planningScope(current.root, current.planning);
+    return { ok: true, value: { root: current.root, planning: current.planning, changes: changes2 } };
+  }
+  async function archivedFiles(changeRoot) {
+    const documents = [];
+    let entries = 0;
+    async function walk(directory, depth) {
+      for (const entry of await (0, import_promises.readdir)(directory, { withFileTypes: true })) {
+        if (++entries > 1e4)
+          throw serviceError("INPUTS_TOO_LARGE", "Archived tree exceeds bounds.", 413);
+        const path = (0, import_node_path.join)(directory, entry.name);
+        if (entry.isDirectory()) {
+          if (directory === changeRoot && entry.name !== "specs") continue;
+          if (depth >= 4)
+            throw serviceError("INPUTS_TOO_LARGE", "Archived document depth exceeds bounds.", 413);
+          await walk(path, depth + 1);
+        } else if (entry.name.endsWith(".md") || entry.isSymbolicLink()) {
+          const canonical = await (0, import_promises.realpath)(path);
+          if (!inside(canonical, changeRoot))
+            throw serviceError(
+              "BAD_DOCUMENT_PATH",
+              "Archived document is outside the change.",
+              502
+            );
+          if (!entry.name.endsWith(".md")) continue;
+          if (!(await (0, import_promises.lstat)(canonical)).isFile())
+            throw serviceError("BAD_DOCUMENT_PATH", "Archived document is not a file.", 502);
+          const selector = (0, import_node_path.relative)(changeRoot, path);
+          const artifactId = selector.startsWith(`specs${import_node_path.sep}`) ? "specs" : entry.name === "proposal.md" ? "proposal" : entry.name === "design.md" ? "design" : entry.name === "tasks.md" ? "tasks" : entry.name.slice(0, -3);
+          documents.push({ artifactId, selector, label: selector });
+          if (documents.length > 200)
+            throw serviceError("INPUTS_TOO_LARGE", "Too many archived documents.", 413);
+        }
+      }
+    }
+    await walk(changeRoot, 0);
+    const rank = (id) => ["proposal", "specs", "design", "tasks"].includes(id) ? ["proposal", "specs", "design", "tasks"].indexOf(id) : 4;
+    return documents.sort(
+      (a, b) => rank(a.artifactId) - rank(b.artifactId) || a.selector.localeCompare(b.selector)
+    );
+  }
+  async function archivedDocuments(directory, change, expectedRoot, expectedPlanning) {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const state = await archivedState(directory, change, current);
+    const documents = await archivedFiles(state.changeRoot);
+    await planningScope(current.root, current.planning);
+    return { ok: true, value: { documents } };
+  }
+  async function archivedDocument(directory, change, artifactId, selector, expectedRoot, expectedPlanning) {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const state = await archivedState(directory, change, current);
+    const selected = (await archivedFiles(state.changeRoot)).find(
+      (item) => item.artifactId === artifactId && item.selector === selector
+    );
+    if (!selected) throw serviceError("DOCUMENT_UNAVAILABLE", "Document is no longer listed.", 404);
+    const result = await readDocument(state, selected);
+    await planningScope(current.root, current.planning);
+    return result;
+  }
+  async function activeMetadata(directory, change, expectedRoot, expectedPlanning) {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const listing = await list(directory, current);
+    if ("code" in listing) throw listing;
+    if (!listing.changes.some((entry) => entry.id === change))
+      throw serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404);
+    const changeRoot = await validatedChange(current, change);
+    await validateMetadata(current, change);
+    return { ...current, changeRoot };
+  }
+  async function getMetadata(directory, change, expectedRoot, expectedPlanning) {
+    const state = await activeMetadata(directory, change, expectedRoot, expectedPlanning);
+    try {
+      const value = await metadataFor(state);
+      await planningScope(state.root, state.planning);
+      return { ok: true, value };
+    } catch (caught) {
+      if (caught instanceof ServiceFault) throw caught;
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid change metadata.", 502);
+    }
+  }
+  async function metadata(directory, change, field, value, expectedRoot, expectedPlanning) {
+    if (field === "goal") {
+      if (typeof value !== "string" || value.length > 1e4 || /[\r\n\0]/.test(value))
+        throw serviceError("BAD_METADATA", "Goal must be one bounded line.");
+      value = value.trim();
+    } else if (field === "labels") {
+      if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || !item.trim()))
+        throw serviceError("BAD_METADATA", "Labels must be an array of non-empty strings.");
+      value = [...new Set(value.map((item) => item.trim().toLowerCase()))];
+    } else throw serviceError("BAD_METADATA", "Unknown metadata field.");
+    const state = await activeMetadata(directory, change, expectedRoot, expectedPlanning);
+    const path = (0, import_node_path.join)(state.changeRoot, ".openspec.yaml");
+    const previous = metadataWrites.get(path);
+    let release;
+    const pending = new Promise((resolve2) => release = resolve2);
+    metadataWrites.set(path, pending);
+    await previous;
+    try {
+      return await writeMetadata(directory, change, field, value, state, path);
+    } finally {
+      release();
+      if (metadataWrites.get(path) === pending) metadataWrites.delete(path);
+    }
+  }
+  async function writeMetadata(directory, change, field, value, state, path) {
+    let text = "";
+    let mode = 384;
+    try {
+      const read = await readDocument(state, {
+        artifactId: "metadata",
+        selector: ".openspec.yaml",
+        label: "metadata"
+      });
+      if (!read.ok) throw read.error;
+      text = read.value.content;
+      mode = (await (0, import_promises.lstat)(await (0, import_promises.realpath)(path))).mode & 511;
+    } catch (caught) {
+      if (caught.code !== "ENOENT") throw caught;
+    }
+    const document = (0, import_yaml.parseDocument)(text);
+    if (document.errors.length || document.contents && !(0, import_yaml.isMap)(document.contents))
+      throw serviceError("BAD_METADATA", "Metadata must be a YAML mapping.");
+    document.set(field === "goal" ? "goal" : "affected_areas", value);
+    const encoded = document.toString();
+    if (Buffer.byteLength(encoded) > 24e4)
+      throw serviceError("METADATA_TOO_LARGE", "Metadata exceeds bounds.", 413);
+    const temporary = (0, import_node_path.join)(state.changeRoot, `.metadata-${(0, import_node_crypto.randomUUID)()}.tmp`);
+    let created = false;
+    try {
+      await scoped(directory, state.root, state.planning);
+      await validatedChange(state, change);
+      await validateMetadata(state, change);
+      beforeMutation();
+      const file = await (0, import_promises.open)(temporary, "wx", 384);
+      created = true;
+      try {
+        await file.writeFile(encoded, "utf8");
+        await file.chmod(mode);
+      } finally {
+        await file.close();
+      }
+      await planningScope(state.root, state.planning);
+      await validatedChange(state, change);
+      beforeMutation();
+      await (0, import_promises.rename)(temporary, path);
+      created = false;
+      const result = await getMetadata(directory, change, state.root, state.planning);
+      return result;
+    } finally {
+      if (created) await (0, import_promises.rm)(temporary, { force: true });
+    }
+  }
+  async function skills(directory) {
+    validDirectory(directory);
+    const home = process.env.HOME || (0, import_node_os.homedir)();
+    const locations = [
+      [(0, import_node_path.join)(directory, ".agents", "skills"), (0, import_node_path.join)(directory, ".opencode", "skills")],
+      [
+        (0, import_node_path.join)(home, ".agents", "skills"),
+        (0, import_node_path.join)(process.env.XDG_CONFIG_HOME || (0, import_node_path.join)(home, ".config"), "opencode", "skills")
+      ]
+    ];
+    const found = [/* @__PURE__ */ new Set(), /* @__PURE__ */ new Set()];
+    for (const [index, roots] of locations.entries())
+      for (const root of roots)
+        for (const skill of discoveredSkills) {
+          try {
+            const file = await (0, import_promises.lstat)(await (0, import_promises.realpath)((0, import_node_path.join)(root, skill, "SKILL.md")));
+            if (file.isFile()) found[index].add(skill);
+          } catch (caught) {
+            if (caught.code !== "ENOENT") throw caught;
+          }
+        }
+    return {
+      ok: true,
+      value: {
+        location: found[0].size ? found[1].size ? "both" : "project" : found[1].size ? "global" : "none",
+        skills: discoveredSkills.filter((skill) => found.some((set) => set.has(skill)))
+      }
+    };
+  }
+  async function version(directory, expectedRoot, expectedPlanning) {
+    validDirectory(directory);
+    const current = expectedRoot ? await scoped(directory, expectedRoot, expectedPlanning) : void 0;
+    const result = await run(directory, ["version"]);
+    if (!result.ok) return result;
+    try {
+      const value = decodeVersion(result.value);
+      if (current) await planningScope(current.root, current.planning);
+      return { ok: true, value };
+    } catch (caught) {
+      if (caught instanceof ServiceFault) throw caught;
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec version.", 502);
+    }
+  }
+  async function specs(directory, expectedRoot, expectedPlanning) {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const result = await checked(directory, ["list", "--specs"], current, true);
+    if (!result.ok) return result;
+    try {
+      if (!Array.isArray(result.value.specs)) throw new Error("Missing specs.");
+      const ids = result.value.specs.map((item) => {
+        if (!item || typeof item !== "object" || typeof item.id !== "string" || !isChangeName(item.id))
+          throw new Error("Invalid spec.");
+        return item.id;
+      });
+      if (new Set(ids).size !== ids.length) throw new Error("Duplicate specs.");
+      await planningScope(current.root, current.planning);
+      return { ok: true, value: { specs: ids.sort() } };
+    } catch (caught) {
+      if (caught instanceof ServiceFault) throw caught;
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec spec listing.", 502);
+    }
+  }
+  async function spec(directory, id, expectedRoot, expectedPlanning) {
+    if (!isChangeName(id)) throw serviceError("BAD_SPEC", "Invalid spec ID.");
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const listing = await specs(directory, current.root, current.planning);
+    if (!listing.ok) return listing;
+    if (!listing.value.specs.includes(id))
+      throw serviceError("SPEC_UNAVAILABLE", "Spec is no longer listed.", 404);
+    const changeRoot = await namedDirectory((0, import_node_path.join)(current.planningRoot, "specs"), id);
+    const read = await readDocument(
+      { changeRoot },
+      { artifactId: "specs", selector: "spec.md", label: id }
+    );
+    await planningScope(current.root, current.planning);
+    return read.ok ? { ok: true, value: { id, content: read.value.content } } : read;
+  }
+  async function setup(directory) {
+    validDirectory(directory);
+    const canonical = await (0, import_promises.realpath)(directory);
+    try {
+      await (0, import_promises.lstat)((0, import_node_path.join)(canonical, "openspec"));
+      throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
+    } catch (caught) {
+      if (caught.code !== "ENOENT") throw caught;
+    }
+    const current = await context(canonical);
+    if (!("code" in current) || current.code !== "NO_OPENSPEC_ROOT" || current.openspec !== "absent")
+      throw serviceError(
+        "SETUP_REFUSED",
+        "This directory already resolves planning or cannot be set up.",
+        409
+      );
+    try {
+      await (0, import_promises.lstat)((0, import_node_path.join)(canonical, "openspec"));
+      throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
+    } catch (caught) {
+      if (caught.code !== "ENOENT") throw caught;
+    }
+    const result = await run(canonical, ["init", "--tools", "opencode"], void 0, {
+      json: false
+    });
+    if (!result.ok) return result;
+    const final = await context(canonical, canonical);
+    if ("code" in final) return failure(final);
+    return { ok: true, value: { root: final.root } };
+  }
+  async function telemetry(directory, enabled) {
+    validDirectory(directory);
+    if (enabled !== void 0) {
+      if (typeof enabled !== "boolean")
+        throw serviceError("BAD_REQUEST", "Telemetry enabled must be boolean.");
+      const written = await run(
+        directory,
+        ["config", "set", "telemetry.enabled", String(enabled)],
+        void 0,
+        { json: false }
+      );
+      if (!written.ok) return written;
+    }
+    const result = await run(directory, ["config", "list"]);
+    if (!result.ok) return result;
+    const telemetry2 = result.value.telemetry;
+    if (telemetry2 !== void 0 && (!telemetry2 || typeof telemetry2 !== "object" || Array.isArray(telemetry2)))
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid telemetry settings.", 502);
+    const value = telemetry2?.enabled;
+    if (value !== void 0 && typeof value !== "boolean")
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid telemetry enabled setting.", 502);
+    return { ok: true, value: { enabled: value ?? true } };
+  }
+  async function settingsVersion(directory) {
+    validDirectory(directory);
+    const result = await run(directory, ["version", "--check"]);
+    if (!result.ok) return result;
+    try {
+      return { ok: true, value: decodeSettingsVersion(result.value) };
+    } catch {
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec update report.", 502);
+    }
+  }
+  async function projectConfig(directory, expectedRoot, expectedPlanning, includeContent = false) {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    let config = null;
+    for (const candidate of ["config.yaml", "config.yml"]) {
+      const path = (0, import_node_path.join)(current.planningRoot, candidate);
+      try {
+        await (0, import_promises.lstat)(path);
+      } catch (caught) {
+        if (caught.code === "ENOENT") continue;
+        throw caught;
+      }
+      try {
+        const canonical = await (0, import_promises.realpath)(path);
+        if (!inside(canonical, current.planningRoot) || !(await (0, import_promises.lstat)(canonical)).isFile())
+          throw serviceError(
+            "BAD_CONFIG_PATH",
+            "Config must be a regular file inside the planning directory.",
+            409
+          );
+      } catch (caught) {
+        if (caught instanceof ServiceFault) throw caught;
+        if (caught.code === "ENOENT")
+          throw serviceError("BAD_CONFIG_PATH", "Config candidate is a dangling link.", 409);
+        throw caught;
+      }
+      config = candidate;
+      break;
+    }
+    let content = null;
+    if (includeContent && config) {
+      const read = await readDocument(
+        { changeRoot: current.planningRoot },
+        { artifactId: "config", selector: config, label: config }
+      );
+      if (!read.ok) return read;
+      content = read.value.content;
+    }
+    await planningScope(current.root, current.planning);
+    return {
+      ok: true,
+      value: {
+        root: current.root,
+        planning: current.planning,
+        config,
+        ...includeContent ? { content } : {}
+      }
+    };
+  }
+  async function assertBoardContext(scope, action) {
+    const current = await scoped(scope.directory, scope.root, scope.planning);
+    if (action?.action === "change") {
+      const listing = await list(scope.directory, current);
+      if ("code" in listing) throw listing;
+      if (!listing.changes.some((entry) => entry.id === action.change))
+        throw serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404);
+      await validatedChange(current, action.change);
+    }
+    await planningScope(current.root, current.planning);
+  }
+  return {
+    changes,
+    summaries,
+    tasks,
+    documentFor,
+    createChange,
+    deleteChange,
+    archived,
+    archivedDocuments,
+    archivedDocument,
+    metadata,
+    getMetadata,
+    skills,
+    version,
+    specs,
+    spec,
+    setup,
+    telemetry,
+    settingsVersion,
+    projectConfig,
+    assertBoardContext
+  };
 }
 
 // src/service/http.ts
 var MAX_BODY_BYTES = 64e3;
 var REQUEST_TIMEOUT_MS = 15e3;
-function send(response, status, value) {
+function send(response, status, value, mutationDispatched = false) {
   const encoded = JSON.stringify(value);
   if (Buffer.byteLength(encoded, "utf8") > MAX_RESPONSE_BYTES) {
-    const fault = serviceError("RESPONSE_TOO_LARGE", "Service response is too large.", 413);
-    send(response, fault.status, { error: fault });
+    const fault = serviceError(
+      "RESPONSE_TOO_LARGE",
+      "Service response is too large.",
+      413,
+      mutationDispatched ? "unknown" : void 0
+    );
+    send(response, fault.status, { error: fault }, mutationDispatched);
     return;
   }
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -8576,6 +9124,12 @@ function requiredString(body, key) {
   return value;
 }
 function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
+  const mailbox = /* @__PURE__ */ new Map();
+  const metadataWrites = /* @__PURE__ */ new Map();
+  const now = options.now ?? Date.now;
+  const expire = () => {
+    for (const [key, entry] of mailbox) if (entry.expiresAt <= now()) mailbox.delete(key);
+  };
   return (0, import_node_http.createServer)(async (request, response) => {
     if (request.headers.authorization !== `Bearer ${token2}`) {
       send(response, 401, {
@@ -8589,17 +9143,29 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
       return send(response, 404, { error: serviceError("NOT_FOUND", "Route not found.", 404) });
     let mutationDispatched = false;
     try {
+      const path = new URL(request.url, "http://localhost").pathname;
       const deadline = Date.now() + (options.timeoutMs ?? REQUEST_TIMEOUT_MS);
-      const checkedRunner = async (directory2, args) => {
+      const beforeMutation = () => {
+        if (Date.now() >= deadline)
+          throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
+        mutationDispatched = true;
+      };
+      const checkedRunner = async (directory2, args, _remaining, runOptions) => {
         const remaining = deadline - Date.now();
         if (remaining <= 0) throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
-        if (args[0] === "new" && args[1] === "change") mutationDispatched = true;
-        const result2 = await runner(directory2, args, remaining);
+        if (args[0] === "new" && args[1] === "change" || args[0] === "init" || args[0] === "config" && args[1] === "set")
+          beforeMutation();
+        const result2 = await runner(directory2, args, remaining, runOptions);
         if (Date.now() >= deadline)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
         return result2;
       };
-      const adapter = createOpenSpecAdapter(checkedRunner, options.remove);
+      const adapter = createOpenSpecAdapter(
+        checkedRunner,
+        options.remove,
+        beforeMutation,
+        metadataWrites
+      );
       let bodyTimer;
       const body = await Promise.race([
         requestBody(request),
@@ -8614,12 +9180,115 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         })
       ]).finally(() => clearTimeout(bodyTimer));
       const directory = requiredString(body, "directory");
+      if (!(0, import_node_path2.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+        throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
       const expectedRoot = body.expectedRoot === void 0 ? void 0 : requiredString(body, "expectedRoot");
       const expectedPlanning = body.expectedPlanning === void 0 ? void 0 : requiredString(body, "expectedPlanning");
       if (expectedPlanning && (expectedPlanning.length > 4096 || expectedPlanning.includes("\0")))
         throw serviceError("BAD_REQUEST", "Invalid planning identity.");
-      const path = new URL(request.url, "http://localhost").pathname;
-      const work = path === "/changes" ? adapter.changes(directory, expectedRoot, expectedPlanning) : path === "/summaries" ? adapter.summaries(directory, requiredString(body, "expectedRoot"), expectedPlanning) : path === "/tasks" ? adapter.tasks(
+      const root = () => requiredString(body, "expectedRoot");
+      const change = () => requiredString(body, "change");
+      const planning = () => requiredString(body, "expectedPlanning");
+      const validated = (decode, value) => {
+        try {
+          return decode(value);
+        } catch {
+          throw serviceError("BAD_REQUEST", "Request fields are invalid.");
+        }
+      };
+      const notify = async (topic, data, code) => {
+        try {
+          if (!options.notify) throw new Error("Host callback is unavailable.");
+          await options.notify(topic, data);
+        } catch {
+          throw serviceError(
+            code,
+            "The service could not deliver the notification. Do not retry automatically.",
+            502
+          );
+        }
+      };
+      const settingsNotify = async () => {
+        const notification = validated(decodeSettingsNotification, body);
+        await notify("settings-changed", notification, "NOTIFICATION_FAILED");
+        return { ok: true, value: { notified: true } };
+      };
+      const boardRequest = async () => {
+        const scope = validated(decodeBoardScope, { ...body, root: root(), planning: planning() });
+        const key = JSON.stringify([
+          scope.projectId,
+          scope.sessionId,
+          scope.directory,
+          scope.root,
+          scope.planning
+        ]);
+        if (path === "/board-request") {
+          const action = validated(decodeBoardAction, body);
+          const requestId = validated(decodeRequestId, body.requestId);
+          await adapter.assertBoardContext(scope, action);
+          expire();
+          if (!mailbox.has(key) && mailbox.size >= 32)
+            throw serviceError("MAILBOX_FULL", "There are already 32 pending board requests.", 409);
+          const selected = { ...scope, ...action, requestId };
+          beforeMutation();
+          mailbox.set(key, { request: selected, expiresAt: now() + 3e4 });
+          await notify("board-request", selected, "HANDOFF_FAILED");
+          return { ok: true, value: { requestId } };
+        }
+        if (path === "/board-request/cancel") {
+          const requestId = validated(decodeRequestId, body.requestId);
+          await adapter.assertBoardContext(scope);
+          const entry2 = mailbox.get(key);
+          const cancelled = entry2?.request.requestId === requestId;
+          if (cancelled) {
+            beforeMutation();
+            mailbox.delete(key);
+          }
+          return { ok: true, value: { cancelled } };
+        }
+        expire();
+        const entry = mailbox.get(key);
+        try {
+          await adapter.assertBoardContext(scope, entry?.request);
+        } catch (caught) {
+          if (entry && mailbox.get(key) === entry) mailbox.delete(key);
+          throw caught;
+        }
+        if (!entry || mailbox.get(key) !== entry || entry.expiresAt <= now()) {
+          if (entry && mailbox.get(key) === entry) mailbox.delete(key);
+          return { ok: true, value: { request: null } };
+        }
+        beforeMutation();
+        mailbox.delete(key);
+        return { ok: true, value: { request: entry.request } };
+      };
+      const bridgeWork = path === "/board-request" || path === "/board-request/claim" || path === "/board-request/cancel" ? boardRequest() : path === "/settings/notify" ? settingsNotify() : path === "/project/config" || path === "/project/config/document" ? adapter.projectConfig(
+        directory,
+        root(),
+        planning(),
+        path === "/project/config/document"
+      ) : void 0;
+      const extraWork = bridgeWork ?? (path === "/archived" ? adapter.archived(directory, root(), expectedPlanning) : path === "/archived/documents" ? adapter.archivedDocuments(directory, change(), root(), expectedPlanning) : path === "/archived/document" ? adapter.archivedDocument(
+        directory,
+        change(),
+        requiredString(body, "artifactId"),
+        requiredString(body, "selector"),
+        root(),
+        expectedPlanning
+      ) : path === "/metadata" ? adapter.metadata(
+        directory,
+        change(),
+        body.field,
+        body.value,
+        root(),
+        expectedPlanning
+      ) : path === "/metadata/get" ? adapter.getMetadata(directory, change(), root(), expectedPlanning) : path === "/project/skills" ? adapter.skills(directory) : path === "/project/version" ? adapter.version(directory, root(), expectedPlanning) : path === "/specs" ? adapter.specs(directory, root(), expectedPlanning) : path === "/spec" ? adapter.spec(
+        directory,
+        requiredString(body, "id"),
+        root(),
+        expectedPlanning
+      ) : path === "/setup" ? adapter.setup(directory) : path === "/settings/telemetry" ? adapter.telemetry(directory, body.enabled) : path === "/settings/version" ? adapter.settingsVersion(directory) : void 0);
+      const work = extraWork ?? (path === "/changes" ? adapter.changes(directory, expectedRoot, expectedPlanning) : path === "/summaries" ? adapter.summaries(directory, requiredString(body, "expectedRoot"), expectedPlanning) : path === "/tasks" ? adapter.tasks(
         directory,
         requiredString(body, "change"),
         requiredString(body, "expectedRoot"),
@@ -8650,7 +9319,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
       ) : Promise.resolve({
         ok: false,
         error: serviceError("NOT_FOUND", "Route not found.", 404)
-      });
+      }));
       let timer;
       const result = await Promise.race([
         work,
@@ -8661,10 +9330,10 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
           );
         })
       ]).finally(() => clearTimeout(timer));
-      if (result.ok) send(response, 200, result.value);
+      if (result.ok) send(response, 200, result.value, mutationDispatched);
       else {
         const issue = mutationDispatched ? serviceError(result.error.code, result.error.message, result.error.status, "unknown") : result.error;
-        send(response, issue.status, { error: issue });
+        send(response, issue.status, { error: issue }, mutationDispatched);
       }
     } catch (caught) {
       if (!(caught instanceof ServiceFault) && caught?.code !== "ENOENT")
@@ -8677,7 +9346,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
       const issue = mutationDispatched ? serviceError(value.code, value.message, value.status, "unknown") : value;
       if (!response.headersSent && !response.destroyed) {
         try {
-          send(response, issue.status, { error: issue });
+          send(response, issue.status, { error: issue }, mutationDispatched);
         } catch {
           response.destroy();
         }
@@ -8686,13 +9355,217 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
   });
 }
 
+// node_modules/@openchamber/sdk/dist/scrollbar-style.js
+var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
+var GUEST_SCROLLBAR_CSS = `
+:root {
+  /* Quiet at rest like the app's own thumbs; hover gives a clear grab target. */
+  --oc-scrollbar-thumb: color-mix(in srgb, var(--oc-muted, currentColor) 18%, transparent);
+  --oc-scrollbar-thumb-hover: color-mix(in srgb, var(--oc-muted, currentColor) 36%, transparent);
+  scrollbar-gutter: stable;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+:hover, [${GUEST_SCROLLING_ATTRIBUTE}] {
+  scrollbar-color: var(--oc-scrollbar-thumb) transparent;
+}
+/* Chromium's standard scrollbar properties otherwise override its pseudo-elements. */
+@supports selector(::-webkit-scrollbar) {
+  *, :hover, [${GUEST_SCROLLING_ATTRIBUTE}] { scrollbar-width: auto; scrollbar-color: auto; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+    min-width: 24px;
+    min-height: 24px;
+  }
+  :hover::-webkit-scrollbar-thumb, [${GUEST_SCROLLING_ATTRIBUTE}]::-webkit-scrollbar-thumb { background: var(--oc-scrollbar-thumb); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--oc-scrollbar-thumb-hover); }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+}
+@media (forced-colors: active) {
+  *, :hover, [${GUEST_SCROLLING_ATTRIBUTE}] { scrollbar-color: auto; }
+  ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-thumb:hover { background: CanvasText; }
+}
+`;
+function installGuestScrollbarActivity(doc) {
+  const root = doc.documentElement;
+  if (root.hasAttribute("data-oc-scrollbar-activity"))
+    return;
+  root.setAttribute("data-oc-scrollbar-activity", "");
+  const timers = /* @__PURE__ */ new WeakMap();
+  doc.addEventListener("scroll", (event) => {
+    const target = event.target === doc ? root : event.target;
+    if (!(target instanceof Element))
+      return;
+    if (!target.hasAttribute("data-oc-scrolling"))
+      target.setAttribute("data-oc-scrolling", "");
+    const pending = timers.get(target);
+    if (pending !== void 0)
+      clearTimeout(pending);
+    timers.set(target, setTimeout(() => {
+      timers.delete(target);
+      target.removeAttribute("data-oc-scrolling");
+    }, 1e3));
+  }, { capture: true, passive: true });
+}
+var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
+
+// node_modules/@openchamber/sdk/dist/manifest.js
+var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
+var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
+var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
+
+// node_modules/@openchamber/sdk/dist/session-events.js
+var GUEST_SESSION_EVENT_TYPES = [
+  "turn-finished",
+  "turn-failed",
+  "permission-asked",
+  "question-asked",
+  "turn-started",
+  "session-created",
+  "session-archived",
+  "session-deleted"
+];
+var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
+var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
+
+// node_modules/@openchamber/sdk/dist/service-host.js
+var SERVICE_HOST_PATH = "/service/call";
+var OPENCHAMBER_HOST_CALLBACK_URL_ENV = "OPENCHAMBER_HOST_CALLBACK_URL";
+var SERVICE_HOST_TIMEOUT_MS = 3e4;
+var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
+var MENTIONS_IDLE_MS = 10 * 6e4;
+var ServiceHostError = class extends Error {
+  code;
+  status;
+  constructor(message, code, status) {
+    super(message);
+    this.name = "ServiceHostError";
+    this.code = code;
+    this.status = status;
+  }
+};
+var createServiceHost = ({ env }) => {
+  const call = async (method, input) => {
+    const base = env[OPENCHAMBER_HOST_CALLBACK_URL_ENV];
+    const token2 = env.OPENCHAMBER_SERVICE_TOKEN;
+    if (!base || !token2)
+      throw new ServiceHostError("This service was not started by OpenChamber.", "HOST_UNAVAILABLE", 0);
+    let response;
+    try {
+      response = await fetch(`${base.replace(/\/+$/, "")}${SERVICE_HOST_PATH}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token2}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ method, input }),
+        signal: AbortSignal.timeout(SERVICE_HOST_TIMEOUT_MS)
+      });
+    } catch {
+      throw new ServiceHostError("OpenChamber did not answer.", "HOST_UNAVAILABLE", 0);
+    }
+    const body = await response.json().catch(() => null);
+    if (response.ok && body?.result !== void 0)
+      return body.result;
+    throw new ServiceHostError(body?.error?.message ?? `OpenChamber answered HTTP ${response.status}.`, body?.error?.code ?? "HOST_UNAVAILABLE", response.status);
+  };
+  return {
+    sessions: {
+      start: (input) => call("sessions.start", input),
+      send: (sessionId, prompt) => call("sessions.send", { sessionId, prompt }),
+      retry: (sessionId) => call("sessions.retry", { sessionId }),
+      status: (sessionId) => call("sessions.status", { sessionId }),
+      lastReply: (sessionId) => call("sessions.lastReply", { sessionId }),
+      stop: (sessionId) => call("sessions.stop", { sessionId }),
+      answerPermission: (sessionId, requestId, answer) => call("sessions.answerPermission", { sessionId, requestId, ...answer }),
+      answerForm: (sessionId, formId, values, message) => call("sessions.answerForm", { sessionId, formId, values, ...message === void 0 ? {} : { message } })
+    },
+    setInstructions: (directory, text) => call("instructions.set", { directory, text }),
+    emit: (topic, data) => call("panels.emit", { topic, data }),
+    readSettings: () => call("settings.read", {}).then(({ settings }) => settings),
+    needsConfiguration: (message) => call("status.set", { needsConfiguration: message }),
+    setMark: (target, mark) => call("marks.set", { target, mark })
+  };
+};
+
+// node_modules/@openchamber/sdk/dist/contract.js
+var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
+var GUEST_GENERATE_LATE_KEEP_MS = 60 * 6e4;
+var HOST_REQUEST_ERROR_CODES = [
+  "HOST_UNAVAILABLE",
+  "HOST_TIMEOUT",
+  "HOST_REJECTED",
+  "DISCONNECTED",
+  "DISABLED",
+  "BAD_PATH",
+  "NO_INTEGRATION",
+  "NO_SERVICE",
+  "SERVICE_FAILED",
+  "REQUEST_FAILED",
+  "RESPONSE_TOO_LARGE",
+  "NO_SESSION",
+  "SESSION_BUSY",
+  "NOT_GRANTED",
+  "NO_DIRECTORY",
+  "NOT_FOUND",
+  "FILE_TOO_LARGE",
+  "DENIED",
+  "NO_MODEL",
+  "MODEL_FAILED",
+  "UNSUPPORTED"
+];
+var SERVICE_STATUS_VALUES = ["stopped", "starting", "ready", "failed"];
+var hostRequestErrorCodeSet = new Set(HOST_REQUEST_ERROR_CODES);
+var serviceStatusSet = new Set(SERVICE_STATUS_VALUES);
+var fileStatKindSet = new Set(GUEST_FILE_STAT_KINDS);
+
+// node_modules/@openchamber/sdk/dist/service-providers.js
+var BROWSER_CONTROL_ACTIONS = [
+  "browser.open",
+  "browser.snapshot",
+  "browser.click",
+  "browser.type",
+  "browser.select",
+  "browser.scroll",
+  "browser.back",
+  "browser.forward",
+  "browser.inspect",
+  "browser.capture",
+  "browser.resize",
+  "browser.close"
+];
+var BROWSER_PROVIDER_IDLE_MS = 10 * 6e4;
+var CONTROL_ACTIONS = new Set(BROWSER_CONTROL_ACTIONS);
+var SOURCE_CONTROL_PROVIDER_IDLE_MS = 10 * 6e4;
+var NOTIFICATIONS_PROVIDER_IDLE_MS = 10 * 6e4;
+var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
+var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
+
+// node_modules/@openchamber/sdk/dist/service-surface.js
+var SURFACE_CONTROLLERS = ["none", "agent", "user"];
+var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
+
 // src/service.ts
+function createHostedService(env = process.env) {
+  const token2 = env.OPENCHAMBER_SERVICE_TOKEN;
+  if (!token2) throw new Error("OpenChamber service token is required.");
+  const host = createServiceHost({ env });
+  return createOpenSpecService(token2, void 0, {
+    notify: async (topic, data) => {
+      await host.emit(topic, data);
+    }
+  });
+}
 var port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
 var token = process.env.OPENCHAMBER_SERVICE_TOKEN;
 if (token && Number.isSafeInteger(port) && port > 0)
-  createOpenSpecService(token).listen(port, "127.0.0.1");
+  createHostedService().listen(port, "127.0.0.1");
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  createHostedService,
   createOpenSpecService,
   runOpenSpec
 });

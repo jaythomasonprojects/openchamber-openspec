@@ -12,7 +12,7 @@ export function mountArchiveDialog(
   const description = document.createElement("p");
   description.id = "archive-all-description";
   description.textContent =
-    "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use refresh to see updates.";
+    "This creates a new session and sends a prompt to archive completed changes in this project. Unfinished changes will be skipped. The board stays open; use Refresh to see updates.";
   dialog.setAttribute("aria-describedby", description.id);
   const actions = document.createElement("div");
   actions.className = "archive-actions";
@@ -27,13 +27,13 @@ export function mountArchiveDialog(
     opener = null;
   }
   const cancel = mountButton(cancelRoot, {
-    label: "cancel",
+    label: "Cancel",
     variant: "secondary",
     size: "sm",
     onClick: close,
   });
   const start = mountButton(startRoot, {
-    label: "start archiving",
+    label: "Start archiving",
     size: "sm",
     onClick: () => {
       if (!origin || origin !== callbacks.current() || !callbacks.canStart()) return;

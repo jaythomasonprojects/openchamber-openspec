@@ -3,22 +3,38 @@ import {
   decodeTaskResponse,
   decodeListing,
   decodeSummaries,
+  decodeArchived,
+  decodeMetadata,
+  decodeDocuments,
+  decodeVersion,
+  decodeSettingsVersion,
+  decodeSpecs,
+  decodeSkills,
+  decodeProjectConfig,
+  decodeProjectConfigDocument,
+  decodeBoardRequest,
+  sameBoardScope,
+  type BoardScope,
+  type BoardAction,
+  type Metadata,
   type Task,
   type ListingEntry,
 } from "../contracts.js";
 import type { ChangeSummary } from "../model.js";
+export type { BoardScope, BoardAction, BoardRequest, ProjectConfig } from "../contracts.js";
 
 export class ServiceRequestError extends Error {
   constructor(
     readonly code: string,
     message: string,
     readonly outcome?: "unknown",
+    readonly openspec?: "absent" | "present",
   ) {
     super(message);
   }
 }
 
-export type Listing = Scope & { changes: ListingEntry[] };
+export type Listing = Scope & { changes: ListingEntry[]; planningRoot: string };
 export type Scope = { directory: string; root: string; planning: string };
 
 function invalid(): ServiceRequestError {
@@ -52,6 +68,9 @@ export function createClient(host: HostClient) {
         issue.code,
         issue.message,
         "outcome" in issue && issue.outcome === "unknown" ? "unknown" : undefined,
+        "openspec" in issue && (issue.openspec === "absent" || issue.openspec === "present")
+          ? issue.openspec
+          : undefined,
       );
     }
     return value;
@@ -70,7 +89,144 @@ export function createClient(host: HostClient) {
     return value as Record<string, unknown>;
   };
 
+  const scoped = (scope: Scope) => ({
+    directory: scope.directory,
+    expectedRoot: scope.root,
+    expectedPlanning: scope.planning,
+  });
+  async function mutation<T>(
+    path: string,
+    body: Record<string, unknown>,
+    decoder: (value: unknown) => T,
+  ): Promise<T> {
+    try {
+      return decode(await request(path, body), decoder);
+    } catch (caught) {
+      if (
+        caught instanceof ServiceRequestError &&
+        caught.outcome !== "unknown" &&
+        caught.code !== "BAD_SERVICE_DATA" &&
+        caught.code !== "CLI_TIMEOUT"
+      )
+        throw caught;
+      throw new ServiceRequestError(
+        "MUTATION_UNKNOWN",
+        "Outcome is unknown; refresh the original context before retrying.",
+        "unknown",
+      );
+    }
+  }
+  const telemetryValue = (value: unknown): boolean => {
+    const item = record(value);
+    if (typeof item.enabled !== "boolean") throw invalid();
+    return item.enabled;
+  };
+  const checkScope = (scope: Scope, value: { root: string; planning: string }) => {
+    if (value.root !== scope.root)
+      throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec root changed.");
+    if (value.planning !== scope.planning)
+      throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
+  };
+  const boardScope = (scope: BoardScope) => ({
+    ...scoped(scope),
+    projectId: scope.projectId,
+    sessionId: scope.sessionId,
+  });
+
   return {
+    projectConfig: async (scope: Scope) => {
+      const value = decode(await request("/project/config", scoped(scope)), decodeProjectConfig);
+      checkScope(scope, value);
+      return value;
+    },
+    projectConfigDocument: async (scope: Scope) => {
+      const value = decode(
+        await request("/project/config/document", scoped(scope)),
+        decodeProjectConfigDocument,
+      );
+      checkScope(scope, value);
+      return value;
+    },
+    notifySettings: async (directory: string, key: "tooltips"): Promise<void> => {
+      const value = record(await request("/settings/notify", { directory, key }));
+      if (value.notified !== true) throw invalid();
+    },
+    setBoardRequest: async (
+      scope: BoardScope,
+      requestId: string,
+      action: BoardAction,
+    ): Promise<void> =>
+      mutation("/board-request", { ...boardScope(scope), requestId, ...action }, (value) => {
+        if (record(value).requestId !== requestId) throw invalid();
+      }),
+    claimBoardRequest: async (scope: BoardScope) =>
+      mutation("/board-request/claim", boardScope(scope), (value) => {
+        const item = record(value);
+        if (item.request === null) return null;
+        const claimed = decodeBoardRequest(item.request);
+        if (!sameBoardScope(scope, claimed)) throw invalid();
+        return claimed;
+      }),
+    cancelBoardRequest: async (scope: BoardScope, requestId: string): Promise<boolean> =>
+      mutation("/board-request/cancel", { ...boardScope(scope), requestId }, (value) => {
+        const item = record(value);
+        if (typeof item.cancelled !== "boolean") throw invalid();
+        return item.cancelled;
+      }),
+    archived: async (scope: Scope) => {
+      const value = decode(await request("/archived", scoped(scope)), decodeArchived);
+      if (value.root !== scope.root || value.planning !== scope.planning)
+        throw new ServiceRequestError("ROOT_CHANGED", "OpenSpec context changed.");
+      return value;
+    },
+    archivedDocuments: async (scope: Scope, change: string) =>
+      decode(await request("/archived/documents", { ...scoped(scope), change }), decodeDocuments),
+    archivedDocument: async (
+      scope: Scope,
+      change: string,
+      artifactId: string,
+      selector: string,
+    ): Promise<string> => {
+      const value = record(
+        await request("/archived/document", { ...scoped(scope), change, artifactId, selector }),
+      );
+      if (
+        value.artifactId !== artifactId ||
+        value.selector !== selector ||
+        typeof value.content !== "string"
+      )
+        throw invalid();
+      return value.content;
+    },
+    metadata: async (
+      scope: Scope,
+      change: string,
+      field: "goal" | "labels",
+      value: string | string[],
+    ): Promise<Metadata> =>
+      mutation("/metadata", { ...scoped(scope), change, field, value }, decodeMetadata),
+    getMetadata: async (scope: Scope, change: string): Promise<Metadata> =>
+      decode(await request("/metadata/get", { ...scoped(scope), change }), decodeMetadata),
+    skills: async (scope: Pick<Scope, "directory">) =>
+      decode(await request("/project/skills", { directory: scope.directory }), decodeSkills),
+    projectVersion: async (scope: Scope) =>
+      decode(await request("/project/version", scoped(scope)), decodeVersion),
+    specs: async (scope: Scope) => decode(await request("/specs", scoped(scope)), decodeSpecs),
+    spec: async (scope: Scope, id: string): Promise<string> => {
+      const value = record(await request("/spec", { ...scoped(scope), id }));
+      if (value.id !== id || typeof value.content !== "string") throw invalid();
+      return value.content;
+    },
+    setup: async (directory: string): Promise<void> =>
+      mutation("/setup", { directory }, (value) => {
+        if (record(value).root !== directory) throw invalid();
+      }),
+    telemetry: async (directory: string, enabled?: boolean): Promise<boolean> =>
+      enabled === undefined
+        ? decode(await request("/settings/telemetry", { directory }), telemetryValue)
+        : mutation("/settings/telemetry", { directory, enabled }, telemetryValue),
+    settingsVersion: async (directory: string) =>
+      decode(await request("/settings/version", { directory }), decodeSettingsVersion),
     list: async (
       directory: string,
       expectedRoot?: string,

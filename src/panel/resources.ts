@@ -12,7 +12,7 @@ type Entry<T> = {
 
 export function createResources(
   client: Pick<Client, "tasks" | "document">,
-  options: { maxBytes?: number } = {},
+  options: { maxBytes?: number; onError?: (error: Error) => void } = {},
 ) {
   const maxBytes = options.maxBytes ?? 4 * 1024 * 1024;
   const cache = new Map<string, Entry<unknown>>();
@@ -79,6 +79,8 @@ export function createResources(
       )
       .then(() => {
         if (current.pending === completion) current.pending = null;
+        if (current.error && started === generation && active(scope) && cache.get(key) === current)
+          options.onError?.(current.error);
         return state(current);
       });
     current.pending = completion;
@@ -87,6 +89,15 @@ export function createResources(
   return {
     setContext,
     refresh,
+    retained<T>(
+      scope: Scope,
+      kind: string,
+      id: string,
+      load: () => Promise<T>,
+      retry = false,
+    ): Read<T> {
+      return read(scope, keyFor(scope, id, kind), load, retry);
+    },
     taskState(scope: Scope, change: string): ReadState<Task[]> | null {
       const entry = cache.get(keyFor(scope, change, "tasks")) as Entry<Task[]> | undefined;
       return active(scope) && entry ? state(entry) : null;

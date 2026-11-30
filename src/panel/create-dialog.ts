@@ -2,6 +2,7 @@ import { mountButton, mountTextField } from "@openchamber/sdk/ui";
 import { isChangeName } from "../model.js";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { addButtonIcon } from "./button-icon.js";
+import type { Notify } from "./presentation.js";
 
 type Attempt = { scope: Scope; name: string; goal: string };
 type Mode =
@@ -15,6 +16,7 @@ type Mode =
 export function mountCreateDialog(
   client: Pick<Client, "create" | "list">,
   callbacks: {
+    notify: Notify;
     current: () => Scope | null;
     created: (scope: Scope) => void;
     inspect: (scope: Scope, name: string) => void;
@@ -57,8 +59,7 @@ export function mountCreateDialog(
       goalField.update({ value, error: undefined });
     },
   });
-  const message = document.createElement("p");
-  message.setAttribute("role", "status");
+  let lastNotice = "";
   const actions = document.createElement("div");
   actions.className = "create-actions";
   const cancelRoot = document.createElement("span");
@@ -67,13 +68,13 @@ export function mountCreateDialog(
   const inspectRoot = document.createElement("span");
   const forgetRoot = document.createElement("span");
   const dismiss = mountButton(cancelRoot, {
-    label: "cancel",
+    label: "Cancel",
     variant: "secondary",
     size: "sm",
     onClick: () => dialog.close(),
   });
   const submit = mountButton(submitRoot, {
-    label: "create",
+    label: "Create",
     variant: "default",
     size: "sm",
     onClick: () => void submitChange(),
@@ -121,7 +122,7 @@ export function mountCreateDialog(
     },
   });
   actions.append(cancelRoot, forgetRoot, retryRoot, inspectRoot, submitRoot);
-  form.append(heading, nameRoot, goalRoot, message, actions);
+  form.append(heading, nameRoot, goalRoot, actions);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void submitChange();
@@ -167,8 +168,12 @@ export function mountCreateDialog(
       origin && !usable
         ? ` Return to ${origin.directory} (OpenSpec root ${origin.root}) to inspect or submit in the original project.`
         : "";
-    message.textContent = messageText + contextNotice;
-    message.hidden = !message.textContent;
+    const notice = messageText + contextNotice;
+    if (notice !== lastNotice) {
+      lastNotice = notice;
+      if (notice && !busy)
+        callbacks.notify(mode === "confirmed-success" ? "success" : "error", notice);
+    }
   }
   async function reconcile() {
     if (!attempt || (mode !== "reconciling" && mode !== "read-failed")) return;

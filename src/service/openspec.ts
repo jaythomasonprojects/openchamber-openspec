@@ -1,10 +1,17 @@
-import { lstat, open, readdir, realpath, rm } from "node:fs/promises";
+import { lstat, open, readdir, realpath, rm, rename } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, parseDocument, isMap } from "yaml";
 import {
   decodeArtifacts,
   decodeListingEntry,
   decodeTasks,
+  decodeVersion,
+  decodeSettingsVersion,
+  discoveredSkills,
+  type BoardScope,
+  type BoardAction,
   type ListingEntry,
   type ChangeMetadata,
 } from "../contracts.js";
@@ -26,7 +33,30 @@ const failure = (error: ServiceError): { ok: false; error: ServiceError } => ({ 
 const inside = (path: string, parent: string): boolean =>
   path === parent || path.startsWith(`${parent}${sep}`);
 
-export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: typeof rm = rm) {
+export function createOpenSpecAdapter(
+  run: CommandRunner = runOpenSpec,
+  remove: typeof rm = rm,
+  beforeMutation: () => void = () => {},
+  metadataWrites = new Map<string, Promise<void>>(),
+) {
+  async function noRoot(
+    directory: string,
+    message = "This directory does not resolve to an OpenSpec project.",
+  ): Promise<ServiceError> {
+    let presence: "absent" | "present" = "present";
+    try {
+      await lstat(join(directory, "openspec"));
+    } catch (caught) {
+      if ((caught as NodeJS.ErrnoException).code === "ENOENT") presence = "absent";
+      else throw caught;
+    }
+    return new ServiceFault("NO_OPENSPEC_ROOT", message, 404, undefined, presence);
+  }
+
+  function validDirectory(directory: string): void {
+    if (!isAbsolute(directory) || directory.length > 4096 || directory.includes("\0"))
+      throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
+  }
   async function planningScope(root: string, expectedPlanning?: string): Promise<Scope> {
     try {
       const planningRoot = await realpath(join(root, "openspec"));
@@ -43,7 +73,7 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
       return { root, planning, planningRoot };
     } catch (caught) {
       if (caught instanceof ServiceFault) throw caught;
-      throw serviceError("NO_OPENSPEC_ROOT", "The planning target is missing or invalid.", 404);
+      throw await noRoot(root, "The planning target is missing or invalid.");
     }
   }
 
@@ -52,16 +82,11 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
     expectedRoot?: string,
     expectedPlanning?: string,
   ): Promise<Scope | ServiceError> {
-    if (!isAbsolute(directory)) return serviceError("BAD_DIRECTORY", "Directory must be absolute.");
+    validDirectory(directory);
     const result = await run(directory, ["context"]);
-    if (!result.ok) return result.error;
+    if (!result.ok) return result.value?.root === null ? noRoot(directory) : result.error;
     const root = (result.value.root as Json | undefined)?.path;
-    if (typeof root !== "string")
-      return serviceError(
-        "NO_OPENSPEC_ROOT",
-        "This directory does not resolve to an OpenSpec project.",
-        404,
-      );
+    if (typeof root !== "string") return noRoot(directory);
     const canonical = await realpath(root);
     if (expectedRoot !== undefined && canonical !== expectedRoot)
       return serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409);
@@ -75,8 +100,7 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
     strict = false,
     reconcileRootless = false,
   ): Promise<CliResult> {
-    if (!isAbsolute(directory))
-      return failure(serviceError("BAD_DIRECTORY", "Directory must be absolute."));
+    validDirectory(directory);
     const result = await run(directory, args);
     const rootlessFailure =
       reconcileRootless &&
@@ -87,13 +111,7 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
     if (strict && result.value && !rootlessFailure) {
       const root = result.value.root as Json | undefined;
       if (!root || typeof root.path !== "string" || root.source === "implicit")
-        return failure(
-          serviceError(
-            "NO_OPENSPEC_ROOT",
-            "This directory does not resolve to an OpenSpec project.",
-            404,
-          ),
-        );
+        return failure(await noRoot(directory));
       if (current && (await realpath(root.path)) !== current.root)
         return failure(
           serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409),
@@ -259,7 +277,7 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
   }
 
   async function metadataFor(
-    state: State,
+    state: Pick<State, "changeRoot">,
   ): Promise<{ goal: string | null; affectedAreas: string[] }> {
     const metadataPath = resolve(state.changeRoot, ".openspec.yaml");
     let canonical: string;
@@ -288,7 +306,15 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
     } finally {
       await file.close();
     }
-    const fields = metadata && typeof metadata === "object" ? (metadata as Json) : {};
+    if (
+      metadata !== null &&
+      metadata !== undefined &&
+      (typeof metadata !== "object" || Array.isArray(metadata))
+    )
+      throw new Error("Invalid metadata mapping.");
+    const fields = (metadata ?? {}) as Json;
+    if (fields.goal !== undefined && fields.goal !== null && typeof fields.goal !== "string")
+      throw new Error("Invalid goal.");
     const areas = fields.affected_areas === undefined ? [] : fields.affected_areas;
     if (!Array.isArray(areas) || areas.some((area) => typeof area !== "string" || !area.length))
       throw new Error("Invalid affected areas.");
@@ -327,7 +353,15 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
     const listing = await list(directory, expectedRoot ? { root: expectedRoot } : undefined);
     if ("code" in listing) return failure(listing);
     const current = await planningScope(listing.root, expectedPlanning);
-    return { ok: true, value: { directory, ...listing, planning: current.planning } };
+    return {
+      ok: true,
+      value: {
+        directory,
+        ...listing,
+        planning: current.planning,
+        planningRoot: current.planningRoot,
+      },
+    };
   }
 
   async function summaries(
@@ -436,7 +470,7 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
   }
 
   async function readDocument(
-    state: State,
+    state: Pick<State, "changeRoot">,
     selected: Document,
   ): Promise<
     | { ok: true; value: { artifactId: string; selector: string; content: string } }
@@ -660,5 +694,551 @@ export function createOpenSpecAdapter(run: CommandRunner = runOpenSpec, remove: 
     }
   }
 
-  return { changes, summaries, tasks, documentFor, createChange, deleteChange };
+  async function scoped(
+    directory: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<Scope> {
+    validDirectory(directory);
+    validDirectory(expectedRoot);
+    const current = await context(directory, expectedRoot, expectedPlanning);
+    if ("code" in current) throw current;
+    return current;
+  }
+
+  async function namedDirectory(parent: string, name: string): Promise<string> {
+    if (!isChangeName(name)) throw serviceError("BAD_CHANGE", "Invalid named path.");
+    const target = join(parent, name);
+    for (const path of [parent, target]) {
+      const stat = await lstat(path);
+      if (stat.isSymbolicLink() || !stat.isDirectory() || (await realpath(path)) !== path)
+        throw serviceError("BAD_DOCUMENT_PATH", "Path is not a real contained directory.", 409);
+    }
+    return target;
+  }
+
+  async function archivedListing(directory: string, current: Scope) {
+    const result = await checked(directory, ["list", "--archived"], current, true);
+    if (!result.ok) throw result.error;
+    try {
+      if (!Array.isArray(result.value.changes)) throw new Error("Missing changes.");
+      const entries = result.value.changes.map((entry) => decodeListingEntry(entry, "name"));
+      if (new Set(entries.map((entry) => entry.id)).size !== entries.length)
+        throw new Error("Duplicate changes.");
+      return entries;
+    } catch {
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid archived change listing.", 502);
+    }
+  }
+
+  async function archivedState(directory: string, change: string, current: Scope) {
+    const entries = await archivedListing(directory, current);
+    if (!entries.some((entry) => entry.id === change))
+      throw serviceError("CHANGE_UNAVAILABLE", "Archived change is no longer listed.", 404);
+    await namedDirectory(join(current.planningRoot, "changes"), "archive");
+    const changeRoot = await namedDirectory(
+      join(current.planningRoot, "changes", "archive"),
+      change,
+    );
+    return { ...current, changeRoot };
+  }
+
+  async function archived(
+    directory: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const entries = await archivedListing(directory, current);
+    const changes = [];
+    for (const entry of entries) {
+      await namedDirectory(join(current.planningRoot, "changes"), "archive");
+      const changeRoot = await namedDirectory(
+        join(current.planningRoot, "changes", "archive"),
+        entry.id,
+      );
+      try {
+        changes.push({ ...entry, ...(await metadataFor({ changeRoot })) });
+      } catch (caught) {
+        if (caught instanceof ServiceFault) throw caught;
+        throw serviceError("BAD_CLI_OUTPUT", "Invalid archived metadata.", 502);
+      }
+    }
+    await planningScope(current.root, current.planning);
+    return { ok: true, value: { root: current.root, planning: current.planning, changes } };
+  }
+
+  async function archivedFiles(changeRoot: string): Promise<Document[]> {
+    const documents: Document[] = [];
+    let entries = 0;
+    async function walk(directory: string, depth: number): Promise<void> {
+      for (const entry of await readdir(directory, { withFileTypes: true })) {
+        if (++entries > 10_000)
+          throw serviceError("INPUTS_TOO_LARGE", "Archived tree exceeds bounds.", 413);
+        const path = join(directory, entry.name);
+        if (entry.isDirectory()) {
+          if (directory === changeRoot && entry.name !== "specs") continue;
+          if (depth >= 4)
+            throw serviceError("INPUTS_TOO_LARGE", "Archived document depth exceeds bounds.", 413);
+          await walk(path, depth + 1);
+        } else if (entry.name.endsWith(".md") || entry.isSymbolicLink()) {
+          const canonical = await realpath(path);
+          if (!inside(canonical, changeRoot))
+            throw serviceError(
+              "BAD_DOCUMENT_PATH",
+              "Archived document is outside the change.",
+              502,
+            );
+          if (!entry.name.endsWith(".md")) continue;
+          if (!(await lstat(canonical)).isFile())
+            throw serviceError("BAD_DOCUMENT_PATH", "Archived document is not a file.", 502);
+          const selector = relative(changeRoot, path);
+          const artifactId = selector.startsWith(`specs${sep}`)
+            ? "specs"
+            : entry.name === "proposal.md"
+              ? "proposal"
+              : entry.name === "design.md"
+                ? "design"
+                : entry.name === "tasks.md"
+                  ? "tasks"
+                  : entry.name.slice(0, -3);
+          documents.push({ artifactId, selector, label: selector });
+          if (documents.length > 200)
+            throw serviceError("INPUTS_TOO_LARGE", "Too many archived documents.", 413);
+        }
+      }
+    }
+    await walk(changeRoot, 0);
+    const rank = (id: string) =>
+      ["proposal", "specs", "design", "tasks"].includes(id)
+        ? ["proposal", "specs", "design", "tasks"].indexOf(id)
+        : 4;
+    return documents.sort(
+      (a, b) => rank(a.artifactId) - rank(b.artifactId) || a.selector.localeCompare(b.selector),
+    );
+  }
+
+  async function archivedDocuments(
+    directory: string,
+    change: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const state = await archivedState(directory, change, current);
+    const documents = await archivedFiles(state.changeRoot);
+    await planningScope(current.root, current.planning);
+    return { ok: true, value: { documents } };
+  }
+
+  async function archivedDocument(
+    directory: string,
+    change: string,
+    artifactId: string,
+    selector: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const state = await archivedState(directory, change, current);
+    const selected = (await archivedFiles(state.changeRoot)).find(
+      (item) => item.artifactId === artifactId && item.selector === selector,
+    );
+    if (!selected) throw serviceError("DOCUMENT_UNAVAILABLE", "Document is no longer listed.", 404);
+    const result = await readDocument(state, selected);
+    await planningScope(current.root, current.planning);
+    return result;
+  }
+
+  async function activeMetadata(
+    directory: string,
+    change: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ) {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const listing = await list(directory, current);
+    if ("code" in listing) throw listing;
+    if (!listing.changes.some((entry) => entry.id === change))
+      throw serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404);
+    const changeRoot = await validatedChange(current, change);
+    await validateMetadata(current, change);
+    return { ...current, changeRoot };
+  }
+
+  async function getMetadata(
+    directory: string,
+    change: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    const state = await activeMetadata(directory, change, expectedRoot, expectedPlanning);
+    try {
+      const value = await metadataFor(state);
+      await planningScope(state.root, state.planning);
+      return { ok: true, value };
+    } catch (caught) {
+      if (caught instanceof ServiceFault) throw caught;
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid change metadata.", 502);
+    }
+  }
+
+  async function metadata(
+    directory: string,
+    change: string,
+    field: unknown,
+    value: unknown,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    if (field === "goal") {
+      if (typeof value !== "string" || value.length > 10_000 || /[\r\n\0]/.test(value))
+        throw serviceError("BAD_METADATA", "Goal must be one bounded line.");
+      value = value.trim();
+    } else if (field === "labels") {
+      if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || !item.trim()))
+        throw serviceError("BAD_METADATA", "Labels must be an array of non-empty strings.");
+      value = [...new Set((value as string[]).map((item) => item.trim().toLowerCase()))];
+    } else throw serviceError("BAD_METADATA", "Unknown metadata field.");
+    const state = await activeMetadata(directory, change, expectedRoot, expectedPlanning);
+    const path = join(state.changeRoot, ".openspec.yaml");
+    // Requests use separate adapters; the shared queue is keyed by the physical file so linked
+    // checkouts cannot read the same old YAML and overwrite each other's field edits.
+    const previous = metadataWrites.get(path);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    metadataWrites.set(path, pending);
+    await previous;
+    try {
+      return await writeMetadata(directory, change, field, value, state, path);
+    } finally {
+      release();
+      if (metadataWrites.get(path) === pending) metadataWrites.delete(path);
+    }
+  }
+
+  async function writeMetadata(
+    directory: string,
+    change: string,
+    field: "goal" | "labels",
+    value: unknown,
+    state: Scope & { changeRoot: string },
+    path: string,
+  ): Promise<CliResult> {
+    let text = "";
+    let mode = 0o600;
+    try {
+      const read = await readDocument(state, {
+        artifactId: "metadata",
+        selector: ".openspec.yaml",
+        label: "metadata",
+      });
+      if (!read.ok) throw read.error;
+      text = read.value.content;
+      mode = (await lstat(await realpath(path))).mode & 0o777;
+    } catch (caught) {
+      if ((caught as NodeJS.ErrnoException).code !== "ENOENT") throw caught;
+    }
+    const document = parseDocument(text);
+    if (document.errors.length || (document.contents && !isMap(document.contents)))
+      throw serviceError("BAD_METADATA", "Metadata must be a YAML mapping.");
+    document.set(field === "goal" ? "goal" : "affected_areas", value);
+    const encoded = document.toString();
+    if (Buffer.byteLength(encoded) > 240_000)
+      throw serviceError("METADATA_TOO_LARGE", "Metadata exceeds bounds.", 413);
+    const temporary = join(state.changeRoot, `.metadata-${randomUUID()}.tmp`);
+    let created = false;
+    try {
+      await scoped(directory, state.root, state.planning);
+      await validatedChange(state, change);
+      await validateMetadata(state, change);
+      beforeMutation();
+      const file = await open(temporary, "wx", 0o600);
+      created = true;
+      try {
+        await file.writeFile(encoded, "utf8");
+        await file.chmod(mode);
+      } finally {
+        await file.close();
+      }
+      await planningScope(state.root, state.planning);
+      await validatedChange(state, change);
+      beforeMutation();
+      await rename(temporary, path);
+      created = false;
+      const result = await getMetadata(directory, change, state.root, state.planning);
+      return result;
+    } finally {
+      if (created) await rm(temporary, { force: true });
+    }
+  }
+
+  async function skills(directory: string): Promise<CliResult> {
+    validDirectory(directory);
+    const home = process.env.HOME || homedir();
+    const locations = [
+      [join(directory, ".agents", "skills"), join(directory, ".opencode", "skills")],
+      [
+        join(home, ".agents", "skills"),
+        join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "skills"),
+      ],
+    ];
+    const found: Set<string>[] = [new Set(), new Set()];
+    for (const [index, roots] of locations.entries())
+      for (const root of roots)
+        for (const skill of discoveredSkills) {
+          try {
+            const file = await lstat(await realpath(join(root, skill, "SKILL.md")));
+            if (file.isFile()) found[index]!.add(skill);
+          } catch (caught) {
+            if ((caught as NodeJS.ErrnoException).code !== "ENOENT") throw caught;
+          }
+        }
+    return {
+      ok: true,
+      value: {
+        location: found[0]!.size
+          ? found[1]!.size
+            ? "both"
+            : "project"
+          : found[1]!.size
+            ? "global"
+            : "none",
+        skills: discoveredSkills.filter((skill) => found.some((set) => set.has(skill))),
+      },
+    };
+  }
+
+  async function version(
+    directory: string,
+    expectedRoot?: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    validDirectory(directory);
+    const current = expectedRoot
+      ? await scoped(directory, expectedRoot, expectedPlanning)
+      : undefined;
+    const result = await run(directory, ["version"]);
+    if (!result.ok) return result;
+    try {
+      const value = decodeVersion(result.value);
+      if (current) await planningScope(current.root, current.planning);
+      return { ok: true, value };
+    } catch (caught) {
+      if (caught instanceof ServiceFault) throw caught;
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec version.", 502);
+    }
+  }
+
+  async function specs(
+    directory: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const result = await checked(directory, ["list", "--specs"], current, true);
+    if (!result.ok) return result;
+    try {
+      if (!Array.isArray(result.value.specs)) throw new Error("Missing specs.");
+      const ids = result.value.specs.map((item) => {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          !isChangeName(item.id)
+        )
+          throw new Error("Invalid spec.");
+        return item.id as string;
+      });
+      if (new Set(ids).size !== ids.length) throw new Error("Duplicate specs.");
+      await planningScope(current.root, current.planning);
+      return { ok: true, value: { specs: ids.sort() } };
+    } catch (caught) {
+      if (caught instanceof ServiceFault) throw caught;
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec spec listing.", 502);
+    }
+  }
+
+  async function spec(
+    directory: string,
+    id: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    if (!isChangeName(id)) throw serviceError("BAD_SPEC", "Invalid spec ID.");
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const listing = await specs(directory, current.root, current.planning);
+    if (!listing.ok) return listing;
+    if (!(listing.value.specs as string[]).includes(id))
+      throw serviceError("SPEC_UNAVAILABLE", "Spec is no longer listed.", 404);
+    const changeRoot = await namedDirectory(join(current.planningRoot, "specs"), id);
+    const read = await readDocument(
+      { changeRoot },
+      { artifactId: "specs", selector: "spec.md", label: id },
+    );
+    await planningScope(current.root, current.planning);
+    return read.ok ? { ok: true, value: { id, content: read.value.content } } : read;
+  }
+
+  async function setup(directory: string): Promise<CliResult> {
+    validDirectory(directory);
+    const canonical = await realpath(directory);
+    try {
+      await lstat(join(canonical, "openspec"));
+      throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
+    } catch (caught) {
+      if ((caught as NodeJS.ErrnoException).code !== "ENOENT") throw caught;
+    }
+    const current = await context(canonical);
+    if (
+      !("code" in current) ||
+      current.code !== "NO_OPENSPEC_ROOT" ||
+      current.openspec !== "absent"
+    )
+      throw serviceError(
+        "SETUP_REFUSED",
+        "This directory already resolves planning or cannot be set up.",
+        409,
+      );
+    try {
+      await lstat(join(canonical, "openspec"));
+      throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
+    } catch (caught) {
+      if ((caught as NodeJS.ErrnoException).code !== "ENOENT") throw caught;
+    }
+    const result = await run(canonical, ["init", "--tools", "opencode"], undefined, {
+      json: false,
+    });
+    if (!result.ok) return result;
+    const final = await context(canonical, canonical);
+    if ("code" in final) return failure(final);
+    return { ok: true, value: { root: final.root } };
+  }
+
+  async function telemetry(directory: string, enabled?: unknown): Promise<CliResult> {
+    validDirectory(directory);
+    if (enabled !== undefined) {
+      if (typeof enabled !== "boolean")
+        throw serviceError("BAD_REQUEST", "Telemetry enabled must be boolean.");
+      const written = await run(
+        directory,
+        ["config", "set", "telemetry.enabled", String(enabled)],
+        undefined,
+        { json: false },
+      );
+      if (!written.ok) return written;
+    }
+    const result = await run(directory, ["config", "list"]);
+    if (!result.ok) return result;
+    const telemetry = result.value.telemetry;
+    if (
+      telemetry !== undefined &&
+      (!telemetry || typeof telemetry !== "object" || Array.isArray(telemetry))
+    )
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid telemetry settings.", 502);
+    const value = (telemetry as Json | undefined)?.enabled;
+    if (value !== undefined && typeof value !== "boolean")
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid telemetry enabled setting.", 502);
+    return { ok: true, value: { enabled: value ?? true } };
+  }
+
+  async function settingsVersion(directory: string): Promise<CliResult> {
+    validDirectory(directory);
+    const result = await run(directory, ["version", "--check"]);
+    if (!result.ok) return result;
+    try {
+      return { ok: true, value: decodeSettingsVersion(result.value) };
+    } catch {
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec update report.", 502);
+    }
+  }
+
+  async function projectConfig(
+    directory: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+    includeContent = false,
+  ): Promise<CliResult> {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    let config: "config.yaml" | "config.yml" | null = null;
+    for (const candidate of ["config.yaml", "config.yml"] as const) {
+      const path = join(current.planningRoot, candidate);
+      try {
+        await lstat(path);
+      } catch (caught) {
+        if ((caught as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw caught;
+      }
+      try {
+        const canonical = await realpath(path);
+        if (!inside(canonical, current.planningRoot) || !(await lstat(canonical)).isFile())
+          throw serviceError(
+            "BAD_CONFIG_PATH",
+            "Config must be a regular file inside the planning directory.",
+            409,
+          );
+      } catch (caught) {
+        if (caught instanceof ServiceFault) throw caught;
+        if ((caught as NodeJS.ErrnoException).code === "ENOENT")
+          throw serviceError("BAD_CONFIG_PATH", "Config candidate is a dangling link.", 409);
+        throw caught;
+      }
+      config = candidate;
+      break;
+    }
+    let content: string | null = null;
+    if (includeContent && config) {
+      const read = await readDocument(
+        { changeRoot: current.planningRoot },
+        { artifactId: "config", selector: config, label: config },
+      );
+      if (!read.ok) return read;
+      content = read.value.content;
+    }
+    await planningScope(current.root, current.planning);
+    return {
+      ok: true,
+      value: {
+        root: current.root,
+        planning: current.planning,
+        config,
+        ...(includeContent ? { content } : {}),
+      },
+    };
+  }
+
+  async function assertBoardContext(scope: BoardScope, action?: BoardAction): Promise<void> {
+    const current = await scoped(scope.directory, scope.root, scope.planning);
+    if (action?.action === "change") {
+      const listing = await list(scope.directory, current);
+      if ("code" in listing) throw listing;
+      if (!listing.changes.some((entry) => entry.id === action.change))
+        throw serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404);
+      await validatedChange(current, action.change);
+    }
+    await planningScope(current.root, current.planning);
+  }
+
+  return {
+    changes,
+    summaries,
+    tasks,
+    documentFor,
+    createChange,
+    deleteChange,
+    archived,
+    archivedDocuments,
+    archivedDocument,
+    metadata,
+    getMetadata,
+    skills,
+    version,
+    specs,
+    spec,
+    setup,
+    telemetry,
+    settingsVersion,
+    projectConfig,
+    assertBoardContext,
+  };
 }

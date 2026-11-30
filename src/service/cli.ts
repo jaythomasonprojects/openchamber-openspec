@@ -13,6 +13,7 @@ export class ServiceFault extends Error {
     message: string,
     readonly status: number,
     readonly outcome?: "unknown",
+    readonly openspec?: "absent" | "present",
   ) {
     super(message);
     Object.defineProperty(this, "message", { value: message, enumerable: true });
@@ -25,6 +26,7 @@ export type CommandRunner = (
   directory: string,
   args: string[],
   remainingMs?: number,
+  options?: { json?: boolean },
 ) => Promise<CliResult>;
 
 export function serviceError(
@@ -56,16 +58,21 @@ export async function runOpenSpec(
     stdoutBytes?: number;
     stderrBytes?: number;
     graceMs?: number;
+    json?: boolean;
   } = {},
 ): Promise<CliResult> {
   if (remainingMs <= 0)
     return { ok: false, error: serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504) };
   return await new Promise((complete) => {
-    const child = spawn(options.binary ?? "openspec", [...args, "--json"], {
-      cwd: directory,
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    });
+    const child = spawn(
+      options.binary ?? "openspec",
+      options.json === false ? args : [...args, "--json"],
+      {
+        cwd: directory,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      },
+    );
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let stdoutSize = 0;
@@ -101,7 +108,7 @@ export async function runOpenSpec(
       stdoutSize += value.length;
       if (stdoutSize > (options.stdoutBytes ?? STDOUT_BYTES))
         terminate(serviceError("CLI_OUTPUT_TOO_LARGE", "OpenSpec output is too large.", 413));
-      else stdout.push(value);
+      else if (options.json !== false) stdout.push(value);
     });
     child.stderr!.on("data", (value: Buffer) => {
       stderrSize += value.length;
@@ -121,6 +128,10 @@ export async function runOpenSpec(
         return;
       }
       let value: unknown = null;
+      if (code === 0 && options.json === false) {
+        finish({ ok: true, value: {} });
+        return;
+      }
       try {
         value = JSON.parse(Buffer.concat(stdout).toString("utf8"));
       } catch {

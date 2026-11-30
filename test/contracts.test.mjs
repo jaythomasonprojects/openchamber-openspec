@@ -104,3 +104,228 @@ test("batch decoding reconciles listing IDs and rejects malformed or mismatched 
   value = { root: "/other", planning: scope.planning, changes: [] };
   await assert.rejects(client.summaries(scope, entries), { code: "ROOT_CHANGED" });
 });
+
+test("1.3.0 archived, metadata, project and settings contracts reject malformed used fields", async () => {
+  const scope = { directory: "/project", root: "/project", planning: "identity" };
+  let value;
+  const client = createClient({
+    serviceRequest: async () => ({ status: 200, body: JSON.stringify(value) }),
+  });
+  value = { ...scope, planningRoot: "/shared/openspec", changes: [] };
+  assert.equal((await client.list(scope.directory)).planningRoot, "/shared/openspec");
+  value = {
+    root: scope.root,
+    planning: scope.planning,
+    changes: [
+      {
+        id: "2026-11-27-change",
+        completedTasks: 1,
+        totalTasks: 2,
+        goal: "Goal",
+        affectedAreas: ["api"],
+      },
+    ],
+  };
+  assert.equal((await client.archived(scope)).changes[0].goal, "Goal");
+  value.changes[0].affectedAreas = [false];
+  await assert.rejects(client.archived(scope), { code: "BAD_SERVICE_DATA" });
+  value = { goal: "Canonical", affectedAreas: ["api"] };
+  assert.deepEqual(await client.metadata(scope, "change", "goal", "Canonical"), value);
+  assert.deepEqual(await client.getMetadata(scope, "change"), value);
+  value = { goal: 1, affectedAreas: [] };
+  await assert.rejects(client.getMetadata(scope, "change"), { code: "BAD_SERVICE_DATA" });
+  value = { version: "2.1.0" };
+  assert.deepEqual(await client.projectVersion(scope), value);
+  value = { specs: ["api", "search"] };
+  assert.deepEqual(await client.specs(scope), value.specs);
+  value = { specs: ["../escape"] };
+  await assert.rejects(client.specs(scope), { code: "BAD_SERVICE_DATA" });
+  value = { location: "global", skills: ["openspec-propose"] };
+  assert.deepEqual(await client.skills(scope), value);
+  value = { enabled: true };
+  assert.equal(await client.telemetry(scope.directory), true);
+  value = {
+    version: "2.1.0",
+    update: { status: "available", latest: "2.2.0", command: "openspec install" },
+  };
+  assert.deepEqual(await client.settingsVersion(scope.directory), value);
+  assert.equal("install" in client, false);
+  value.update.command = false;
+  await assert.rejects(client.settingsVersion(scope.directory), { code: "BAD_SERVICE_DATA" });
+});
+
+test("1.3.0 dispatched mutation transport failures are unknown and root details survive", async () => {
+  const scope = { directory: "/project", root: "/project", planning: "identity" };
+  const failed = createClient({
+    serviceRequest: async () => {
+      throw new Error("Lost");
+    },
+  });
+  for (const work of [
+    () => failed.metadata(scope, "change", "goal", "Goal"),
+    () => failed.setup(scope.directory),
+    () => failed.telemetry(scope.directory, false),
+  ])
+    await assert.rejects(work(), { outcome: "unknown" });
+  const client = createClient({
+    serviceRequest: async () => ({
+      status: 404,
+      body: JSON.stringify({
+        error: { code: "NO_OPENSPEC_ROOT", message: "Missing", openspec: "absent" },
+      }),
+    }),
+  });
+  await assert.rejects(client.list(scope.directory), { openspec: "absent" });
+});
+
+test("enum contracts reject array-valued settings update statuses", async () => {
+  let status = "offline";
+  const client = createClient({
+    serviceRequest: async () => ({
+      status: 200,
+      body: JSON.stringify({ version: "2.1.0", update: { status, latest: null, command: null } }),
+    }),
+  });
+  assert.equal((await client.settingsVersion("/project")).update.status, "offline");
+  for (status of [["offline"], ["current"], ["disabled"], [], {}, null, 1])
+    await assert.rejects(client.settingsVersion("/project"), { code: "BAD_SERVICE_DATA" });
+});
+
+test("enum contracts reject array-valued skills locations", async () => {
+  let location = "global";
+  const client = createClient({
+    serviceRequest: async () => ({
+      status: 200,
+      body: JSON.stringify({ location, skills: ["openspec-propose"] }),
+    }),
+  });
+  assert.equal((await client.skills({ directory: "/project" })).location, "global");
+  for (location of [["global"], ["project"], ["both"], ["none"], [], {}, null, 1])
+    await assert.rejects(client.skills({ directory: "/project" }), { code: "BAD_SERVICE_DATA" });
+});
+
+test("project config contracts retain absence and yml and reject malformed or mismatched scope", async () => {
+  const scope = { directory: "/project", root: "/project", planning: "identity" };
+  let value;
+  const calls = [];
+  const client = createClient({
+    serviceRequest: async (request) => {
+      calls.push({ path: request.path, body: JSON.parse(request.body) });
+      return { status: 200, body: JSON.stringify(value) };
+    },
+  });
+  for (const config of [null, "config.yaml", "config.yml"]) {
+    value = { root: scope.root, planning: scope.planning, config };
+    assert.deepEqual(await client.projectConfig(scope), value);
+  }
+  assert.deepEqual(calls[0], {
+    path: "/project/config",
+    body: {
+      directory: scope.directory,
+      expectedRoot: scope.root,
+      expectedPlanning: scope.planning,
+    },
+  });
+  for (const invalid of [
+    { config: false },
+    { config: "../config.yaml" },
+    { config: undefined },
+    { root: null },
+    { planning: "" },
+    { planning: "\0" },
+  ]) {
+    value = { root: scope.root, planning: scope.planning, config: null, ...invalid };
+    await assert.rejects(client.projectConfig(scope), { code: "BAD_SERVICE_DATA" });
+  }
+  for (const invalid of [{ root: "/other" }, { planning: "other" }]) {
+    value = { root: scope.root, planning: scope.planning, config: null, ...invalid };
+    await assert.rejects(client.projectConfig(scope), {
+      code: invalid.root ? "ROOT_CHANGED" : "PLANNING_CHANGED",
+    });
+  }
+});
+
+test("Work Status listing contracts validate counts and exact context without a section summary client", async () => {
+  const scope = { directory: "/project", root: "/project", planning: "identity" };
+  const change = { id: "tracked", completedTasks: 1, totalTasks: 2 };
+  let value = { ...scope, planningRoot: "/project/openspec", changes: [change] };
+  const paths = [];
+  const client = createClient({
+    serviceRequest: async ({ path }) => {
+      paths.push(path);
+      return { status: 200, body: JSON.stringify(value) };
+    },
+  });
+  assert.deepEqual((await client.list(scope.directory, scope.root, scope.planning)).changes, [
+    change,
+  ]);
+  assert.equal("sectionSummary" in client, false);
+  assert.deepEqual(paths, ["/changes"]);
+  for (const invalid of [
+    { id: "../escape" },
+    { completedTasks: -1 },
+    { completedTasks: 3 },
+    { totalTasks: "2" },
+    { totalTasks: undefined },
+  ]) {
+    value = { ...scope, planningRoot: "/project/openspec", changes: [{ ...change, ...invalid }] };
+    await assert.rejects(client.list(scope.directory), { code: "BAD_SERVICE_DATA" });
+  }
+  for (const invalid of [{ directory: "/other" }, { root: "/other" }, { planning: "other" }]) {
+    value = { ...scope, planningRoot: "/project/openspec", changes: [change], ...invalid };
+    await assert.rejects(client.list(scope.directory, scope.root, scope.planning), {
+      code: invalid.planning ? "PLANNING_CHANGED" : "ROOT_CHANGED",
+    });
+  }
+});
+
+test("settings notify and board request contracts validate scope action and consume responses without retry", async () => {
+  const scope = {
+    projectId: "project",
+    sessionId: null,
+    directory: "/project",
+    root: "/project",
+    planning: "identity",
+  };
+  let value;
+  const calls = [];
+  const client = createClient({
+    serviceRequest: async (request) => {
+      calls.push(request.path);
+      return { status: 200, body: JSON.stringify(value) };
+    },
+  });
+  value = { notified: true };
+  await client.notifySettings(scope.directory, "tooltips");
+  value = { notified: false };
+  await assert.rejects(client.notifySettings(scope.directory, "tooltips"), {
+    code: "BAD_SERVICE_DATA",
+  });
+  value = { requestId: "request-1" };
+  await client.setBoardRequest(scope, "request-1", { action: "change", change: "tracked" });
+  const request = { ...scope, requestId: "request-1", action: "change", change: "tracked" };
+  value = { request };
+  assert.deepEqual(await client.claimBoardRequest(scope), request);
+  for (const invalid of [
+    { action: "unknown" },
+    { change: "../escape" },
+    { projectId: "other" },
+    { sessionId: "other" },
+    { directory: "/other" },
+    { root: "/other" },
+    { planning: "other" },
+    { requestId: "" },
+  ]) {
+    value = { request: { ...request, ...invalid } };
+    await assert.rejects(client.claimBoardRequest(scope));
+  }
+  value = { request: { ...scope, requestId: "request-2", action: "create" } };
+  assert.equal((await client.claimBoardRequest(scope)).action, "create");
+  value = { request: null };
+  assert.equal(await client.claimBoardRequest(scope), null);
+  value = { cancelled: true };
+  assert.equal(await client.cancelBoardRequest(scope, "request-1"), true);
+  value = { cancelled: "yes" };
+  await assert.rejects(client.cancelBoardRequest(scope, "request-1"), { outcome: "unknown" });
+  assert.equal(calls.filter((path) => path === "/board-request").length, 1);
+});

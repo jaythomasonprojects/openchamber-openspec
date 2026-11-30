@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenSpec Work Status</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      html:root {
+        scrollbar-gutter: auto;
+      }
+      body {
+        color: var(--oc-fg);
+        background: transparent;
+        font-family: var(--oc-font);
+        /* Native status rows use 13px relative to the SDK's 14px markdown reference. */
+        font-size: calc(13rem / 14);
+        line-height: 1.5;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #root {
+        visibility: hidden;
+        padding: 0;
+      }
+      .status-top {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        min-height: calc(24rem / 14);
+        margin-bottom: calc(2rem / 14);
+      }
+      .status-top > span:first-child {
+        flex: 1;
+        min-width: 0;
+      }
+      /* Match host Context sources' 13px glyph + p-0.5; root specificity beats the later SDK sizes. */
+      .status-icon {
+        display: inline-flex;
+        flex: none;
+      }
+      #root .status-icon .oc-sdk-btn {
+        width: auto;
+        height: auto;
+        min-height: 0;
+        padding: 2px;
+        border: 0;
+        border-radius: calc(4rem / 14);
+        gap: 0;
+        color: var(--oc-muted);
+      }
+      .status-icon .oc-sdk-btn:hover:not(:disabled) {
+        color: var(--oc-fg);
+      }
+      .status-icon .oc-sdk-btn > span:empty:not(.oc-sdk-spinner-ring),
+      .status-icon .oc-sdk-btn[data-loading="true"] > svg {
+        display: none;
+      }
+      .status-icon .oc-sdk-btn > svg,
+      .status-icon .oc-sdk-btn > .oc-sdk-spinner-ring,
+      .status-activity svg {
+        width: 13px;
+        height: 13px;
+        flex: none;
+      }
+      #root .oc-sdk-btn {
+        font-size: inherit;
+        line-height: inherit;
+      }
+      p {
+        margin: 6px 0;
+      }
+      .status-utilities,
+      .status-row {
+        display: flex;
+        align-items: center;
+      }
+      .status-utilities,
+      .status-row > span:last-child {
+        flex: none;
+      }
+      .status-utilities {
+        gap: 4px;
+      }
+      article {
+        min-width: 0;
+      }
+      .status-row {
+        gap: 8px;
+        min-height: calc(26rem / 14);
+      }
+      .status-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .status-activity {
+        display: inline-flex;
+        flex: none;
+        width: 13px;
+        color: var(--oc-muted);
+      }
+      .status-activity[data-state="running"] {
+        color: var(--oc-success-text);
+      }
+      .status-activity[data-state="waiting"] {
+        color: var(--oc-warning-text);
+      }
+      .status-activity[data-state="failed"] {
+        color: var(--oc-error-text);
+      }
+      .status-progress .oc-sdk-progress-track {
+        height: 3px;
+      }
+      .status-progress .oc-sdk-progress-value svg {
+        width: 13px;
+        height: 13px;
+      }
+      [data-stale="true"] .status-name {
+        color: var(--oc-muted);
+      }
+      @media (pointer: coarse) {
+        #root {
+          /* Context rows use px-2.5; the host's iframe wrapper already supplies mx-1. */
+          padding-inline: calc((10rem - 4rem) / 14);
+        }
+        body {
+          font-size: 1rem;
+          line-height: round(1.45em, 1px);
+        }
+        .status-top {
+          min-height: calc(36rem / 14);
+          margin-bottom: calc(6rem / 14);
+        }
+        .status-row {
+          gap: 12px;
+          min-height: calc(44rem / 14);
+        }
+        .status-activity,
+        .status-activity svg {
+          width: 16px;
+        }
+        .status-activity svg {
+          height: 16px;
+        }
+        #root .status-icon .oc-sdk-btn {
+          padding: 8px;
+        }
+      }
+    </style>
+    <script src="./status.js" defer></script>
+  </head>
+  <body>
+    <main id="root"></main>
+  </body>
+</html>

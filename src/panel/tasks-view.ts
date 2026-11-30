@@ -1,25 +1,16 @@
-import { mountButton, mountProgress } from "@openchamber/sdk/ui";
+import { mountProgress } from "@openchamber/sdk/ui";
 import type { Task } from "../contracts.js";
 import type { ReadState } from "./resources.js";
 
-export function mountTasksView(root: HTMLElement, retryRead: () => void) {
+export function mountTasksView(root: HTMLElement) {
   root.className = "tasks-view";
   const summary = document.createElement("p");
   summary.className = "content-status";
   const progressRoot = document.createElement("div");
   const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
-  const issue = document.createElement("p");
-  issue.className = "notice error";
-  const retryRoot = document.createElement("span");
-  const retry = mountButton(retryRoot, {
-    label: "Retry tasks",
-    variant: "secondary",
-    size: "sm",
-    onClick: retryRead,
-  });
   const list = document.createElement("ol");
   list.className = "task-rows";
-  root.append(summary, progressRoot, issue, retryRoot, list);
+  root.append(summary, progressRoot, list);
   const rows = new Map<string, { row: HTMLLIElement; mark: HTMLElement; label: HTMLElement }>();
   function clear() {
     rows.clear();
@@ -41,9 +32,6 @@ export function mountTasksView(root: HTMLElement, retryRead: () => void) {
         value: tasks.length ? Math.round((completed / tasks.length) * 100) : 0,
         label: tasks.length ? `${completed} of ${tasks.length} tasks complete` : "Task completion",
       });
-      issue.textContent = retryable ? (state?.error?.message ?? "") : "";
-      issue.hidden = !issue.textContent;
-      retryRoot.hidden = !state?.error || !retryable;
       const ids = new Set(tasks.map((task) => task.id));
       for (const [id, row] of rows)
         if (!ids.has(id)) {
@@ -75,7 +63,6 @@ export function mountTasksView(root: HTMLElement, retryRead: () => void) {
     reset: clear,
     dispose() {
       progress.dispose();
-      retry.dispose();
       clear();
       root.replaceChildren();
     },

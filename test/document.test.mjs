@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { readFile } from "node:fs/promises";
 import { mkdir } from "node:fs/promises";
+
+const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
+const browserType = { chromium, firefox, webkit }[browserName];
+if (!browserType) throw new Error(`Unsupported OPENSPEC_TEST_BROWSER: ${browserName}`);
 
 const diagrams = [
   "flowchart TD\n A --> B",
@@ -90,7 +94,7 @@ async function withDocument(run) {
     target: "es2022",
     write: false,
   });
-  const browser = await chromium.launch();
+  const browser = await browserType.launch();
   try {
     const page = await browser.newPage();
     await page.setContent('<!doctype html><div id="root" style="visibility:visible"></div>');
@@ -109,6 +113,7 @@ async function withDocument(run) {
       }))
         root.style.setProperty(`--oc-${name}`, value);
       window.links = [];
+      window.notices = [];
       window.Worker = class {
         constructor() {
           throw new Error("Viewer must not start a worker");
@@ -116,6 +121,9 @@ async function withDocument(run) {
       };
       window.view = viewer.mountDocumentView(document.querySelector("#root"), {
         openUrl: (url) => links.push(url),
+        notify: async (kind, message) => {
+          notices.push({ kind, message });
+        },
       });
       window.update = (text, format = "markdown") =>
         view.update({
@@ -177,11 +185,14 @@ test("retained DOM, source-change updates, presentation failures and disposal", 
       update("# Failed source");
     });
     assert.equal(await page.locator("pre").textContent(), "# Failed source");
+    assert.deepEqual(await page.evaluate(() => notices), [
+      { kind: "error", message: "Document rendering failed. Original source is shown." },
+    ]);
     assert.equal(
-      await page.getByText("Document rendering failed. Original source is shown.").isVisible(),
-      true,
+      await page.getByText("Document rendering failed. Original source is shown.").count(),
+      0,
     );
-    assert.equal(await page.getByRole("button", { name: "Retry document" }).isVisible(), false);
+    assert.equal(await page.getByRole("button", { name: "Retry document" }).count(), 0);
     await page.evaluate(() =>
       view.update({
         text: "",
@@ -197,6 +208,7 @@ test("retained DOM, source-change updates, presentation failures and disposal", 
       await page.getByText("Document rendering failed. Original source is shown.").isVisible(),
       false,
     );
+    assert.equal(await page.evaluate(() => notices.length), 1);
     await page.evaluate(() => update("[Detached](https://example.com/)"));
     await page.evaluate(() => {
       window.detached = document.querySelector("a");
