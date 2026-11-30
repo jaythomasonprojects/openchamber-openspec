@@ -641,7 +641,7 @@ test("metadata queues release after failures and expired queued requests never w
   }
 });
 
-test("metadata replacement preserves existing permissions and keeps new files private", async () => {
+test("metadata replacement saves content and preserves POSIX permissions where supported", async () => {
   const root = await mockProject("openspec-metadata-mode-");
   const target = join(root, "openspec", "changes", "editable");
   await mkdir(target);
@@ -661,15 +661,17 @@ test("metadata replacement preserves existing permissions and keeps new files pr
               value: "Saved",
             }),
           });
-        for (const mode of [0o640, 0o644, 0o660]) {
+        for (const mode of process.platform === "win32" ? [null] : [0o640, 0o644, 0o660]) {
           await writeFile(metadata, "goal: Original\n");
-          await chmod(metadata, mode);
+          if (mode !== null) await chmod(metadata, mode);
           assert.equal((await post()).status, 200);
-          assert.equal((await stat(metadata)).mode & 0o777, mode);
+          assert.equal(await readFile(metadata, "utf8"), "goal: Saved\n");
+          if (mode !== null) assert.equal((await stat(metadata)).mode & 0o777, mode);
         }
         await rm(metadata);
         assert.equal((await post()).status, 200);
-        assert.equal((await stat(metadata)).mode & 0o777, 0o600);
+        assert.equal(await readFile(metadata, "utf8"), "goal: Saved\n");
+        if (process.platform !== "win32") assert.equal((await stat(metadata)).mode & 0o777, 0o600);
       },
       async (_directory, args) => ({
         ok: true,

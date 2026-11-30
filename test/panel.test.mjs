@@ -3702,6 +3702,7 @@ test("presentation footer keeps equal 12px control gaps and an external separato
           .map((button) => button.getBoundingClientRect());
         const separator = getComputedStyle(node, "::before");
         return {
+          height: rect.height,
           topGap: Math.min(...buttons.map((rect) => rect.top)) - rect.top,
           bottomGap: rect.bottom - Math.max(...buttons.map((rect) => rect.bottom)),
           heights: buttons.map((rect) => rect.height),
@@ -3731,10 +3732,7 @@ test("presentation footer keeps equal 12px control gaps and an external separato
           return colour;
         }),
       );
-      assert.equal(
-        parseFloat(layout.separatorBottom),
-        await footer.evaluate((node) => node.getBoundingClientRect().height),
-      );
+      assert.equal(parseFloat(layout.separatorBottom), layout.height);
       assert.equal(layout.overflow, false);
       if (wrapped) assert.ok(layout.rows > 1);
     };
@@ -5839,9 +5837,20 @@ test("empty blocked and fallback Tasks select one message and task failures reco
       __requests.some((r) => r.path === "toast" && r.body.message.includes("Retry these tasks")),
     );
     assert.equal(await panel.getByRole("button", { name: "Retry tasks" }).count(), 0);
+    const reads = await page.evaluate(() => __completed.filter((path) => path === "/tasks").length);
     await panel.getByRole("button", { name: "Refresh" }).click();
-    await panel.getByText("No tasks tracked yet.", { exact: true }).waitFor();
-    assert.equal(await panel.getByText("No tasks tracked yet.", { exact: true }).count(), 1);
+    await page.waitForFunction(
+      (n) => __completed.filter((path) => path === "/tasks").length === n + 1,
+      reads,
+    );
+    await page.waitForFunction(() => {
+      const messages = [
+        ...document
+          .querySelector("iframe")
+          .contentDocument.querySelectorAll(".detail .tasks-view .content-status"),
+      ].filter((node) => node.textContent === "No tasks tracked yet.");
+      return messages.length === 1 && messages[0].checkVisibility();
+    });
   });
 });
 test("create dialogue keeps concise actions and a width-stable busy button", async () => {
@@ -10127,6 +10136,9 @@ test("approved stacked metadata keeps chip Remove focus and tap-to-add Labels wi
 });
 
 test("1.3.0 Settings About uses disabled fields and label-row GitHub buttons with native modal rhythm", async () => {
+  const { version: extensionVersion } = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  );
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -10138,7 +10150,7 @@ test("1.3.0 Settings About uses disabled fields and label-row GitHub buttons wit
     await dialog.locator(".about-alert code").filter({ hasText: "openspec install" }).waitFor();
     for (const [name, value] of [
       ["OpenSpec CLI", "2.0.0"],
-      ["OpenChamber OpenSpec extension", "1.2.3"],
+      ["OpenChamber OpenSpec extension", extensionVersion],
     ]) {
       const input = dialog.getByRole("textbox", { name, exact: true });
       assert.equal(await input.isDisabled(), true);
