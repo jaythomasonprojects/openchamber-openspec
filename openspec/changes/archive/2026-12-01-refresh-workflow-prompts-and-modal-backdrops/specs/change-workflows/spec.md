@@ -4,12 +4,17 @@
 
 ### Requirement: Workflow prompts explicitly request skill invocation
 
-Every generated workflow prompt SHALL use ordinary prose to ask the agent to load and invoke the
-appropriate named OpenSpec skill through its skill tool before performing that workflow. Generated
-workflow instructions SHALL use bare skill names rather than slash commands or dollar-prefixed
-mentions, without relying on host skill injection. User-supplied goal text SHALL remain unchanged.
-Existing workflow guidance, change identity, destinations and approval boundaries SHALL remain
-unchanged. The extension SHALL request skill invocation, not claim that a skill was loaded.
+Every generated workflow prompt SHALL ask the agent in ordinary prose to load and invoke the named
+OpenSpec skill through its skill tool. The extension SHALL preserve user goal text, workflow
+guidance, change identity, destinations and approval boundaries, and SHALL request rather than claim
+invocation.
+
+#### Scenario: Keep invocation independent of host injection
+
+- **WHEN** the extension generates a workflow instruction
+- **THEN** it uses bare skill names, not slash commands or dollar-prefixed mentions
+- **AND** it asks for invocation before the workflow without relying on host skill injection
+- **AND** it does not claim that the skill was loaded
 
 #### Scenario: Prepare a per-change workflow
 

@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-11-27
+goal: Make the Work Status section a compact list with a split workflow button
+  and an icon top bar

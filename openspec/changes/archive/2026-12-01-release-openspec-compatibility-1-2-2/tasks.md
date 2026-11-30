@@ -98,9 +98,9 @@ Begin this group only after the merged baseline in task 1.3 passes. Make all cha
 
 - Merged baseline: `b67cddd`, Node 22.22.1, npm 9.2.0, OpenSpec 2.1.0. `npm run check` passed all
   170 tests with Chromium before maintainer fixes. Dependencies came from `npm ci` against the
-  lockfile, including SDK 1.24.2. The v2 dependency directory was preserved at
-  `/tmp/opencode/openspec-preserved-v2-node_modules`. The locked release dependencies were placed at
-  the checkout's normal `node_modules` path; rebuilding then produced no bundle diff.
+  lockfile, including SDK 1.24.2. The separate development dependencies were preserved outside the
+  checkout. Locked release dependencies occupied the normal `node_modules` path; rebuilding produced
+  no bundle diff.
 - The autonomous release instruction authorises the planned merge, commits, tag, pushes, GitHub
   Release and installed-extension update. The existing Chromium suite is the release test coverage;
   no browser harness or claim of Firefox/WebKit verification is added.
@@ -110,10 +110,10 @@ Begin this group only after the merged baseline in task 1.3 passes. Make all cha
   `node --test test/integration.test.mjs` passed 2/2 on OpenSpec 2.1.0. Runtime source and generated
   bundles have no diff.
 - Follow-up checks: `npm run check` passed 170/170 with OpenSpec 2.1.0.
-  `PATH=/tmp/opencode/release122-cli1/node_modules/.bin:$PATH node --test test/service.test.mjs test/integration.test.mjs`
-  passed 49/49 with isolated OpenSpec 1.13.1. The global CLI remains 2.1.0.
-  `openspec validate --specs` passed all eight specs with existing long-requirement warnings; strict
-  validation of this change passed. No runtime, SDK or bundle changes were needed.
+  `node --test test/service.test.mjs test/integration.test.mjs` passed 49/49 with isolated OpenSpec
+  1.13.1 explicitly selected on PATH. The global CLI remained 2.1.0. `openspec validate --specs`
+  passed all eight specs with existing long-requirement warnings; strict validation of this change
+  passed. No runtime, SDK or bundle changes were needed.
 - Release commit: `a227204`, annotated `v1.2.2` tag, package and lockfile version 1.2.2. The npm
   version hooks passed another 170/170 tests. `dev`, `main` and the tag were published atomically at
   that commit. GitHub marked PR #3 merged and published
@@ -123,10 +123,8 @@ Begin this group only after the merged baseline in task 1.3 passes. Make all cha
   `http://127.0.0.1:57123`, not a Git install. Settings > Extensions shows 1.2.2 and Enabled after
   disabling and enabling it. The browser-panel input tool was unavailable while the desktop was not
   being drawn, so the same Settings UI was operated through headless Playwright.
-- Live iframe verification passed with
-  `uv run --with playwright python /tmp/opencode/release122-live-check.py`, using the installed
-  Chromium executable. The real installed extension loaded a disposable project, opened detail,
-  displayed the exact CLI task text and updated its text and completion state after an edit and
-  explicit Refresh. No page errors occurred. The disposable project was closed through the
-  confirmation dialog and its files removed; no session or worktree was created. Screenshots:
-  `/tmp/opencode/release122-installed.png` and `/tmp/opencode/release122-live-task.png`.
+- Live iframe verification passed through Playwright using the installed Chromium executable. The
+  real installed extension loaded a disposable project, opened detail, displayed the exact CLI task
+  text and updated its text and completion state after an edit and explicit Refresh. No page errors
+  occurred. The disposable project was closed through the confirmation dialog and its files removed;
+  no session or worktree was created.

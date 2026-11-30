@@ -40,8 +40,8 @@ those tasks; `main`, tags and releases are excluded.
   [run 45708990036](https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/45708990036),
   head `0319fd8970b8fff7a2bcaafa6b966cd45d5eb535`. Windows failed the independent installed-CLI
   regression with `CLI_UNAVAILABLE`, reproducing issue #1. macOS passed that regression and 171/172
-  suite tests; its deletion-root-race fixture assumed `/tmp/opencode` existed and returned 404
-  instead of the intended root-changed 409. Both failures were inspected with
+  suite tests; its deletion-root-race fixture assumed a Linux-only temporary directory existed and
+  returned 404 instead of the intended root-changed 409. Both failures were inspected with
   `gh run view --log-failed`.
 
 ## Final trigger comparison
@@ -112,9 +112,9 @@ Updated the existing ZIP-installed extension on the Linux host at `http://127.0.
 re-approved the unchanged permissions, disabled and enabled it, and confirmed `enabled: true` with
 revision 16. The installed service bundle hash matches the checkout
 (`309f4988a6692661978e7edccf4302dfcf87a75fc15a9d58cfc6cfd0334e5b58`). Python Playwright opened this
-existing session's board and the change's Proposal document. No session or worktree was created.
-Screenshot: `/tmp/opencode/openspec-live-detail.png`. Windows desktop verification is unavailable;
-native Actions evidence is recorded separately.
+existing session's board and the change's Proposal document. No session or worktree was created. The
+live iframe screenshot showed the loaded Proposal document. Windows desktop verification is
+unavailable; native Actions evidence is recorded separately.
 
 ## Affected Linux checks
 
