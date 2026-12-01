@@ -13,6 +13,7 @@ type State = {
 };
 
 export function mountPrimaryAction(root: HTMLElement, defaultLast = false) {
+  root.classList.add("workflow-actions");
   const controls = new Map<
     Workflow,
     { root: HTMLElement; handle: ReturnType<typeof mountWorkflowButton> }

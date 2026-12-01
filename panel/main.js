@@ -1,10 +1,10 @@
 "use strict";
 (() => {
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/api-version.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/api-version.js
   var OPENCHAMBER_SDK_CHANNEL = "openchamber.sdk";
   var OPENCHAMBER_SDK_API_VERSION = 1;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/scrollbar-style.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/scrollbar-style.js
   var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
   var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -64,15 +64,15 @@
   }
   var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/workspace.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/workspace.js
   var GUEST_STORAGE_KEY_MAX = 128;
   var GUEST_STORAGE_VALUE_BYTES = 65536;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/shells.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/shells.js
   var GUEST_SHELL_ID_MAX = 128;
   var GUEST_SHELL_OUTPUT_TAIL_MAX = 65536;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/microphone.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/microphone.js
   var GUEST_MICROPHONE_SAMPLE_RATE_MIN = 8e3;
   var GUEST_MICROPHONE_SAMPLE_RATE_MAX = 192e3;
   var GUEST_MICROPHONE_OPEN_TIMEOUT_MS = 12e4;
@@ -117,7 +117,7 @@
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/status-controls.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/status-controls.js
   var GUEST_STATUS_CONTROLS_MAX = 4;
   var GUEST_STATUS_CONTROL_ID = /^[a-z][a-z0-9-]{0,39}$/;
   var GUEST_STATUS_CONTROL_LABEL_MAX = 60;
@@ -160,12 +160,12 @@
     return true;
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/manifest.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/manifest.js
   var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
   var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
   var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/session-events.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/session-events.js
   var GUEST_SESSION_EVENT_TYPES = [
     "turn-finished",
     "turn-failed",
@@ -179,11 +179,11 @@
   var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
   var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-host.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-host.js
   var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
   var MENTIONS_IDLE_MS = 10 * 6e4;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/file-editor.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/file-editor.js
   var GUEST_FILE_EDITOR_CONTENT_MAX = 2e7;
   var GUEST_FILE_EDITOR_VERSION_MAX = 256;
   var fileEditorPayloadSize = (value) => "bytes" in value ? value.bytes.byteLength : value.content.length;
@@ -202,7 +202,7 @@
     return true;
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/popover.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/popover.js
   var GUEST_POPOVER_ID = /^[A-Za-z0-9_-]{1,80}$/;
   var GUEST_POPOVER_COORDINATE_MAX = 1e5;
   var GUEST_POPOVER_WIDTH_MIN = 160;
@@ -245,7 +245,7 @@
     }
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/contract.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
@@ -464,7 +464,7 @@
     return wire;
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/host.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
   var HostRequestError = class extends Error {
@@ -1546,7 +1546,7 @@
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-providers.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-providers.js
   var BROWSER_CONTROL_ACTIONS = [
     "browser.open",
     "browser.snapshot",
@@ -1568,11 +1568,11 @@
   var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
   var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-surface.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-surface.js
   var SURFACE_CONTROLLERS = ["none", "agent", "user"];
   var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/theme.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/theme.js
   var TOKEN_VARS = [
     ["--oc-bg", "background"],
     ["--oc-elevated", "elevated"],
@@ -1662,7 +1662,7 @@
     }
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/style.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/style.js
   var OC_ALIAS = {
     "surface-background": "bg",
     "surface-elevated": "elevated",
@@ -1973,7 +1973,7 @@ ${GUEST_SCROLLBAR_CSS}
 ${UI_SIZE_CSS}
 ${GUEST_UI_LOOK_CSS}`;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/dom.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
   var clearNode = (node) => {
     while (node.firstChild) {
@@ -2032,7 +2032,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/button.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/button.js
   var ring = () => {
     const spinner = document.createElement("span");
     spinner.className = "oc-sdk-spinner-ring";
@@ -2080,7 +2080,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/field.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/field.js
   var mountTextField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2128,7 +2128,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/icons.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/icons.js
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ICON_PATH = {
     search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
@@ -2154,7 +2154,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return node;
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/search.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/search.js
   var mountSearchField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2215,7 +2215,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/navigation.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/navigation.js
   var navigationKey = (event, axis = "vertical") => {
     const [next, previous] = axis === "vertical" ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
     if (event.key === next || event.ctrlKey && event.key.toLowerCase() === "n")
@@ -2249,7 +2249,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return target?.id ?? null;
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/option.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/option.js
   var optionId = (uid, id) => `${uid}-${id ?? ""}`;
   var createOption = (uid, role, spec, on) => {
     const node = button("oc-sdk-option");
@@ -2290,7 +2290,7 @@ ${GUEST_UI_LOOK_CSS}`;
     container.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/popup.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/popup.js
   var placePopup = (popup, trigger) => {
     const rect = trigger.getBoundingClientRect();
     popup.style.minWidth = `${Math.round(rect.width)}px`;
@@ -2329,7 +2329,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/checkbox.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/checkbox.js
   var mountToggle = (root2, initial, role) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2372,7 +2372,7 @@ ${GUEST_UI_LOOK_CSS}`;
   };
   var mountSwitch = (root2, initial) => mountToggle(root2, initial, "switch");
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/tabs.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/tabs.js
   var mountTabs = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2432,7 +2432,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/badge.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/badge.js
   var applyTone = (node, tone2) => {
     setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
   };
@@ -2457,7 +2457,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/banner.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/banner.js
   var mountBanner = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2503,7 +2503,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/progress.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/progress.js
   var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
   var mountProgress = (root2, initial) => {
     ensureStyle(UI_CSS);
@@ -2552,7 +2552,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/menu.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/menu.js
   var actions = (items) => items.filter((item) => !("separator" in item));
   var menuCount = 0;
   var mountMenu = (root2, initial) => {
@@ -3471,6 +3471,7 @@ ${GUEST_UI_LOOK_CSS}`;
 
   // src/panel/primary-action.ts
   function mountPrimaryAction(root2, defaultLast = false) {
+    root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
     return {
       update(next) {
@@ -3590,7 +3591,18 @@ ${GUEST_UI_LOOK_CSS}`;
     svg2.append(path);
     return svg2;
   }
+  var iconStyles;
   function addButtonIcon(root2, name) {
+    if (!iconStyles) {
+      iconStyles = document.createElement("style");
+      iconStyles.textContent = `
+      .loading-action .oc-sdk-btn > svg { width: 1rem; height: 1rem; flex: none; }
+      .loading-action .oc-sdk-btn[data-loading="true"] > svg,
+      .icon-control .oc-sdk-btn > span:empty:not(.oc-sdk-spinner-ring) { display: none; }
+      .icon-button .oc-sdk-btn { color: var(--oc-muted); }
+    `;
+      document.head.append(iconStyles);
+    }
     root2.classList.add("loading-action");
     if (!root2.querySelector("button").textContent?.trim()) root2.classList.add("icon-control");
     root2.querySelector("button").prepend(createIcon(name));
@@ -3650,6 +3662,24 @@ ${GUEST_UI_LOOK_CSS}`;
     shell.append(header, content, footer);
     root2.append(shell);
     return { shell, header, content, footer, utilities, actions: actions2 };
+  }
+  function mountDocumentLayout(root2, className) {
+    const layout = mountLayout(root2, `document-view ${className}`);
+    const propertiesSection = document.createElement("div");
+    propertiesSection.className = "document-properties section-stack";
+    const notices = document.createElement("div");
+    notices.hidden = true;
+    const properties = document.createElement("div");
+    properties.className = "field-group";
+    const toolbar = document.createElement("div");
+    toolbar.className = "document-toolbar";
+    const panel = document.createElement("div");
+    panel.className = "document-tab-panel";
+    panel.setAttribute("role", "tabpanel");
+    panel.tabIndex = 0;
+    propertiesSection.append(notices, properties);
+    layout.content.append(propertiesSection, toolbar, panel);
+    return { ...layout, notices, properties, toolbar, panel };
   }
 
   // src/panel/release-features.ts
@@ -4282,7 +4312,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   }
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/marked/lib/marked.esm.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/marked/lib/marked.esm.js
   function I() {
     return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
   }
@@ -5605,7 +5635,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var Rn = T.parse;
   var Tn = R.lex;
 
-  // ../../../home/jthomason/Projects/openchamber-openspec/node_modules/dompurify/dist/purify.es.mjs
+  // ../../../../../../Projects/openchamber-openspec/node_modules/dompurify/dist/purify.es.mjs
   function _OverloadYield(e, d) {
     this.v = e, this.k = d;
   }
@@ -7931,7 +7961,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // src/panel/metadata-view.ts
   function mountMetadata(root2, notify) {
     const fieldsRoot = document.createElement("div");
-    fieldsRoot.className = "dialog-body";
+    fieldsRoot.className = "field-group";
     root2.append(fieldsRoot);
     let current = null;
     let restoringFocus = false;
@@ -8221,7 +8251,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       entry.input.update({
         value: entry.editing ? entry.draft : field2 === "goal" ? current.goal ?? "" : "",
         disabled: current.disabled || entry.pending,
-        placeholder: current.readOnly ? "" : field2 === "goal" ? "Empty. Click to write a goal, or use the wand." : "Add label"
+        placeholder: current.readOnly ? "" : field2 === "goal" ? "Empty. Click to write a goal, or use the wand." : "Add label..."
       });
       entry.control.readOnly = current.readOnly;
       if (field2 === "goal") sizeGoal();
@@ -8299,12 +8329,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return change.artifacts.some((artifact) => artifact.id === "tasks") ? "tasks" : null;
   }
   function mountDetailView(root2, callbacks) {
-    const layout = mountLayout(root2, "detail");
+    const layout = mountDocumentLayout(root2, "detail");
     const { shell, header } = layout;
     shell.hidden = true;
     header.classList.add("detail-header");
-    const body = layout.content;
-    body.className = "view-body detail-body";
+    const content = layout.content;
+    content.classList.add("detail-content");
     const titleRow = document.createElement("div");
     titleRow.className = "detail-title-row";
     const backRoot = document.createElement("span");
@@ -8358,8 +8388,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     addButtonIcon(deleteRoot, "delete");
     headingActions.append(deleteRoot, refreshRoot);
     const refreshTime = mountRefreshTime(headingActions);
-    const metadataRoot = document.createElement("div");
-    metadataRoot.className = "detail-metadata";
+    const metadataRoot = layout.properties;
+    metadataRoot.classList.add("detail-metadata");
     const metadata = mountMetadata(metadataRoot, callbacks.notify);
     const stage = document.createElement("div");
     stage.className = "stage-label";
@@ -8371,16 +8401,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const tabs = document.createElement("nav");
     tabs.className = "artifact-tabs";
     tabs.setAttribute("aria-label", "Planning artefacts");
-    const toolbar = document.createElement("div");
-    toolbar.className = "detail-toolbar";
+    const toolbar = layout.toolbar;
+    toolbar.classList.add("detail-toolbar");
     toolbar.append(tabs);
     header.append(titleRow);
-    const content = document.createElement("div");
-    content.className = "detail-content";
-    const panel = document.createElement("div");
+    const panel = layout.panel;
     panel.id = "change-detail-panel";
-    panel.setAttribute("role", "tabpanel");
-    panel.tabIndex = 0;
     const readinessNote = document.createElement("p");
     readinessNote.className = "readiness-note";
     const documents = document.createElement("section");
@@ -8388,13 +8414,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const tasks = document.createElement("section");
     const tasksView = mountTasksView(tasks);
     panel.append(readinessNote, documents, tasks);
-    content.append(metadataRoot, toolbar, panel);
     const footer = layout.actions;
     layout.footer.classList.add("detail-footer");
     const actionRoot = document.createElement("span");
     const action = mountPrimaryAction(actionRoot, true);
     footer.append(actionRoot);
-    body.append(content);
     layout.utilities.append(headingActions);
     let currentOwner = null;
     let tabSignature = "";
@@ -8548,12 +8572,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function mountCreateDialog(client, callbacks) {
     const dialog = document.createElement("dialog");
     const form = document.createElement("form");
+    form.className = "section-stack";
     const heading = document.createElement("h2");
     heading.id = "new-change-title";
     dialog.setAttribute("aria-labelledby", heading.id);
     heading.textContent = "New change";
     const nameRoot = document.createElement("div");
     const goalRoot = document.createElement("div");
+    const fields = document.createElement("div");
+    fields.className = "field-group";
+    fields.append(nameRoot, goalRoot);
     let name = "";
     let goal = "";
     let mode = "editing";
@@ -8646,7 +8674,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     });
     actions2.append(cancelRoot, forgetRoot, retryRoot, inspectRoot, submitRoot);
-    form.append(heading, nameRoot, goalRoot, actions2);
+    form.append(heading, fields, actions2);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       void submitChange();
@@ -9184,7 +9212,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
     return labels[value.location];
   }
   function mountProjectView(root2, client, resources, callbacks) {
-    const layout = mountLayout(root2, "project-page");
+    const layout = mountDocumentLayout(root2, "project-page");
+    layout.panel.id = "project-document-panel";
     layout.shell.hidden = true;
     const backRoot = document.createElement("span");
     const back = mountBackButton(backRoot, callbacks.close);
@@ -9192,8 +9221,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const titleRow = document.createElement("div");
     titleRow.className = "detail-title-row";
     titleRow.append(backRoot, title);
-    const fieldsRoot = document.createElement("div");
-    fieldsRoot.className = "dialog-body";
+    const fieldsRoot = layout.properties;
     const values = /* @__PURE__ */ new Map();
     for (const label of ["Planning root", "Skills"]) {
       const target = document.createElement("div");
@@ -9226,10 +9254,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
       },
       trackBackground: true
     });
-    const notices = document.createElement("div");
+    const notices = layout.notices;
     notices.className = "project-notices";
     const alert = mountAlert(notices);
-    layout.header.append(titleRow, notices, fieldsRoot, tabRoot);
+    layout.header.append(titleRow);
+    layout.toolbar.append(tabRoot);
     const empty = document.createElement("p");
     empty.className = "notice";
     const documents = document.createElement("div");
@@ -9245,7 +9274,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const configDocuments = document.createElement("div");
     const configPanel = mountDocumentPanel(configDocuments, callbacks);
     configPane.append(configEmpty, configDocuments);
-    layout.content.append(configPane, specsPane);
+    layout.panel.append(configPane, specsPane);
+    linkTabs();
     paintSelected();
     const refreshRoot = document.createElement("span");
     const refresh = mountButton(refreshRoot, {
@@ -9272,6 +9302,16 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let configDocument = null;
     let actionState = null;
     let availableSkills = null;
+    function linkTabs() {
+      tabRoot.querySelectorAll('[role="tab"]').forEach((tab, index) => {
+        tab.id = `project-document-tab-${index}`;
+        tab.setAttribute("aria-controls", layout.panel.id);
+      });
+      layout.panel.setAttribute(
+        "aria-labelledby",
+        tabRoot.querySelector('[role="tab"][aria-selected="true"]')?.id ?? ""
+      );
+    }
     function paintTabs() {
       const focused = tabRoot.contains(document.activeElement);
       tabs.update({
@@ -9281,6 +9321,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         ],
         activeId: activeTab
       });
+      linkTabs();
       if (focused) tabRoot.querySelector('[role="tab"][aria-selected="true"]')?.focus();
     }
     function paintSelected() {
@@ -9607,18 +9648,18 @@ Check archival prerequisites, including verification and spec synchronisation; d
   function mountSettings(root2, host2, client, callbacks) {
     const notify = createNotifier(host2);
     const dialog = document.createElement("dialog");
-    dialog.className = "settings-dialog";
+    dialog.className = "settings-dialog section-stack";
     const title = document.createElement("h2");
     title.id = "settings-title";
     title.textContent = "Settings";
     dialog.setAttribute("aria-labelledby", title.id);
     const body = document.createElement("div");
-    body.className = "dialog-body";
+    body.className = "section-stack";
     const preferences = document.createElement("div");
-    preferences.className = "dialog-body";
+    preferences.className = "field-group";
     let canSetup = false;
     const project = document.createElement("section");
-    project.className = "settings-project";
+    project.className = "settings-project section-stack";
     project.hidden = true;
     const setupRoot = document.createElement("div");
     const setup = mountButton(setupRoot, {
@@ -9734,12 +9775,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
     telemetryRoot.querySelector("button").setAttribute("aria-label", "OpenSpec telemetry");
     versionTitle.textContent = "About";
     const aboutRoot = document.createElement("section");
-    aboutRoot.className = "settings-about";
+    aboutRoot.className = "settings-about section-stack";
     const aboutAlert = document.createElement("div");
     aboutAlert.className = "about-alert";
     const alert = mountAlert(aboutAlert);
     const versions = document.createElement("div");
-    versions.className = "dialog-body";
+    versions.className = "field-group";
     const cliRoot = document.createElement("div");
     const extensionRoot = document.createElement("div");
     versions.append(cliRoot, extensionRoot);

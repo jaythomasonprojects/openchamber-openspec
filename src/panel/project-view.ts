@@ -2,7 +2,7 @@ import { mountButton, mountTabs, mountTextField } from "@openchamber/sdk/ui";
 import type { Skills } from "../contracts.js";
 import type { Client, Scope } from "./client.js";
 import type { createResources, ReadState } from "./resources.js";
-import { mountLayout } from "./layout.js";
+import { mountDocumentLayout } from "./layout.js";
 import { mountWorkflowButton } from "./workflow-button.js";
 import { mountDocumentPanel } from "./document-panel.js";
 import { addButtonIcon } from "./button-icon.js";
@@ -34,7 +34,8 @@ export function mountProjectView(
     openUrl: (url: string) => void;
   },
 ) {
-  const layout = mountLayout(root, "project-page");
+  const layout = mountDocumentLayout(root, "project-page");
+  layout.panel.id = "project-document-panel";
   layout.shell.hidden = true;
   const backRoot = document.createElement("span");
   const back = mountBackButton(backRoot, callbacks.close);
@@ -42,8 +43,7 @@ export function mountProjectView(
   const titleRow = document.createElement("div");
   titleRow.className = "detail-title-row";
   titleRow.append(backRoot, title);
-  const fieldsRoot = document.createElement("div");
-  fieldsRoot.className = "dialog-body";
+  const fieldsRoot = layout.properties;
   const values = new Map<string, ReturnType<typeof mountTextField>>();
   for (const label of ["Planning root", "Skills"]) {
     const target = document.createElement("div");
@@ -75,10 +75,11 @@ export function mountProjectView(
     },
     trackBackground: true,
   });
-  const notices = document.createElement("div");
+  const notices = layout.notices;
   notices.className = "project-notices";
   const alert = mountAlert(notices);
-  layout.header.append(titleRow, notices, fieldsRoot, tabRoot);
+  layout.header.append(titleRow);
+  layout.toolbar.append(tabRoot);
   const empty = document.createElement("p");
   empty.className = "notice";
   const documents = document.createElement("div");
@@ -94,7 +95,8 @@ export function mountProjectView(
   const configDocuments = document.createElement("div");
   const configPanel = mountDocumentPanel(configDocuments, callbacks);
   configPane.append(configEmpty, configDocuments);
-  layout.content.append(configPane, specsPane);
+  layout.panel.append(configPane, specsPane);
+  linkTabs();
   paintSelected();
   const refreshRoot = document.createElement("span");
   const refresh = mountButton(refreshRoot, {
@@ -127,6 +129,16 @@ export function mountProjectView(
     run: (action: ProjectAction, destination: Destination) => void;
   } | null = null;
   let availableSkills: Skills | null = null;
+  function linkTabs() {
+    tabRoot.querySelectorAll<HTMLElement>('[role="tab"]').forEach((tab, index) => {
+      tab.id = `project-document-tab-${index}`;
+      tab.setAttribute("aria-controls", layout.panel.id);
+    });
+    layout.panel.setAttribute(
+      "aria-labelledby",
+      tabRoot.querySelector('[role="tab"][aria-selected="true"]')?.id ?? "",
+    );
+  }
   function paintTabs() {
     const focused = tabRoot.contains(document.activeElement);
     tabs.update({
@@ -136,6 +148,7 @@ export function mountProjectView(
       ],
       activeId: activeTab,
     });
+    linkTabs();
     if (focused) tabRoot.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }
   function paintSelected() {

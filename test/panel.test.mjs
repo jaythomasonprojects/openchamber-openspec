@@ -390,7 +390,9 @@ function hostHtml(status = false) {
         }
         if (path === "/project/skills") { send({ location: "project", skills }); return; }
         if (path === "/project/config/document") {
-          send({ root: body.expectedRoot, planning: body.expectedPlanning, config: projectConfig, content: projectConfig ? "schema: spec-driven\\n" : null }); return;
+          const finish = () => send({ root: body.expectedRoot, planning: body.expectedPlanning, config: projectConfig, content: projectConfig ? (documents[projectConfig] ?? "schema: spec-driven\\n") : null });
+          if (holdConfig) pendingConfigs.push(finish); else finish();
+          return;
         }
         if (path === "/project/config") {
           const value = { root: body.expectedRoot, planning: body.expectedPlanning, config: projectConfig };
@@ -415,7 +417,7 @@ function hostHtml(status = false) {
         if (path === "/specs") { send({ specs: specIds }); return; }
         if (path === "/spec") {
           if (specFailure) { specFailure = false; send({ error: { code: "DOCUMENT_UNAVAILABLE", message: "Spec failed" } }, 503); }
-          else send({ id: body.id, content: "# " + body.id + "\\n\\nProject requirements" });
+          else send({ id: body.id, content: documents[body.id] ?? "# " + body.id + "\\n\\nProject requirements" });
           return;
         }
         if (path === "/metadata" || path === "/metadata/get") {
@@ -771,7 +773,7 @@ async function withPanel(run) {
   }
 }
 
-test("1.3.0 cards show SDK artefact captions only while incomplete and omit taskless progress", async () => {
+test("cards show SDK artefact captions only while incomplete and omit taskless progress", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -866,9 +868,9 @@ test("approved archived long Goal stays uncapped with reachable documents and a 
   });
 });
 
-test("1.3.0 hides unfinished entry points while retaining read-only Config and Specs", async () => {
+test("hides unfinished entry points while retaining read-only Config and Specs", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
@@ -879,7 +881,14 @@ test("1.3.0 hides unfinished entry points while retaining read-only Config and S
     }
     await panel.getByRole("searchbox").fill("first");
     assert.equal(await panel.locator(".change-card").count(), 1);
-    await page.evaluate(() => __configFailure());
+    await page.evaluate(() => {
+      __configFailure();
+      __document("config.yaml", "schema: spec-driven\n" + "context: long config\n".repeat(100));
+      __document(
+        "search",
+        "# search\n\n" + "Project requirements.\n\n".repeat(100) + "End of spec",
+      );
+    });
     await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
     await panel.getByRole("tab", { name: "Config", exact: true }).waitFor();
     assert.equal(
@@ -887,6 +896,27 @@ test("1.3.0 hides unfinished entry points while retaining read-only Config and S
       "true",
     );
     await panel.locator(".project-page pre").filter({ hasText: "schema: spec-driven" }).waitFor();
+    assert.deepEqual(
+      await panel.locator(".project-page").evaluate((view) => {
+        const fields = view.querySelectorAll(".oc-sdk-field");
+        const tabs = view.querySelector(".artifact-tabs");
+        const active = tabs.querySelector('[aria-selected="true"]');
+        const content = view.querySelector('[role="tabpanel"]');
+        return {
+          fieldGap:
+            fields[1].getBoundingClientRect().top - fields[0].getBoundingClientRect().bottom,
+          tabsGap: tabs.getBoundingClientRect().top - fields[1].getBoundingClientRect().bottom,
+          scrollingProperties: !!fields[0].closest(".view-scroll"),
+          titleOnly: view.querySelector(".view-header").children.length === 1,
+          linked:
+            !!content &&
+            active.getAttribute("aria-controls") === content.id &&
+            content.getAttribute("aria-labelledby") === active.id &&
+            !content.contains(tabs),
+        };
+      }),
+      { fieldGap: 8, tabsGap: 16, scrollingProperties: true, titleOnly: true, linked: true },
+    );
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path === "/project/config").length),
       0,
@@ -903,9 +933,75 @@ test("1.3.0 hides unfinished entry points while retaining read-only Config and S
       0,
     );
     assert.equal(await page.evaluate(() => __requests.some((r) => r.path === "/spec")), false);
+    const project = panel.locator(".project-page");
+    const scroller = project.locator(".view-scroll");
+    const fixed = await project.locator(".view-header, .view-footer").evaluateAll((nodes) =>
+      nodes.map((n) => ({
+        top: n.getBoundingClientRect().top,
+        bottom: n.getBoundingClientRect().bottom,
+      })),
+    );
+    await scroller.evaluate((n) => {
+      n.scrollTop = n.scrollHeight;
+    });
+    const configScroll = await scroller.evaluate((n) => n.scrollTop);
+    assert.ok(configScroll > 0);
+    assert.equal(
+      await project.evaluate((view) => {
+        const scroll = view.querySelector(".view-scroll");
+        const toolbar = view.querySelector(".document-toolbar");
+        const properties = view.querySelector(".document-properties");
+        const pre = view.querySelector("pre");
+        return (
+          Math.abs(toolbar.getBoundingClientRect().top - scroll.getBoundingClientRect().top) < 1 &&
+          properties.getBoundingClientRect().bottom <= toolbar.getBoundingClientRect().top &&
+          pre.getBoundingClientRect().bottom <=
+            view.querySelector(".view-footer").getBoundingClientRect().top &&
+          pre.scrollHeight <= pre.clientHeight + 1
+        );
+      }),
+      true,
+    );
     await panel.getByRole("tab", { name: /^Specs/ }).click();
     await panel.locator(".project-page summary").filter({ hasText: "search" }).click();
     await panel.getByRole("heading", { name: "search", exact: true }).waitFor();
+    const specNode = await panel
+      .getByRole("heading", { name: "search", exact: true })
+      .elementHandle();
+    const summary = panel.locator(".project-page summary").filter({ hasText: "search" });
+    await summary.focus();
+    await scroller.evaluate((n) => {
+      n.scrollTop = n.scrollHeight;
+    });
+    assert.equal(
+      await project
+        .getByText("End of spec", { exact: true })
+        .evaluate(
+          (n) =>
+            n.getBoundingClientRect().bottom <=
+            document.querySelector(".project-page .view-footer").getBoundingClientRect().top,
+        ),
+      true,
+    );
+    const specScroll = await scroller.evaluate((n) => n.scrollTop);
+    await page.evaluate(() => __theme("light"));
+    assert.equal(await scroller.evaluate((n) => n.scrollTop), specScroll);
+    assert.equal(await summary.evaluate((n) => document.activeElement === n), true);
+    assert.equal(await specNode.evaluate((n) => n.isConnected), true);
+    await panel.getByRole("tab", { name: "Config", exact: true }).click();
+    assert.equal(await scroller.evaluate((n) => n.scrollTop), configScroll);
+    await panel.getByRole("tab", { name: /^Specs/ }).click();
+    assert.equal(await scroller.evaluate((n) => n.scrollTop), specScroll);
+    assert.deepEqual(
+      await project.locator(".view-header, .view-footer").evaluateAll((nodes) =>
+        nodes.map((n) => ({
+          top: n.getBoundingClientRect().top,
+          bottom: n.getBoundingClientRect().bottom,
+        })),
+      ),
+      fixed,
+    );
+    assert.equal(await page.evaluate(() => __requests.filter((r) => r.path === "/spec").length), 1);
     assert.equal(
       await panel.getByRole("textbox", { name: "Planning root", exact: true }).isDisabled(),
       true,
@@ -922,6 +1018,8 @@ test("1.3.0 hides unfinished entry points while retaining read-only Config and S
     );
     await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
     await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    assert.equal(await scroller.evaluate((n) => n.scrollTop), specScroll);
+    assert.equal(await specNode.evaluate((n) => n.isConnected), true);
     const reads = await page.evaluate(
       () => __completed.filter((path) => path === "/project/config/document").length,
     );
@@ -1091,88 +1189,136 @@ test("status automatic tracking uses listing counts only and coalesces shown-ses
 
 test("status compact rows retain Open focus across activity renders and native touch sizing across refresh", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage({
-      viewport: { width: 320, height: 700 },
-      hasTouch: true,
-    });
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "running",
-          outcome: null,
-          items: [],
-        },
-      ]),
-    );
-    const section = page.frameLocator("#status");
-    const row = section.locator("article");
-    const open = row.getByRole("button", { name: "Open", exact: true });
-    await open.focus();
-    const original = await open.elementHandle();
-    assert.equal(await open.evaluate((n) => n.getBoundingClientRect().height), 29);
-    assert.equal(
-      await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
-      44,
-    );
-    await row.getByRole("img", { name: "Running", exact: true }).waitFor();
-    await page.evaluate(() => {
-      __edit("new");
-      __lifecycle("started");
-      __lifecycle("completed");
-    });
-    await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(await original.evaluate((n) => n.isConnected), true);
-    await open.focus();
-    await page.evaluate(() => __theme("light"));
-    assert.equal(
-      await original.evaluate((n) => n.isConnected && document.activeElement === n),
-      true,
-    );
-    const listings = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/changes").length,
-    );
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 2,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "waiting-question",
-          outcome: null,
-          items: [],
-        },
-      ]),
-    );
-    await row.getByRole("img", { name: "Waiting", exact: true }).waitFor();
-    assert.equal(
-      await original.evaluate((n) => n.isConnected && document.activeElement === n),
-      true,
-    );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      listings,
-    );
-    assert.equal(await row.getByRole("button").count(), 1);
-    assert.equal(
-      await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
-      true,
-    );
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({
+        viewport: { width: 320, height: 700 },
+        hasTouch,
+      });
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "running",
+            outcome: null,
+            items: [],
+          },
+        ]),
+      );
+      const section = page.frameLocator("#status");
+      const row = section.locator("article");
+      const open = row.getByRole("button", { name: "Open", exact: true });
+      await open.focus();
+      const original = await open.elementHandle();
+      assert.deepEqual(
+        await section
+          .getByRole("button")
+          .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height)),
+        Array(4).fill(hasTouch ? 36 : 28),
+      );
+      assert.equal(
+        await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
+        hasTouch ? 44 : 28,
+      );
+      assert.equal(
+        await section.locator("#root").evaluate((root) => {
+          const controls = root.querySelector(".status-utilities").getBoundingClientRect();
+          const open = root.querySelector("article button").getBoundingClientRect();
+          const progress = root.querySelector(".status-progress").getBoundingClientRect();
+          const header = root.querySelector("header").getBoundingClientRect();
+          return (
+            controls.right === open.right &&
+            open.right === progress.right &&
+            header.height >= controls.height &&
+            Math.abs((controls.top + controls.bottom) / 2 - (header.top + header.bottom) / 2) < 1
+          );
+        }),
+        true,
+      );
+      await page.waitForFunction(() => {
+        const frame = document.querySelector("#status");
+        return (
+          frame.clientHeight >=
+          frame.contentDocument.querySelector("#root").getBoundingClientRect().height
+        );
+      });
+      await row.getByRole("img", { name: "Running", exact: true }).waitFor();
+      await page.evaluate(() => {
+        __edit("new");
+        __lifecycle("started");
+        __lifecycle("completed");
+      });
+      await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(await original.evaluate((n) => n.isConnected), true);
+      await open.focus();
+      await page.evaluate(() => __theme("light"));
+      assert.equal(
+        await original.evaluate((n) => n.isConnected && document.activeElement === n),
+        true,
+      );
+      const listings = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 2,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "waiting-question",
+            outcome: null,
+            items: [],
+          },
+        ]),
+      );
+      await row.getByRole("img", { name: "Waiting", exact: true }).waitFor();
+      assert.equal(
+        await original.evaluate((n) => n.isConnected && document.activeElement === n),
+        true,
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        listings,
+      );
+      assert.equal(await row.getByRole("button").count(), 1);
+      assert.equal(
+        await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
+        true,
+      );
+      await page.screenshot({
+        path: `/tmp/opencode/minor-fixes-${browserName}-status-${hasTouch ? "touch" : "desktop"}.png`,
+      });
+      await page.evaluate(() => __fontSize("20px"));
+      assert.equal(
+        await section
+          .getByRole("button")
+          .evaluateAll((buttons) =>
+            buttons.every(
+              (n) =>
+                Math.abs(
+                  n.getBoundingClientRect().height -
+                    ((matchMedia("(pointer: coarse)").matches ? 36 : 28) * 20) / 14,
+                ) < 0.05,
+            ),
+          ),
+        true,
+      );
+      await page.close();
+    }
   });
 });
 
@@ -2207,7 +2353,7 @@ test("project page closes on an established same-root planning replacement and r
 test(
   "project config presence is retained, retryable, refreshable and rejects late context",
   {
-    skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0; config-presence reads are gated off with authoring, so no held /project/config completion can occur.",
+    skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false; config-presence reads are gated off with authoring, so no held /project/config completion can occur.",
   },
   async () => {
     await withPanel(async (browser, url) => {
@@ -2294,7 +2440,7 @@ test(
 
 test(
   "project config prompt selects grounded config skills and stays unsent in fresh chats",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2356,7 +2502,7 @@ test(
 
 test(
   "project specs prompt explores evidence then hands off agreed baseline authoring and strict validation",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2404,7 +2550,7 @@ test(
 
 test(
   "project authoring skills warn honestly for custom skills without changing core installation advice",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2462,7 +2608,7 @@ test(
 
 test(
   "project workflow identity launches without changes, restores only its scope and never marks change activity",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2539,7 +2685,7 @@ test(
 
 test(
   "project workflow identity rejects over-bound snapshot data before dispatch",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2573,7 +2719,7 @@ test(
 
 test(
   "project workflow destinations submit ordinary prompts with selected-worktree routing and host defaults",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2657,7 +2803,7 @@ test(
 
 test(
   "project workflow outcomes preserve partial resources, reject collisions and suppress duplicate or late launches",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2788,7 +2934,7 @@ test(
 
 test(
   "project workflow outcomes discard feedback after leaving and reopening the project view",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2818,7 +2964,7 @@ test(
 
 test(
   "project workflow outcomes distinguish explicit permission refusal from malformed or inconsistent creation results",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2886,7 +3032,7 @@ test(
 
 test(
   "project workflow outcomes reject stale menus, session replacement during inspection and planning replacement before dispatch",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -2972,7 +3118,7 @@ test("project workflow identity restores initial and repeated explicit reference
 
 test(
   "project workflow identity retains a pending launch across same-session ready and retained-item theme replays",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3025,7 +3171,7 @@ for (const phase of ["inspection", "submission", "composition"])
   for (const target of ["project", "change"]) {
     test(
       `workflow outcomes reject A-B-A session replacement during held ${phase} for ${target} actions`,
-      { skip: target === "project" ? "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." : false },
+      { skip: target === "project" ? "SHOW_PROJECT_AUTHORING_ACTIONS is false." : false },
       async () => {
         await withPanel(async (browser, url) => {
           const page = await browser.newPage();
@@ -5663,9 +5809,11 @@ test("counted artefact tabs sit in a grouped track with aligned label and count"
     const grouping = await track.evaluate((node) => ({
       background: getComputedStyle(node).backgroundColor,
       radius: parseFloat(getComputedStyle(node).borderRadius),
+      padding: getComputedStyle(node).padding,
     }));
     assert.notEqual(grouping.background, "rgba(0, 0, 0, 0)");
     assert.ok(grouping.radius > 0);
+    assert.equal(grouping.padding, "2px");
     const alignment = await panel.getByRole("tab", { name: /Specs · Written/ }).evaluate((tab) => {
       const [label, count] = tab.children;
       const first = label.getBoundingClientRect();
@@ -5677,6 +5825,51 @@ test("counted artefact tabs sit in a grouped track with aligned label and count"
       await panel.locator("html").evaluate((node) => node.scrollWidth > innerWidth),
       false,
     );
+    for (const selector of [".detail", ".project-page"]) {
+      if (selector === ".project-page") {
+        await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+        await page.evaluate(() => __holdConfig());
+        await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+        await panel.getByText("Loading config…", { exact: true }).waitFor();
+        await panel.locator(".project-page .view-scroll").evaluate((n) => {
+          n.scrollTop = n.scrollHeight;
+        });
+        assert.equal(
+          await panel.locator(".project-page").evaluate((n) => {
+            const toolbar = n.querySelector(".document-toolbar").getBoundingClientRect();
+            const scroll = n.querySelector(".view-scroll").getBoundingClientRect();
+            const content = n.querySelector('[role="tabpanel"]').getBoundingClientRect();
+            return (
+              Math.abs(toolbar.top - scroll.top) < 1 && Math.abs(content.top - toolbar.bottom) < 1
+            );
+          }),
+          true,
+        );
+        await page.evaluate(() => __releaseConfig());
+        await panel.locator(".project-page pre").waitFor();
+      }
+      for (const fontSize of [14, 20]) {
+        await page.evaluate((size) => __fontSize(size + "px"), fontSize);
+        const tabs = panel.locator(`${selector} .artifact-tabs`);
+        const first = tabs.getByRole("tab").first();
+        await first.focus();
+        await first.press("Tab");
+        await panel.locator(":focus").press("Shift+Tab");
+        assert.equal(await first.evaluate((n) => n.matches(":focus-visible")), true);
+        assert.equal(await first.evaluate((n) => getComputedStyle(n).outlineStyle), "none");
+        assert.ok(
+          Math.abs(
+            (await tabs
+              .locator(".oc-sdk-tabs")
+              .evaluate((n) => parseFloat(getComputedStyle(n).padding))) -
+              (2 * fontSize) / 14,
+          ) < 0.01,
+        );
+        await page.screenshot({
+          path: `/tmp/opencode/minor-fixes-${browserName}-${selector.slice(1)}-${fontSize}.png`,
+        });
+      }
+    }
     await page.close();
   });
 });
@@ -5907,13 +6100,62 @@ test("creation and detail use named dialogue, one main landmark and unique docum
     await panel.getByRole("button", { name: "New change" }).click();
     const dialog = panel.getByRole("dialog", { name: "New change" });
     await dialog.getByRole("heading", { name: "New change" }).waitFor({ timeout: 5000 });
+    assert.equal(await dialog.locator("form").evaluate((n) => getComputedStyle(n).rowGap), "16px");
+    const spacing = await dialog.evaluate((n) => {
+      const fields = [...n.querySelectorAll(".oc-sdk-field")].map((field) =>
+        field.getBoundingClientRect(),
+      );
+      return {
+        fields: fields[1].top - fields[0].bottom,
+        heading: fields[0].top - n.querySelector("h2").getBoundingClientRect().bottom,
+        footer: n.querySelector(".create-actions").getBoundingClientRect().top - fields[1].bottom,
+      };
+    });
+    assert.ok(Math.abs(spacing.fields - 8) < 0.01);
+    assert.ok(Math.abs(spacing.heading - 16) < 0.01);
+    assert.ok(Math.abs(spacing.footer - 16) < 0.01);
+    const nameInput = dialog.getByRole("textbox", { name: "Change name", exact: true });
+    const retainedName = await nameInput.elementHandle();
+    await nameInput.fill("spacing-draft");
+    await page.evaluate(() => __theme("light"));
+    assert.equal(
+      await retainedName.evaluate((n) => n.isConnected && n === document.activeElement),
+      true,
+    );
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const fontSize of [14, 20]) {
+        await page.evaluate((size) => __fontSize(size + "px"), fontSize);
+        assert.equal(
+          await dialog.evaluate((n) => {
+            const fields = n.querySelectorAll(".oc-sdk-field");
+            return (
+              Math.abs(
+                fields[1].getBoundingClientRect().top -
+                  fields[0].getBoundingClientRect().bottom -
+                  8,
+              ) < 0.01 && n.scrollWidth <= n.clientWidth
+            );
+          }),
+          true,
+        );
+      }
+    }
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await panel.getByRole("button", { name: "New change" }).click();
+    assert.equal(await retainedName.evaluate((n) => n.isConnected), true);
+    assert.equal(
+      await dialog.locator(".field-group").evaluate((n) => getComputedStyle(n).rowGap),
+      "8px",
+    );
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.evaluate(() => __fontSize("14px"));
     await panel.getByRole("button", { name: "first-change" }).click();
     await panel.getByRole("tab", { name: /Specs/ }).click();
     assert.equal(await panel.getByRole("main").count(), 1);
     assert.equal(await panel.locator(".detail-content details .document-content").count(), 3);
     assert.equal(await panel.locator("[id=document-content]").count(), 0);
-    assert.equal(await panel.locator("[role=tabpanel][aria-labelledby]").count(), 1);
+    assert.equal(await panel.locator("[role=tabpanel][aria-labelledby]:visible").count(), 1);
     await page.close();
   });
 });
@@ -6426,7 +6668,7 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
   });
 });
 
-test("1.3.0 Change header keeps title Copy and stage above scrolling native metadata", async () => {
+test("Change header keeps title Copy and stage above scrolling native metadata", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -7466,6 +7708,18 @@ test("long custom tabs scroll within a 320 px panel without hiding fallback Task
       await panel.getByRole("tab", { name: "Tasks 2" }).getAttribute("aria-selected"),
       "true",
     );
+    assert.equal(
+      await panel.getByRole("tab", { name: "Tasks 2" }).evaluate((n) => {
+        const tab = n.getBoundingClientRect();
+        const track = n.closest(".oc-sdk-tabs").getBoundingClientRect();
+        return tab.left >= track.left && tab.right <= track.right + 1;
+      }),
+      true,
+    );
+    await page.evaluate(() => __fontSize("20px"));
+    await custom.focus();
+    await custom.press("End");
+    assert.equal(await panel.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth), true);
     await page.close();
   });
 });
@@ -7618,6 +7872,9 @@ test("approved Change order and uncapped long Goal keep fixed bars and unloaded 
           initial: scroll.scrollTop,
           goalHeight: fields[0].querySelector("textarea").clientHeight,
           goalScrollHeight: fields[0].querySelector("textarea").scrollHeight,
+          fieldGap:
+            fields[1].getBoundingClientRect().top - fields[0].getBoundingClientRect().bottom,
+          tabsGap: tabs.getBoundingClientRect().top - fields[1].getBoundingClientRect().bottom,
           footerVisible:
             footer.getBoundingClientRect().bottom <= innerHeight &&
             footer.getBoundingClientRect().top > 0,
@@ -7634,6 +7891,8 @@ test("approved Change order and uncapped long Goal keep fixed bars and unloaded 
       assert.ok(geometry.goalScrollHeight <= geometry.goalHeight + 2, "no nested Goal scroll cap");
       assert.equal(geometry.footerVisible, true);
       assert.equal(geometry.tablistOutside, true);
+      assert.ok(Math.abs(geometry.fieldGap - 8) < 0.01);
+      assert.ok(Math.abs(geometry.tabsGap - 16) < 0.01);
       await input.focus();
       assert.equal(await input.inputValue(), goal);
       await input.press("Escape");
@@ -8346,7 +8605,7 @@ test("Back restores the board scroll and theme updates preserve detail navigatio
   });
 });
 
-test("1.3.0 shared bars keep utilities and actions outside the scrolling board and detail", async () => {
+test("shared bars keep utilities and actions outside the scrolling board and detail", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 600 } });
     await page.goto(url);
@@ -8413,7 +8672,7 @@ test("1.3.0 shared bars keep utilities and actions outside the scrolling board a
   });
 });
 
-test("1.3.0 collapse storage restores sections and label search never writes saved state", async () => {
+test("collapse storage restores sections and label search never writes saved state", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -8522,106 +8781,168 @@ test("1.3.0 collapse storage restores sections and label search never writes sav
   });
 });
 
-test("1.3.0 workflows split every stage action into current, new-chat and worktree destinations", async () => {
+test("workflows split every stage action into current, new-chat and worktree destinations", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
-    const card = panel
-      .locator(".change-card")
-      .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
-    await card.waitFor();
-    assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
-      "Apply",
-      "Verify",
-      "Update",
-    ]);
-    await card.getByRole("button", { name: "Verify", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
-    assert.match(await page.evaluate(() => __draft()), /openspec-verify-change/);
-    assert.equal(
-      await page.evaluate(() => __requests.filter((item) => item.path === "start-session").length),
-      0,
-    );
-    const attachment = await page.evaluate(
-      () => __requests.filter((item) => item.path === "attach").at(-1).body,
-    );
-    assert.equal(attachment.id, "first-change");
-    assert.equal(attachment.data.change, "first-change");
-    await card.getByRole("button", { name: "Run Verify in", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));
-    const chat = await page.evaluate(
-      () => __requests.filter((item) => item.path === "start-session").at(-1).body,
-    );
-    assert.equal(chat.worktree, undefined);
-    assert.match(chat.text, /openspec-verify-change/);
-    assert.deepEqual(chat.data, attachment.data);
-    await page.evaluate(() =>
-      __startResult({
-        sessionId: "verify-session",
-        directory: "/verify-tree",
-        worktree: { name: "first-change-verify", directory: "/verify-tree" },
-        sent: "sent",
-        linked: true,
-      }),
-    );
-    await card.getByRole("button", { name: "Run Verify in", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
-    await page.waitForFunction(
-      () => __requests.filter((item) => item.path === "start-session").length === 2,
-    );
-    await panel.getByRole("button", { name: "Run Verify in", exact: true }).waitFor();
-    assert.equal(
-      await page.evaluate(
-        () => __requests.filter((item) => item.path === "start-session").at(-1).body.worktree.name,
-      ),
-      "first-change-verify",
-    );
-    await page.evaluate(() => __proposalStatus("ready"));
-    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
-    assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
-      "Propose",
-      "Explore",
-    ]);
-    await card.getByRole("button", { name: "first-change", exact: true }).click();
-    assert.deepEqual(await panel.locator(".detail .workflow-main").allTextContents(), [
-      "Explore",
-      "Propose",
-    ]);
-    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
-    await page.evaluate(() => {
-      __proposalStatus("done");
-      __edit("Complete");
-    });
-    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
-    assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Archive", "Verify"]);
-    await page.evaluate(() => __clearTasks());
-    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await card.getByRole("button", { name: "Update", exact: true }).waitFor();
-    assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
-      "Apply",
-      "Update",
-      "Explore",
-    ]);
-    await card.getByRole("button", { name: "Update", exact: true }).click();
-    await page.waitForFunction(() => __draft().includes("openspec-update-change"));
-    assert.match(await page.evaluate(() => __draft()), /Do not implement tasks or edit code/);
-    assert.equal(
-      await card.getByRole("button", { name: "Apply", exact: true }).getAttribute("data-variant"),
-      "default",
-    );
-    assert.equal(
-      await card.getByRole("button", { name: "Update", exact: true }).getAttribute("data-variant"),
-      "secondary",
-    );
-    await page.close();
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      const card = panel
+        .locator(".change-card")
+        .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
+      await card.waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
+        "Apply",
+        "Verify",
+        "Update",
+      ]);
+      await card.getByRole("button", { name: "Verify", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
+      assert.match(await page.evaluate(() => __draft()), /openspec-verify-change/);
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((item) => item.path === "start-session").length,
+        ),
+        0,
+      );
+      const attachment = await page.evaluate(
+        () => __requests.filter((item) => item.path === "attach").at(-1).body,
+      );
+      assert.equal(attachment.id, "first-change");
+      assert.equal(attachment.data.change, "first-change");
+      await card.getByRole("button", { name: "Run Verify in", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));
+      const chat = await page.evaluate(
+        () => __requests.filter((item) => item.path === "start-session").at(-1).body,
+      );
+      assert.equal(chat.worktree, undefined);
+      assert.match(chat.text, /openspec-verify-change/);
+      assert.deepEqual(chat.data, attachment.data);
+      await page.evaluate(() =>
+        __startResult({
+          sessionId: "verify-session",
+          directory: "/verify-tree",
+          worktree: { name: "first-change-verify", directory: "/verify-tree" },
+          sent: "sent",
+          linked: true,
+        }),
+      );
+      await card.getByRole("button", { name: "Run Verify in", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+      await page.waitForFunction(
+        () => __requests.filter((item) => item.path === "start-session").length === 2,
+      );
+      await panel.getByRole("button", { name: "Run Verify in", exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(
+          () =>
+            __requests.filter((item) => item.path === "start-session").at(-1).body.worktree.name,
+        ),
+        "first-change-verify",
+      );
+      await page.evaluate(() => __proposalStatus("ready"));
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
+        "Propose",
+        "Explore",
+      ]);
+      await card.getByRole("button", { name: "first-change", exact: true }).click();
+      assert.deepEqual(await panel.locator(".detail .workflow-main").allTextContents(), [
+        "Explore",
+        "Propose",
+      ]);
+      await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+      await page.evaluate(() => {
+        __proposalStatus("done");
+        __edit("Complete");
+      });
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
+        "Archive",
+        "Verify",
+      ]);
+      await page.evaluate(() => __clearTasks());
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: "Update", exact: true }).waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
+        "Apply",
+        "Update",
+        "Explore",
+      ]);
+      await card.getByRole("button", { name: "Update", exact: true }).click();
+      await page.waitForFunction(() => __draft().includes("openspec-update-change"));
+      assert.match(await page.evaluate(() => __draft()), /Do not implement tasks or edit code/);
+      assert.equal(
+        await card.getByRole("button", { name: "Apply", exact: true }).getAttribute("data-variant"),
+        "default",
+      );
+      assert.equal(
+        await card
+          .getByRole("button", { name: "Update", exact: true })
+          .getAttribute("data-variant"),
+        "secondary",
+      );
+      assert.equal(
+        await card
+          .locator(".workflow-button")
+          .first()
+          .evaluate((n) => getComputedStyle(n.parentElement.parentElement).gap),
+        "6px",
+      );
+      await card.getByRole("button", { name: "first-change", exact: true }).click();
+      const footer = panel.locator(".detail-footer");
+      assert.deepEqual(await footer.locator(".workflow-main").allTextContents(), [
+        "Update",
+        "Explore",
+        "Apply",
+      ]);
+      for (const width of [1076, 640, 360]) {
+        await page.setViewportSize({ width, height: 700 });
+        const geometry = await footer.evaluate((n) => {
+          const groups = [...n.querySelectorAll(".workflow-button")];
+          return {
+            gap: getComputedStyle(groups[0].parentElement.parentElement).gap,
+            joined: groups.every((group) => {
+              const [main, menu] = group.querySelectorAll("button");
+              return (
+                Math.abs(main.getBoundingClientRect().right - menu.getBoundingClientRect().left) < 1
+              );
+            }),
+            rows: new Set(
+              [...n.querySelectorAll("button")].map((b) => b.getBoundingClientRect().top),
+            ).size,
+          };
+        });
+        assert.equal(geometry.gap, width <= 640 ? "4px" : "6px");
+        assert.equal(geometry.joined, true);
+        assert.equal(geometry.rows, 1);
+        assert.equal(
+          await footer
+            .locator("button")
+            .first()
+            .evaluate((n) => n.getBoundingClientRect().height),
+          hasTouch ? 36 : 28,
+        );
+      }
+      await page.evaluate(() => __fontSize("20px"));
+      assert.equal(
+        await panel.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
+        true,
+      );
+      const menu = footer.getByRole("button", { name: "Run Apply in", exact: true });
+      await menu.focus();
+      await menu.press("Enter");
+      await panel.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
+      await panel.getByRole("menuitem", { name: "New chat", exact: true }).press("Escape");
+      await page.close();
+    }
   });
 });
 
-test("1.3.0 archived cards isolate failures and open documents without editable or workflow controls", async () => {
+test("archived cards isolate failures and open documents without editable or workflow controls", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -8697,7 +9018,7 @@ test("1.3.0 archived cards isolate failures and open documents without editable 
 test(
   "project actions supersede the inert footer while retaining lazy specs and isolated errors",
   {
-    skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0; read-only tabs run in release and integration tests.",
+    skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false; read-only tabs run in release and integration tests.",
   },
   async () => {
     await withPanel(async (browser, url) => {
@@ -8772,7 +9093,7 @@ test(
   },
 );
 
-test("1.3.0 metadata edits, chips and generation save canonically without board reloads", async () => {
+test("metadata edits, chips and generation save canonically without board reloads", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -8859,7 +9180,7 @@ test("1.3.0 metadata edits, chips and generation save canonically without board 
   });
 });
 
-test("1.3.0 session icons use scoped item identity, urgency and latest-session ties without reads", async () => {
+test("session icons use scoped item identity, urgency and latest-session ties without reads", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9004,7 +9325,7 @@ test("1.3.0 session icons use scoped item identity, urgency and latest-session t
   });
 });
 
-test("1.3.0 settings retain tooltip preference, revert failed telemetry and display commands without mutations", async () => {
+test("settings retain tooltip preference, revert failed telemetry and display commands without mutations", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9141,7 +9462,7 @@ test("a missing OpenSpec root returns retained Project and Change views to the s
   });
 });
 
-test("1.3.0 setup confirms, reconciles an unknown outcome once and explains missing skills", async () => {
+test("setup confirms, reconciles an unknown outcome once and explains missing skills", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9221,7 +9542,7 @@ test("1.3.0 setup confirms, reconciles an unknown outcome once and explains miss
   });
 });
 
-test("1.3.0 missing skills warn without disabling workflows and property generation is context-bound", async () => {
+test("missing skills warn without disabling workflows and property generation is context-bound", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9276,7 +9597,7 @@ test("1.3.0 missing skills warn without disabling workflows and property generat
   });
 });
 
-test("1.3.0 long collapse keys ignore foreign stored values and storage failures keep navigation usable", async () => {
+test("long collapse keys ignore foreign stored values and storage failures keep navigation usable", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9328,7 +9649,7 @@ test("1.3.0 long collapse keys ignore foreign stored values and storage failures
   });
 });
 
-test("1.3.0 metadata blur saves, label suggestions and cancellation preserve canonical values", async () => {
+test("metadata blur saves, label suggestions and cancellation preserve canonical values", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9415,7 +9736,7 @@ test("1.3.0 metadata blur saves, label suggestions and cancellation preserve can
   });
 });
 
-test("1.3.0 new-chat targeting pins an existing worktree and ordinary linked chats do not block worktree launches", async () => {
+test("new-chat targeting pins an existing worktree and ordinary linked chats do not block worktree launches", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9478,7 +9799,7 @@ test("1.3.0 new-chat targeting pins an existing worktree and ordinary linked cha
   });
 });
 
-test("1.3.0 settings work without OpenSpec and disable only CLI controls without a selected directory", async () => {
+test("settings work without OpenSpec and disable only CLI controls without a selected directory", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9524,7 +9845,7 @@ test("1.3.0 settings work without OpenSpec and disable only CLI controls without
   });
 });
 
-test("1.3.0 old metadata operations cannot unlock or replace a later operation after returning to the same change", async () => {
+test("old metadata operations cannot unlock or replace a later operation after returning to the same change", async () => {
   await withPanel(async (browser, url) => {
     for (const outcome of ["success", "failure"]) {
       const page = await browser.newPage();
@@ -9592,7 +9913,7 @@ test("1.3.0 old metadata operations cannot unlock or replace a later operation a
   });
 });
 
-test("1.3.0 metadata draft and caret survive theme changes and an ordinary refresh of the same change", async () => {
+test("metadata draft and caret survive theme changes and an ordinary refresh of the same change", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9629,7 +9950,7 @@ test("1.3.0 metadata draft and caret survive theme changes and an ordinary refre
 
 test(
   "review project launch outcomes survive page navigation after dispatch",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false for 1.3.0." },
+  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
   async () => {
     await withPanel(async (browser, url) => {
       for (const outcome of ["no-model", "sent", "unknown"]) {
@@ -10020,7 +10341,7 @@ test("review-ui metadata label pointer actions survive non-focusing buttons and 
   });
 });
 
-test("1.3.0 Project alone shows native skills guidance without per-button warnings", async () => {
+test("Project alone shows native skills guidance without per-button warnings", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -10033,9 +10354,47 @@ test("1.3.0 Project alone shows native skills guidance without per-button warnin
     await panel.getByRole("button", { name: "Project and specs" }).click();
     const alert = panel.locator(".project-notices").getByRole("alert");
     await alert.filter({ hasText: "openspec-verify-change" }).waitFor();
+    const planningRoot = panel.getByRole("textbox", { name: "Planning root", exact: true });
+    const originalField = await planningRoot.elementHandle();
+    assert.equal(
+      await planningRoot.evaluate(
+        (n) =>
+          n.closest(".oc-sdk-field").getBoundingClientRect().top -
+          document.querySelector(".project-notices").getBoundingClientRect().bottom,
+      ),
+      16,
+    );
+    const refresh = panel.getByRole("button", { name: "Refresh", exact: true });
+    await refresh.focus();
+    const reads = await page.evaluate(() => __requests.length);
+    await page.evaluate(() => __theme("light"));
+    assert.equal(await refresh.evaluate((n) => document.activeElement === n), true);
+    assert.equal(await originalField.evaluate((n) => n.isConnected), true);
+    assert.equal(await page.evaluate(() => __requests.length), reads);
     assert.match(await alert.innerText(), /openspec config profile.*openspec update/s);
     assert.equal(await alert.locator("code").count(), 2);
     assert.equal(await panel.locator(".project-page .workflow-button").count(), 0);
+    await page.evaluate(() =>
+      __skills([
+        "openspec-propose",
+        "openspec-explore",
+        "openspec-apply-change",
+        "openspec-update-change",
+        "openspec-verify-change",
+        "openspec-archive-change",
+      ]),
+    );
+    await refresh.click();
+    await panel.locator(".project-notices").waitFor({ state: "hidden" });
+    assert.equal(
+      await planningRoot.evaluate(
+        (n) =>
+          n.closest(".oc-sdk-field").getBoundingClientRect().top -
+          document.querySelector(".project-page .view-scroll").getBoundingClientRect().top,
+      ),
+      0,
+    );
+    assert.equal(await originalField.evaluate((n) => n.isConnected), true);
     await panel.getByRole("button", { name: "Back to changes" }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "Verify", exact: true }).click();
@@ -10099,6 +10458,7 @@ test("approved stacked metadata keeps chip Remove focus and tap-to-add Labels wi
       name: "Add label",
       exact: true,
     });
+    assert.equal(await input.getAttribute("placeholder"), "Add label...");
     assert.equal(await box.getAttribute("data-editing"), "false");
     await box.click({ position: { x: 3, y: 3 } });
     assert.equal(await box.getAttribute("data-editing"), "true");
@@ -10135,7 +10495,7 @@ test("approved stacked metadata keeps chip Remove focus and tap-to-add Labels wi
   });
 });
 
-test("1.3.0 Settings About uses disabled fields and label-row GitHub buttons with native modal rhythm", async () => {
+test("Settings About uses disabled fields and label-row GitHub buttons with native modal rhythm", async () => {
   const { version: extensionVersion } = JSON.parse(
     await readFile(new URL("../package.json", import.meta.url), "utf8"),
   );
@@ -10148,6 +10508,39 @@ test("1.3.0 Settings About uses disabled fields and label-row GitHub buttons wit
     await panel.getByRole("button", { name: "Settings", exact: true }).click();
     const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
     await dialog.locator(".about-alert code").filter({ hasText: "openspec install" }).waitFor();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const fontSize of [14, 20]) {
+        await page.evaluate((size) => __fontSize(size + "px"), fontSize);
+        const spacing = await dialog.evaluate((n) => {
+          const fields = [...n.querySelectorAll(".field-label-row")].map(
+            (row) => row.parentElement,
+          );
+          const preferences = [...n.querySelectorAll('[role="switch"]')].map(
+            (control) => control.parentElement,
+          );
+          const warning = n.querySelector(".about-alert").getBoundingClientRect();
+          return {
+            fields:
+              fields[1].getBoundingClientRect().top - fields[0].getBoundingClientRect().bottom,
+            preferences:
+              preferences[1].getBoundingClientRect().top -
+              preferences[0].getBoundingClientRect().bottom,
+            warning: fields[0].getBoundingClientRect().top - warning.bottom,
+            heading: warning.top - n.querySelector("h3").getBoundingClientRect().bottom,
+            internal: parseFloat(getComputedStyle(fields[0]).rowGap),
+            overflow: n.scrollWidth > n.clientWidth,
+          };
+        });
+        assert.ok(Math.abs(spacing.fields - 8) < 0.01);
+        assert.ok(Math.abs(spacing.preferences - 8) < 0.01);
+        assert.ok(Math.abs(spacing.warning - 16) < 0.01);
+        assert.ok(Math.abs(spacing.heading - 16) < 0.01);
+        assert.ok(Math.abs(spacing.internal - (4 * fontSize) / 14) < 0.01);
+        assert.equal(spacing.overflow, false);
+      }
+    }
+    await page.evaluate(() => __fontSize("14px"));
     for (const [name, value] of [
       ["OpenSpec CLI", "2.0.0"],
       ["OpenChamber OpenSpec extension", extensionVersion],
@@ -10179,10 +10572,29 @@ test("1.3.0 Settings About uses disabled fields and label-row GitHub buttons wit
       padding: getComputedStyle(n).padding,
       gap: getComputedStyle(n).rowGap,
     }));
+    const focusedLink = dialog.getByRole("button", { name: "OpenSpec CLI on GitHub", exact: true });
+    await focusedLink.focus();
+    const retainedLink = await focusedLink.elementHandle();
+    await page.evaluate(() => __theme("light"));
+    assert.equal(
+      await retainedLink.evaluate((n) => n.isConnected && n === document.activeElement),
+      true,
+    );
     await dialog.getByRole("button", { name: "Close settings" }).click();
     await page.evaluate(() => __updateCommand(null, "current"));
     await panel.getByRole("button", { name: "Settings" }).click();
     await dialog.locator(".about-alert").waitFor({ state: "hidden" });
+    assert.equal(
+      await dialog
+        .locator(".settings-about")
+        .evaluate(
+          (n) =>
+            n.querySelector(".field-label-row").parentElement.getBoundingClientRect().top -
+            n.querySelector("h3").getBoundingClientRect().bottom,
+        ),
+      16,
+    );
+    assert.equal(await retainedLink.evaluate((n) => n.isConnected), true);
     assert.equal(
       await dialog.locator(".about-alert").evaluate((n) => n.getBoundingClientRect().height),
       0,
@@ -10210,7 +10622,7 @@ test("1.3.0 Settings About uses disabled fields and label-row GitHub buttons wit
   });
 });
 
-test("1.3.0 native operational toasts leave no local error shell and recover through Refresh", async () => {
+test("native operational toasts leave no local error shell and recover through Refresh", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -10249,7 +10661,7 @@ test("1.3.0 native operational toasts leave no local error shell and recover thr
   });
 });
 
-test("1.3.0 compact status fills guest bounds with automatic tracking and sessionless navigation", async () => {
+test("compact status fills guest bounds with automatic tracking and sessionless navigation", async () => {
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({
@@ -10360,7 +10772,7 @@ test("review-ui activity transitions retain the focused button and update its ic
   });
 });
 
-test("status 1.3.0 review refresh recovers subscription and initial snapshot failures without replacing context", async () => {
+test("status review refresh recovers subscription and initial snapshot failures without replacing context", async () => {
   await withPanel(async (browser, url) => {
     for (const failure of ["subscription", "snapshot", "coverage"]) {
       const page = await browser.newPage();

@@ -78,14 +78,6 @@
         display: inline-flex;
         align-items: center;
       }
-      .loading-action .oc-sdk-btn > svg {
-        width: 1rem;
-        height: 1rem;
-        flex: none;
-      }
-      .loading-action .oc-sdk-btn[data-loading="true"] > svg {
-        display: none;
-      }
       h1 {
         margin: 0;
         font-size: inherit;
@@ -137,7 +129,7 @@
         display: grid;
         gap: 9px;
       }
-      .card-actions {
+      .workflow-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
@@ -168,8 +160,7 @@
         white-space: normal;
         overflow-wrap: anywhere;
       }
-      .card-main:focus-visible,
-      .artifact-tabs button:focus-visible {
+      .card-main:focus-visible {
         outline: 2px solid var(--oc-focus, #75b6a0);
         outline-offset: 3px;
       }
@@ -221,25 +212,6 @@
         white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
-      .detail {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        width: 100%;
-        height: 100dvh;
-        overflow-y: auto;
-        box-sizing: border-box;
-      }
-      .detail-header {
-        flex: none;
-        padding: 16px 16px 0;
-      }
-      .detail-body {
-        display: flex;
-        flex: 1 1 0;
-        flex-direction: column;
-        min-height: 0;
-      }
       .header-back {
         flex: none;
       }
@@ -277,7 +249,7 @@
       .detail-copy {
         flex: none;
       }
-      .detail-toolbar {
+      .document-toolbar {
         position: sticky;
         top: 0;
         z-index: 1;
@@ -298,44 +270,34 @@
         margin-left: auto;
         flex: none;
       }
-      .icon-button .oc-sdk-btn {
-        color: var(--oc-muted);
-      }
-      .icon-control .oc-sdk-btn > span:empty:not(.oc-sdk-spinner-ring) {
-        display: none;
-      }
-      .icon-control .oc-sdk-btn > svg {
-        width: 1rem;
-        height: 1rem;
-        flex: none;
-      }
       .artifact-tabs {
         flex: 0 0 auto;
         min-width: 0;
         max-width: 100%;
-        overflow: hidden;
-      }
-      .artifact-tabs .oc-sdk-tabs {
-        padding: 0;
       }
       .artifact-tabs .oc-sdk-tab > span {
         line-height: 18px;
       }
-      .detail-content {
-        flex: 1 1 0;
-        min-height: 0;
-        overflow-y: auto;
-        overflow-anchor: none;
-        padding: 0 16px 16px;
-      }
       /* Short and loading files still need enough height to reach the sticky tab-switch target. */
-      #change-detail-panel {
+      .document-tab-panel {
         /* WebKit counts collapsed document margins as extra scroll range behind the sticky tabs. */
         display: flow-root;
-        min-height: calc(100% - (28rem / 14) - 8px);
+        min-height: calc(100% - (32rem / 14) - 8px);
       }
-      .detail-metadata {
+      .document-properties {
         margin-bottom: 16px;
+      }
+      .field-group {
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+      }
+      /* Closed native dialogues retain their browser-owned visibility. */
+      .section-stack:not(dialog),
+      dialog.section-stack[open] {
+        display: grid;
+        gap: 16px;
+        min-width: 0;
       }
       .readiness-note,
       .content-status,
@@ -372,12 +334,8 @@
       .stage-label {
         flex: none;
       }
-      .project-page .view-header {
-        display: grid;
-        gap: 16px;
-      }
       @media (max-width: 560px) {
-        .detail-toolbar .artifact-tabs {
+        .document-toolbar .artifact-tabs {
           flex: 1 1 100%;
           width: 100%;
         }
@@ -515,8 +473,8 @@
         color: var(--primary-text, var(--oc-primary-text, inherit));
       }
       @media (pointer: coarse) {
-        #change-detail-panel {
-          min-height: calc(100% - (36rem / 14) - 8px);
+        .document-tab-panel {
+          min-height: calc(100% - (40rem / 14) - 8px);
         }
         .metadata-chips,
         .metadata-chips > span {
@@ -575,6 +533,9 @@
         :is(.board-shell, .detail)
           .view-footer
           :is(.view-footer-row, .view-utilities, .detail-heading-actions) {
+          gap: 4px;
+        }
+        .view-footer .workflow-actions {
           gap: 4px;
         }
         /* SDK xs horizontal metrics keep three split actions alongside utilities at phone widths. */
@@ -710,25 +671,6 @@
         border-radius: 10px;
         background: var(--oc-bg, #15191c);
         color: inherit;
-      }
-      dialog form {
-        display: grid;
-        gap: 16px;
-      }
-      .settings-dialog[open] {
-        display: grid;
-        gap: 16px;
-      }
-      .dialog-body {
-        display: grid;
-        gap: 16px;
-        min-width: 0;
-      }
-      .settings-about,
-      .settings-project {
-        display: grid;
-        gap: 12px;
-        min-width: 0;
       }
       .settings-about h3 {
         font-size: inherit;

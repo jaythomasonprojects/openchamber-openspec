@@ -17,7 +17,7 @@ export type MetadataState = Metadata & {
 
 export function mountMetadata(root: HTMLElement, notify: Notify) {
   const fieldsRoot = document.createElement("div");
-  fieldsRoot.className = "dialog-body";
+  fieldsRoot.className = "field-group";
   root.append(fieldsRoot);
   let current: MetadataState | null = null;
   let restoringFocus = false;
@@ -338,7 +338,7 @@ export function mountMetadata(root: HTMLElement, notify: Notify) {
         ? ""
         : field === "goal"
           ? "Empty. Click to write a goal, or use the wand."
-          : "Add label",
+          : "Add label...",
     });
     entry.control.readOnly = current.readOnly;
     if (field === "goal") sizeGoal();

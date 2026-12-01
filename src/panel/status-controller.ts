@@ -1,5 +1,5 @@
 import type { GuestSessionsSnapshot, HostClient } from "@openchamber/sdk";
-import { mountButton, mountProgress } from "@openchamber/sdk/ui";
+import { mountProgress } from "@openchamber/sdk/ui";
 import {
   createClient,
   ServiceRequestError,
@@ -12,8 +12,8 @@ import { contextKey, inferredTracking } from "./tracked-change.js";
 import { createStatusCache, type DisplayRow } from "./status-cache.js";
 import { activityState } from "./activity.js";
 import { tooltip, setTooltips } from "./tooltips.js";
-import { addButtonIcon, createIcon } from "./button-icon.js";
-import { createNotifier } from "./presentation.js";
+import { createIcon } from "./button-icon.js";
+import { createNotifier, mountIconButton } from "./presentation.js";
 
 type Row = DisplayRow & { live: boolean };
 
@@ -49,17 +49,14 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   const icon = (
     parent: HTMLElement,
     label: string,
-    name: Parameters<typeof addButtonIcon>[1],
+    name: Parameters<typeof mountIconButton>[1],
     click: () => void,
   ) => {
     const target = document.createElement("span");
     target.className = "status-icon";
     parent.append(target);
-    const handle = mountButton(target, { label: "", size: "xs", variant: "ghost", onClick: click });
+    const handle = mountIconButton(target, name, label, click);
     const node = target.querySelector("button")!;
-    node.setAttribute("aria-label", label);
-    tooltip(node, label);
-    addButtonIcon(target, name);
     return { handle, node };
   };
   const create = icon(

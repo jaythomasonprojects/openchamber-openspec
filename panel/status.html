@@ -42,38 +42,17 @@
         flex: 1;
         min-width: 0;
       }
-      /* Match host Context sources' 13px glyph + p-0.5; root specificity beats the later SDK sizes. */
       .status-icon {
         display: inline-flex;
         flex: none;
       }
-      #root .status-icon .oc-sdk-btn {
-        width: auto;
-        height: auto;
-        min-height: 0;
-        padding: 2px;
-        border: 0;
-        border-radius: calc(4rem / 14);
-        gap: 0;
-        color: var(--oc-muted);
-      }
       .status-icon .oc-sdk-btn:hover:not(:disabled) {
         color: var(--oc-fg);
       }
-      .status-icon .oc-sdk-btn > span:empty:not(.oc-sdk-spinner-ring),
-      .status-icon .oc-sdk-btn[data-loading="true"] > svg {
-        display: none;
-      }
-      .status-icon .oc-sdk-btn > svg,
-      .status-icon .oc-sdk-btn > .oc-sdk-spinner-ring,
       .status-activity svg {
         width: 13px;
         height: 13px;
         flex: none;
-      }
-      #root .oc-sdk-btn {
-        font-size: inherit;
-        line-height: inherit;
       }
       p {
         margin: 6px 0;
@@ -152,9 +131,6 @@
         }
         .status-activity svg {
           height: 16px;
-        }
-        #root .status-icon .oc-sdk-btn {
-          padding: 8px;
         }
       }
     </style>

@@ -105,7 +105,7 @@ test("batch decoding reconciles listing IDs and rejects malformed or mismatched 
   await assert.rejects(client.summaries(scope, entries), { code: "ROOT_CHANGED" });
 });
 
-test("1.3.0 archived, metadata, project and settings contracts reject malformed used fields", async () => {
+test("archived, metadata, project and settings contracts reject malformed used fields", async () => {
   const scope = { directory: "/project", root: "/project", planning: "identity" };
   let value;
   const client = createClient({
@@ -154,7 +154,7 @@ test("1.3.0 archived, metadata, project and settings contracts reject malformed 
   await assert.rejects(client.settingsVersion(scope.directory), { code: "BAD_SERVICE_DATA" });
 });
 
-test("1.3.0 dispatched mutation transport failures are unknown and root details survive", async () => {
+test("dispatched mutation transport failures are unknown and root details survive", async () => {
   const scope = { directory: "/project", root: "/project", planning: "identity" };
   const failed = createClient({
     serviceRequest: async () => {

@@ -37,7 +37,20 @@ export function createIcon(name: keyof typeof paths) {
   return svg;
 }
 
+let iconStyles: HTMLStyleElement | undefined;
+
 export function addButtonIcon(root: HTMLElement, name: keyof typeof paths) {
+  if (!iconStyles) {
+    // Both iframe entries need this adaptation because SDK buttons expose a text label slot only.
+    iconStyles = document.createElement("style");
+    iconStyles.textContent = `
+      .loading-action .oc-sdk-btn > svg { width: 1rem; height: 1rem; flex: none; }
+      .loading-action .oc-sdk-btn[data-loading="true"] > svg,
+      .icon-control .oc-sdk-btn > span:empty:not(.oc-sdk-spinner-ring) { display: none; }
+      .icon-button .oc-sdk-btn { color: var(--oc-muted); }
+    `;
+    document.head.append(iconStyles);
+  }
   root.classList.add("loading-action");
   if (!root.querySelector("button")!.textContent?.trim()) root.classList.add("icon-control");
   root.querySelector("button")!.prepend(createIcon(name));

@@ -24,12 +24,16 @@ export function mountCreateDialog(
 ) {
   const dialog = document.createElement("dialog");
   const form = document.createElement("form");
+  form.className = "section-stack";
   const heading = document.createElement("h2");
   heading.id = "new-change-title";
   dialog.setAttribute("aria-labelledby", heading.id);
   heading.textContent = "New change";
   const nameRoot = document.createElement("div");
   const goalRoot = document.createElement("div");
+  const fields = document.createElement("div");
+  fields.className = "field-group";
+  fields.append(nameRoot, goalRoot);
   let name = "";
   let goal = "";
   let mode: Mode = "editing";
@@ -122,7 +126,7 @@ export function mountCreateDialog(
     },
   });
   actions.append(cancelRoot, forgetRoot, retryRoot, inspectRoot, submitRoot);
-  form.append(heading, nameRoot, goalRoot, actions);
+  form.append(heading, fields, actions);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void submitChange();

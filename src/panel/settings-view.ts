@@ -13,18 +13,18 @@ export function mountSettings(
 ) {
   const notify = createNotifier(host);
   const dialog = document.createElement("dialog");
-  dialog.className = "settings-dialog";
+  dialog.className = "settings-dialog section-stack";
   const title = document.createElement("h2");
   title.id = "settings-title";
   title.textContent = "Settings";
   dialog.setAttribute("aria-labelledby", title.id);
   const body = document.createElement("div");
-  body.className = "dialog-body";
+  body.className = "section-stack";
   const preferences = document.createElement("div");
-  preferences.className = "dialog-body";
+  preferences.className = "field-group";
   let canSetup = false;
   const project = document.createElement("section");
-  project.className = "settings-project";
+  project.className = "settings-project section-stack";
   project.hidden = true;
   const setupRoot = document.createElement("div");
   const setup = mountButton(setupRoot, {
@@ -149,12 +149,12 @@ export function mountSettings(
   telemetryRoot.querySelector("button")!.setAttribute("aria-label", "OpenSpec telemetry");
   versionTitle.textContent = "About";
   const aboutRoot = document.createElement("section");
-  aboutRoot.className = "settings-about";
+  aboutRoot.className = "settings-about section-stack";
   const aboutAlert = document.createElement("div");
   aboutAlert.className = "about-alert";
   const alert = mountAlert(aboutAlert);
   const versions = document.createElement("div");
-  versions.className = "dialog-body";
+  versions.className = "field-group";
   const cliRoot = document.createElement("div");
   const extensionRoot = document.createElement("div");
   versions.append(cliRoot, extensionRoot);

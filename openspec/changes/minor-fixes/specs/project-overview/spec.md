@@ -1,0 +1,51 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: The project page shows its properties
+
+The project page SHALL show the project name in its fixed top bar, then `Planning root` and `Skills`
+in stacked disabled SDK text fields, using the same default field presentation as New change,
+followed by tabs. Properties and documents SHALL share one scroller beneath the fixed title.
+
+#### Scenario: Apply the the project page shows its properties constraints
+
+- **WHEN** this feature is used within its applicable release scope
+- **THEN** the following constraints apply:
+
+No property grid or shared label column SHALL remain. Optional helper details SHALL wrap beneath the
+value; failed reads SHALL use host-native toasts. `Planning root` SHALL use the board's latest
+listing. Version information SHALL appear only in Settings.
+
+Project SHALL reuse Change's SDK artefact tab strip and shared keyed document-panel renderer, not a
+bespoke Project disclosure style. Config SHALL be first and initially selected, followed by Specs
+with its count, with no invented Proposal, Design or Tasks tabs. Config SHALL show the single
+effective planning-root config as a source document or `No config yet` when absent. Documents SHALL
+retain lazy scoped reads and mounted focus/scroll through ordinary updates and reopening.
+
+Properties SHALL precede the tab toolbar in the shared scroller, using the document-view spacing
+defined in `viewer-layout`. A visible warning SHALL be separated from Planning root by 16 CSS
+pixels; a hidden warning SHALL leave no empty space. Config/Specs tabs SHALL stick to the scroller's
+top after the properties scroll away. The project title and footer SHALL stay fixed. Moving the
+properties SHALL NOT trigger additional reads or change their disabled presentation.
+
+#### Scenario: Open the project page
+
+- **WHEN** the user opens the project page for a project whose root is `/work/app/openspec`
+- **THEN** the page shows `Planning root` as `/work/app/openspec`, the skills property and Config
+  before Specs, without a version property
+
+#### Scenario: Read a long document and return to a tab
+
+- **WHEN** the user scrolls a long project document, switches between Config and Specs, then returns
+  to the first tab
+- **THEN** properties can scroll out of view while tabs remain available below the fixed title
+- **AND** each tab retains its existing scoped reads and scroll position
+- **AND** the final document content is reachable above the fixed footer
+
+#### Scenario: Toggle missing-skills guidance
+
+- **WHEN** Project shows missing-skills guidance above Planning root
+- **THEN** the warning and first field have a 16px gap
+- **AND** when guidance is absent, Planning root starts at the normal first scrolling-row position
+- **AND** changing the warning does not remount the property fields or add document reads

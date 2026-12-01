@@ -347,7 +347,7 @@ test("board request mailbox is scoped consume-once latest-wins cancellable bound
   }
 });
 
-test("1.3.0 archived listing and documents decode real CLI and reject stale names and malformed output", async () => {
+test("archived listing and documents decode real CLI and reject stale names and malformed output", async () => {
   await withProjects(async (root) => {
     await fixtureChange(root, "old-change", "Archived goal");
     const target = join(root, "openspec", "changes", "archive", "2026-11-27-old-change");
@@ -419,7 +419,7 @@ test("1.3.0 archived listing and documents decode real CLI and reject stale name
   });
 });
 
-test("1.3.0 metadata writes preserve YAML comments and keys and reject inactive targets and invalid values", async () => {
+test("metadata writes preserve YAML comments and keys and reject inactive targets and invalid values", async () => {
   await withProjects(async (root) => {
     await fixtureChange(root, "editable", "Original");
     const metadata = join(root, "openspec", "changes", "editable", ".openspec.yaml");
@@ -771,7 +771,7 @@ test("manual labels accept spaces Unicode markup long strings and more than 200 
   }
 });
 
-test("1.3.0 project version and specs use real CLI and reject unlisted specs and malformed output", async () => {
+test("project version and specs use real CLI and reject unlisted specs and malformed output", async () => {
   await withProjects(async (root) => {
     for (const id of ["zebra", "api"]) {
       await mkdir(join(root, "openspec", "specs", id), { recursive: true });
@@ -819,7 +819,7 @@ test("1.3.0 project version and specs use real CLI and reject unlisted specs and
   });
 });
 
-test("1.3.0 skills reports project global both none and missing verify in disposable homes", async () => {
+test("skills reports project global both none and missing verify in disposable homes", async () => {
   const root = await mkdtemp(join(tempDirectory, "openspec-skills-"));
   const oldHome = process.env.HOME,
     oldXdg = process.env.XDG_CONFIG_HOME;
@@ -863,7 +863,7 @@ test("1.3.0 skills reports project global both none and missing verify in dispos
   }
 });
 
-test("1.3.0 setup installs OpenCode skills and refuses physical paths including dangling links", async () => {
+test("setup installs OpenCode skills and refuses physical paths including dangling links", async () => {
   const root = await mkdtemp(join(tempDirectory, "openspec-setup-"));
   const home = await mkdtemp(join(tempDirectory, "openspec-setup-home-"));
   // Global discovery checks other agents too, so their home overrides must stay disposable.
@@ -963,7 +963,7 @@ test("1.3.0 setup installs OpenCode skills and refuses physical paths including 
   }
 });
 
-test("1.3.0 telemetry reads unset as on and writes false and true without an OpenSpec root", async () => {
+test("telemetry reads unset as on and writes false and true without an OpenSpec root", async () => {
   const root = await mkdtemp(join(tempDirectory, "openspec-telemetry-"));
   const oldHome = process.env.HOME,
     oldXdg = process.env.XDG_CONFIG_HOME;

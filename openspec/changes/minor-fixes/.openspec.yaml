@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-01
+goal: Collect small fixes and polish found while using the extension, to propose
+  and finalise together later.
+affected_areas:
+  - ui
+  - tests
+  - polish
