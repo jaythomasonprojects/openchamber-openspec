@@ -279,8 +279,8 @@ function hostHtml(status = false) {
     window.__remove = (id) => { const index = changes.findIndex((item) => item.id === id); changes.splice(index, 1); };
     window.__recreate = (id) => { changes.push({ id, goal: "Recreated goal", completedTasks: 0, totalTasks: 0 }); };
     window.__addSameStage = () => { changes.push({ id: "alpha-change", goal: "Another goal", completedTasks: 1, totalTasks: 2 }); };
-    window.__theme = (mode) => { for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
-      type: "ready", payload: { ...ready, theme: ${themes}[mode] } }, "*"); };
+     window.__theme = (mode) => { ready.theme = ${themes}[mode]; for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+       type: "ready", payload: { ...ready } }, "*"); };
     window.__failSummary = () => { failSummary = true; };
     window.__failDocument = () => { failDocument = true; };
     window.__failTasks = () => { failTasks = true; };
@@ -772,6 +772,642 @@ async function withPanel(run) {
     if (failures.length) throw new AggregateError(failures.map((result) => result.reason));
   }
 }
+
+test("board card bounds previews and top-aligns natural cards with footers at their own bottoms", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    const longName = "a-long-change-" + "descriptive-title-".repeat(14) + "end";
+    const goal = "A complete goal remains available in detail. ".repeat(18);
+    await page.evaluate(
+      ({ longName, goal }) => {
+        __rename("first-change", longName);
+        __goal(longName, goal);
+        __goal("second-change", null);
+        __areas(longName, ["api", "web"]);
+        __proposalStatus("ready");
+        __archived([
+          {
+            id: "2026-01-01-" + longName,
+            goal,
+            affectedAreas: ["legacy"],
+            completedTasks: 1,
+            totalTasks: 1,
+          },
+          {
+            id: "2026-01-02-taskless",
+            goal: null,
+            affectedAreas: [],
+            completedTasks: 0,
+            totalTasks: 0,
+          },
+        ]);
+      },
+      { longName, goal },
+    );
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    const busy = panel
+      .locator(".change-card")
+      .filter({ has: panel.getByRole("button", { name: longName, exact: true }) });
+    const sparse = panel.locator(".change-card").filter({ hasText: "second-change" });
+    await busy.getByText("2 of 3 artefacts", { exact: true }).waitFor();
+    await busy.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+    assert.equal(await busy.locator(".card-footer").count(), 1, "shared card footer");
+    const geometry = await panel
+      .locator(".stage")
+      .filter({ has: panel.getByRole("button", { name: "Planning 2", exact: true }) })
+      .evaluate((section) =>
+        [...section.querySelectorAll(".change-card")].map((card) => {
+          const rect = (selector) => card.querySelector(selector).getBoundingClientRect();
+          const title = card.querySelector(".card-title-text");
+          const goal = card.querySelector(".card-goal");
+          return {
+            titleHeight: rect(".card-title-row").height,
+            goalHeight: rect(".card-goal").height,
+            titleClamp: getComputedStyle(title).webkitLineClamp,
+            goalClamp: getComputedStyle(goal).webkitLineClamp,
+            goalTop: rect(".card-goal").top,
+            footerBottom: rect(".card-footer").bottom,
+            cardTop: card.getBoundingClientRect().top,
+            cardBottom: card.getBoundingClientRect().bottom,
+            cardHeight: card.getBoundingClientRect().height,
+            footerGap: rect(".card-footer").top - rect(".card-title-row").bottom,
+            direction: getComputedStyle(card).flexDirection,
+            gap: getComputedStyle(card).gap,
+          };
+        }),
+      );
+    assert.equal(geometry.length, 2);
+    assert.equal(geometry[0].direction, "column");
+    assert.ok(Math.abs(geometry[0].cardTop - geometry[1].cardTop) < 1);
+    assert.equal(
+      geometry[0].cardBottom - geometry[0].footerBottom,
+      geometry[1].cardBottom - geometry[1].footerBottom,
+    );
+    assert.ok(geometry[0].cardHeight > geometry[1].cardHeight);
+    assert.ok(geometry[0].titleHeight > geometry[1].titleHeight);
+    assert.ok(geometry[0].goalHeight > geometry[1].goalHeight);
+    assert.equal(geometry[1].goalHeight, 0);
+    assert.equal(geometry[1].footerGap, parseFloat(geometry[1].gap));
+    assert.equal(geometry[0].titleClamp, "2");
+    assert.equal(geometry[0].goalClamp, "3");
+    assert.equal(await sparse.locator(".card-goal").textContent(), "");
+    assert.equal(await sparse.locator(".card-goal").isVisible(), false);
+    assert.equal(await sparse.locator(".oc-sdk-progress").isVisible(), false);
+    await page.evaluate(() => __goal("second-change", "Short goal"));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await sparse.getByText("Short goal", { exact: true }).waitFor();
+    assert.ok(
+      (await sparse.locator(".card-goal").boundingBox()).height <
+        (await busy.locator(".card-goal").boundingBox()).height,
+    );
+    await page.evaluate(() => __goal("second-change", null));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await sparse.locator(".card-goal").waitFor({ state: "hidden" });
+    await busy.getByRole("button", { name: longName, exact: true }).click();
+    assert.equal(
+      await panel.getByRole("heading", { name: longName, exact: true }).textContent(),
+      longName,
+    );
+    assert.equal(
+      await panel.getByRole("textbox", { name: "Goal", exact: true }).inputValue(),
+      goal,
+    );
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 2", exact: true }).click();
+    const archived = panel.locator(".change-card").filter({ hasText: "2026-01-01-" });
+    await archived.getByText("1 of 1 tasks complete", { exact: true }).waitFor();
+    assert.equal(await archived.getByText("1 of 1 tasks complete", { exact: true }).count(), 1);
+    assert.equal(await archived.locator(".progress-label").isVisible(), false);
+    assert.equal(await archived.locator(".card-actions").isVisible(), false);
+    assert.equal(await archived.locator(".session-activity").isVisible(), false);
+    const taskless = panel.locator(".change-card").filter({ hasText: "2026-01-02-taskless" });
+    assert.equal(await taskless.locator(".oc-sdk-progress").isVisible(), false);
+    assert.equal(await taskless.locator(".card-actions").isVisible(), false);
+    assert.equal(await taskless.locator(".card-footer").isVisible(), false);
+    await page.evaluate(() => __proposalStatus("done"));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await sparse.locator(".progress-label").waitFor({ state: "hidden" });
+    assert.equal(await sparse.locator(".oc-sdk-progress").isVisible(), false);
+    assert.equal(await sparse.getByText(/No tasks|No progress/).count(), 0);
+  });
+});
+
+test("board card labels fit an ordered prefix with passive counts and full labels in detail", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    assert.equal(await card.locator(".affected-areas-compact").count(), 1, "compact label row");
+    const labels = [
+      "one",
+      "two",
+      "a-label-too-long-to-fit-" + "x".repeat(90),
+      "tiny",
+      "<img src=x onerror=alert(1)>",
+    ];
+    await page.evaluate((labels) => __areas("first-change", labels), labels);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    const row = card.locator(".affected-areas-compact");
+    const counter = row.locator(".area-count");
+    await counter.waitFor();
+    assert.deepEqual(
+      await row.locator(".area-label .oc-sdk-badge:visible").allTextContents(),
+      labels.slice(0, 2),
+    );
+    assert.equal(await counter.locator(".oc-sdk-badge").textContent(), "+3");
+    assert.equal(await counter.locator(".area-count-text").textContent(), "3 more labels");
+    assert.match(await row.ariaSnapshot(), /3 more labels/);
+    assert.equal(await row.locator("button, a, [tabindex], [popover]").count(), 0);
+    const height = (await card.boundingBox()).height;
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => ["/changes", "/summaries"].includes(r.path)).length,
+    );
+    await counter.hover();
+    await counter.click();
+    assert.equal(await panel.locator("[popover], .area-popover").count(), 0);
+    assert.equal((await card.boundingBox()).height, height);
+    await card.getByRole("button", { name: "first-change", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await card
+        .getByRole("button", { name: "Apply", exact: true })
+        .evaluate((node) => node === document.activeElement),
+      true,
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) => ["compose", "start-session", "/metadata"].includes(r.path)),
+      ),
+      false,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => __requests.filter((r) => ["/changes", "/summaries"].includes(r.path)).length,
+      ),
+      reads,
+    );
+    await panel.getByRole("searchbox").fill("onerror");
+    assert.equal(await panel.locator(".change-card:visible").count(), 1);
+    await panel.getByRole("searchbox").fill("");
+    await card.getByRole("button", { name: "first-change", exact: true }).click();
+    assert.deepEqual(
+      await panel
+        .locator(".metadata-chips button")
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label").slice(7))),
+      labels,
+    );
+    assert.equal(await panel.locator(".metadata-chips img").count(), 0);
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    await page.evaluate(() => __areas("first-change", ["short", "labels"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await row.getByText("short", { exact: true }).waitFor();
+    await counter.waitFor({ state: "hidden" });
+    assert.deepEqual(await row.locator(".area-label .oc-sdk-badge:visible").allTextContents(), [
+      "short",
+      "labels",
+    ]);
+    await page.evaluate((labels) => __areas("first-change", [labels[2], "small"]), labels);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await counter.waitFor();
+    assert.equal(await counter.locator(".oc-sdk-badge").textContent(), "+2");
+    assert.equal(await row.locator(".area-label .oc-sdk-badge:visible").count(), 0);
+    await card.getByRole("button", { name: "first-change", exact: true }).click();
+    assert.deepEqual(
+      await panel
+        .locator(".metadata-chips button")
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label").slice(7))),
+      [labels[2], "small"],
+    );
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    await page.evaluate(() => __areas("first-change", []));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await row.waitFor({ state: "hidden" });
+    assert.equal(await row.locator(".area-label").count(), 0);
+    assert.equal(await row.boundingBox(), null);
+  });
+});
+
+test("board card label measurement follows resize, host typography and retained hidden sections without reads", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    const labels = ["first", "second", "third", "fourth", "fifth"];
+    await page.evaluate((labels) => {
+      __areas("first-change", labels);
+      __archived([
+        {
+          id: "2026-01-01-labels",
+          goal: null,
+          completedTasks: 0,
+          totalTasks: 0,
+          affectedAreas: [...labels, "long-archived-label".repeat(20)],
+        },
+      ]);
+    }, labels);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    const row = card.locator(".affected-areas-compact");
+    assert.equal(await row.count(), 1, "compact label row");
+    await row.locator(".oc-sdk-badge").first().waitFor();
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => ["/changes", "/summaries"].includes(r.path)).length,
+    );
+    await card.evaluate((node) => {
+      window.__retainedCard = node;
+      window.__retainedBadge = node.querySelector(".oc-sdk-badge");
+    });
+    for (const [width, fontSize] of [
+      [320, 24],
+      [580, 14],
+      [320, 14],
+    ]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate((size) => __fontSize(size + "px"), fontSize);
+      await row.evaluate(
+        (node) =>
+          new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      const measured = await row.evaluate((node) => {
+        const badges = [...node.querySelectorAll(".area-label")];
+        const widths = badges.map((target) => {
+          const hidden = target.hidden;
+          target.hidden = false;
+          const width = target.getBoundingClientRect().width;
+          target.hidden = hidden;
+          return width;
+        });
+        const gap = parseFloat(getComputedStyle(node).columnGap);
+        const counter = node.querySelector(".area-count");
+        const shown = badges.filter((n) => !n.hidden).length;
+        const used =
+          widths.slice(0, shown).reduce((sum, width) => sum + width, 0) +
+          Math.max(0, shown - 1) * gap;
+        return {
+          shown,
+          used,
+          gap,
+          next: widths[shown],
+          available: node.clientWidth,
+          counter: counter.getBoundingClientRect().width,
+          text: counter.querySelector(".oc-sdk-badge").textContent,
+        };
+      });
+      assert.equal(
+        await panel.locator("html").evaluate((node) => getComputedStyle(node).fontSize),
+        fontSize + "px",
+      );
+      if (measured.shown < labels.length) {
+        assert.equal(measured.text, `+${labels.length - measured.shown}`);
+        assert.ok(
+          measured.used + (measured.shown ? measured.gap : 0) + measured.counter <=
+            measured.available + 1,
+        );
+        assert.ok(
+          measured.used +
+            measured.next +
+            (measured.shown ? measured.gap : 0) +
+            measured.gap +
+            measured.counter >
+            measured.available - 1,
+        );
+      } else assert.equal(await row.locator(".area-count").isVisible(), false);
+      assert.equal(await row.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true);
+      assert.equal(
+        await card.evaluate(
+          (node) =>
+            node === window.__retainedCard &&
+            node.querySelector(".oc-sdk-badge") === window.__retainedBadge,
+        ),
+        true,
+      );
+    }
+    await panel.getByRole("button", { name: "Archived 1", exact: true }).click();
+    const archived = panel.locator(".change-card").filter({ hasText: "2026-01-01-labels" });
+    await archived.locator(".affected-areas-compact").locator(".area-count").waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => __requests.filter((r) => ["/changes", "/summaries"].includes(r.path)).length,
+      ),
+      reads,
+    );
+    await page.evaluate(() => __remove("first-change"));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.waitFor({ state: "detached" });
+    assert.equal(
+      await panel.locator("body").evaluate(() => window.__retainedBadge.isConnected),
+      false,
+    );
+  });
+});
+
+test("board card Primary and More expose every stage workflow while detail keeps its full ordering", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    assert.equal(
+      await card.getByRole("button", { name: "More", exact: true }).count(),
+      1,
+      "board More control",
+    );
+    for (const [stage, workflows] of [
+      ["planning", ["Propose", "Explore"]],
+      ["ready", ["Apply", "Update", "Explore"]],
+      ["progress", ["Apply", "Verify", "Update"]],
+      ["complete", ["Archive", "Verify"]],
+    ]) {
+      await page.evaluate((stage) => __stage("first-change", stage), stage);
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: workflows[0], exact: true }).waitFor();
+      assert.deepEqual(
+        await card.locator(".workflow-main").allTextContents(),
+        workflows.slice(0, 1),
+      );
+      const more = card.getByRole("button", { name: "More", exact: true });
+      assert.equal(await more.getAttribute("data-variant"), "secondary");
+      await more.scrollIntoViewIfNeeded();
+      await more.focus();
+      await more.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      await more.press("Enter");
+      const menu = panel.getByRole("menu");
+      assert.deepEqual(
+        await menu.getByRole("menuitem").allTextContents(),
+        workflows
+          .slice(1)
+          .flatMap((workflow) =>
+            ["current chat", "new chat", "new worktree"].map((place) => `${workflow} in ${place}`),
+          ),
+      );
+      assert.equal(await menu.locator(".oc-sdk-separator").count(), workflows.length - 2);
+      await page.keyboard.press("Escape");
+      assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+      await card
+        .getByRole("button", { name: `Run ${workflows[0]} in`, exact: true })
+        .press("Space");
+      assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+        "New chat",
+        "New worktree",
+      ]);
+      await panel.getByRole("menu").press("Escape");
+      await card.getByRole("button", { name: "first-change", exact: true }).click();
+      assert.deepEqual(await panel.locator(".detail .workflow-main").allTextContents(), [
+        ...workflows.slice(1),
+        workflows[0],
+      ]);
+      assert.equal(
+        await panel.locator(".detail").getByRole("button", { name: "More", exact: true }).count(),
+        0,
+      );
+      await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    }
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) => ["compose", "start-session"].includes(r.path)),
+      ),
+      false,
+    );
+  });
+});
+
+test("board card More retains launch guards for stale stages, contexts, removals and pending actions", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    const more = card.getByRole("button", { name: "More", exact: true });
+    await card.waitFor();
+    assert.equal(await more.count(), 1, "board More control");
+    await more.click();
+    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+    await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "start-session").length),
+      0,
+    );
+    await more.click();
+    await panel.getByRole("menuitem", { name: "Update in new chat", exact: true }).click();
+    await page.waitForFunction(
+      () => __requests.filter((r) => r.path === "start-session").length === 1,
+    );
+    const launch = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.match(launch.text, /openspec-update-change/);
+    assert.equal(launch.worktree, undefined);
+    await page.evaluate(() => __holdStart());
+    await more.click();
+    await panel.getByRole("menuitem", { name: "Verify in new worktree", exact: true }).click();
+    await card.locator("button.workflow-main:disabled").waitFor();
+    assert.equal(await more.isDisabled(), true);
+    assert.equal(
+      await card.getByRole("button", { name: "Run Apply in", exact: true }).isDisabled(),
+      true,
+    );
+    await page.evaluate(() => __releaseStart());
+    await card.locator("button.workflow-main:not(:disabled)").waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "start-session").at(-1).body.worktree.name,
+      ),
+      "first-change-verify",
+    );
+    for (const replacement of ["session", "stage", "removed", "directory"]) {
+      if (replacement === "directory") {
+        await page.evaluate(() => __recreate("first-change"));
+        await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      }
+      await more.click();
+      const selection = panel.getByRole("menuitem").first();
+      await selection.evaluate((node) => {
+        window.__staleSelection = node;
+      });
+      const before = await page.evaluate(
+        () => __requests.filter((r) => ["compose", "start-session"].includes(r.path)).length,
+      );
+      if (replacement === "session") await page.evaluate(() => __session("replacement"));
+      if (replacement === "stage") {
+        await page.evaluate(() => __stage("first-change", "complete"));
+        await panel
+          .getByRole("button", { name: "Refresh", exact: true })
+          .evaluate((node) => node.click());
+        await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
+      }
+      if (replacement === "removed") {
+        await page.evaluate(() => __remove("first-change"));
+        await panel
+          .getByRole("button", { name: "Refresh", exact: true })
+          .evaluate((node) => node.click());
+        await card.waitFor({ state: "detached" });
+      }
+      if (replacement === "directory") {
+        await page.evaluate(() => __directory("/other-project"));
+        await panel.getByText("other-project", { exact: true }).waitFor();
+      }
+      await panel.locator("body").evaluate(() => window.__staleSelection.click());
+      await panel
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => ["compose", "start-session"].includes(r.path)).length,
+        ),
+        before,
+      );
+    }
+  });
+});
+
+test("board card activity retains its title slot, geometry and focused controls", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    const primary = card.getByRole("button", { name: "Apply", exact: true });
+    await primary.focus();
+    const idle = await card.evaluate((node) => {
+      window.__cardActivity = node.querySelector(".session-activity button");
+      return {
+        height: node.getBoundingClientRect().height,
+        titleWidth: node.querySelector(".card-main").getBoundingClientRect().width,
+        titleHeight: node.querySelector(".card-title-row").getBoundingClientRect().height,
+      };
+    });
+    assert.equal(
+      await card
+        .locator(".session-activity")
+        .evaluate((node) => node.inert && getComputedStyle(node).visibility === "hidden"),
+      true,
+    );
+    for (const activity of ["running", "waiting-question", "idle"]) {
+      await page.evaluate(
+        (activity) =>
+          __sessions([
+            {
+              id: "board-activity",
+              title: "Working",
+              projectId: "origin-project",
+              directory: "/tmp/fixture-project",
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 2,
+              archivedAt: null,
+              worktree: null,
+              activity,
+              outcome: null,
+              items: [__requests.find((r) => r.path === "attach").body],
+            },
+          ]),
+        activity,
+      );
+      if (activity !== "idle")
+        await card
+          .getByRole("button", {
+            name: activity === "running" ? "Running: Working" : "Waiting: Working",
+            exact: true,
+          })
+          .waitFor();
+      else await card.locator(".session-activity").waitFor({ state: "hidden" });
+      assert.deepEqual(
+        await card.evaluate((node) => ({
+          height: node.getBoundingClientRect().height,
+          titleWidth: node.querySelector(".card-main").getBoundingClientRect().width,
+          titleHeight: node.querySelector(".card-title-row").getBoundingClientRect().height,
+        })),
+        idle,
+      );
+      assert.equal(await primary.evaluate((node) => node === document.activeElement), true);
+      assert.equal(
+        await card
+          .locator(".session-activity button")
+          .evaluate((node) => node === window.__cardActivity),
+        true,
+      );
+    }
+  });
+});
+
+test("board card layout retains native sizes and focus at 320px, host text sizes and both themes", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 900, height: 900 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      const more = card.getByRole("button", { name: "More", exact: true });
+      await card.waitFor();
+      assert.equal(await more.count(), 1, "board More control");
+      await more.waitFor();
+      await page.evaluate(() =>
+        __areas("first-change", ["alpha", "beta", "long-label-".repeat(10)]),
+      );
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.locator(".area-label").getByText("alpha", { exact: true }).waitFor();
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => ["/changes", "/summaries"].includes(r.path)).length,
+      );
+      await more.focus();
+      for (const width of [320, 900]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate((mode) => __theme(mode), mode);
+          for (const size of [14, 22]) {
+            await page.evaluate((size) => __fontSize(size + "px"), size);
+            await panel
+              .locator("html")
+              .evaluate(
+                () =>
+                  new Promise((resolve) =>
+                    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                  ),
+              );
+            assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+            assert.ok(
+              await more.evaluate(
+                (node) =>
+                  node.getBoundingClientRect().height >=
+                  (parseFloat(getComputedStyle(document.documentElement).fontSize) *
+                    (matchMedia("(pointer: coarse)").matches ? 36 : 28)) /
+                    14 -
+                    1,
+              ),
+            );
+            assert.equal(
+              await panel
+                .locator(".board-body")
+                .evaluate((node) => node.scrollWidth <= node.clientWidth),
+              true,
+            );
+          }
+        }
+      }
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => ["/changes", "/summaries"].includes(r.path)).length,
+        ),
+        reads,
+      );
+      await page.close();
+    }
+  });
+});
 
 test("cards show SDK artefact captions only while incomplete and omit taskless progress", async () => {
   await withPanel(async (browser, url) => {
@@ -5091,12 +5727,9 @@ test("affected areas are neutral literal read-only badges on cards and detail", 
     const card = panel
       .locator(".change-card")
       .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
-    await card.locator(".affected-areas .oc-sdk-badge").first().waitFor();
-    assert.deepEqual(await card.locator(".affected-areas .oc-sdk-badge").allTextContents(), labels);
-    assert.equal(
-      await card.locator(".affected-areas img, .affected-areas button, .affected-areas a").count(),
-      0,
-    );
+    await card.locator(".area-label .oc-sdk-badge").first().waitFor();
+    assert.deepEqual(await card.locator(".area-label .oc-sdk-badge").allTextContents(), labels);
+    assert.equal(await card.locator(".affected-areas img, .affected-areas a").count(), 0);
     assert.equal(
       await card
         .locator(".affected-areas")
@@ -5125,7 +5758,7 @@ test("affected areas are neutral literal read-only badges on cards and detail", 
     );
     assert.ok(
       await panel
-        .locator(".affected-areas .oc-sdk-badge")
+        .locator(".area-label .oc-sdk-badge")
         .evaluateAll((nodes) => nodes.every((node) => !node.hasAttribute("data-tone"))),
     );
     await panel.getByRole("button", { name: "Back to changes" }).click();
@@ -5237,7 +5870,7 @@ test("affected area refresh retains handles and focus, wraps labels and discards
     await page.evaluate(() => __directory("/tmp/other-project"));
     await panel.getByText("other-project", { exact: true }).waitFor();
     await page.evaluate(() => __releaseSummaries());
-    assert.equal(await panel.locator(".affected-areas .oc-sdk-badge").count(), 0);
+    assert.equal(await panel.locator(".area-label .oc-sdk-badge").count(), 0);
   });
 });
 
@@ -5251,7 +5884,7 @@ test("failed area summaries retain successful badges and removed cards dispose t
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await panel.locator(".affected-areas").getByText("retained", { exact: true }).waitFor();
     await panel.locator(".board-shell").evaluate((board) => {
-      window.__cardBadge = board.querySelector(".affected-areas .oc-sdk-badge");
+      window.__cardBadge = board.querySelector(".area-label .oc-sdk-badge");
     });
     await panel.getByRole("button", { name: "first-change", exact: true }).click();
     await page.evaluate(() => {
@@ -5271,14 +5904,14 @@ test("failed area summaries retain successful badges and removed cards dispose t
     );
     await panel.getByRole("button", { name: "Back to changes" }).click();
     assert.deepEqual(
-      await panel.locator(".change-card .affected-areas .oc-sdk-badge").allTextContents(),
+      await panel.locator(".change-card .area-label .oc-sdk-badge").allTextContents(),
       ["retained"],
     );
     assert.ok(
       await panel
         .locator(".board-shell")
         .evaluate(
-          (board) => board.querySelector(".affected-areas .oc-sdk-badge") === window.__cardBadge,
+          (board) => board.querySelector(".area-label .oc-sdk-badge") === window.__cardBadge,
         ),
     );
     await panel.getByLabel("Search changes").fill("retained");
@@ -5294,7 +5927,7 @@ test("failed area summaries retain successful badges and removed cards dispose t
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await panel.locator(".affected-areas").getByText("context-owned", { exact: true }).waitFor();
     await panel.locator(".board-shell").evaluate((board) => {
-      window.__contextBadge = board.querySelector(".affected-areas .oc-sdk-badge");
+      window.__contextBadge = board.querySelector(".area-label .oc-sdk-badge");
     });
     await page.evaluate(() => __directory("/tmp/new-context"));
     await panel.getByText("new-context", { exact: true }).waitFor();
@@ -6404,8 +7037,9 @@ test("planning, ready and complete actions prepare the appropriate unsent compos
     await panel
       .locator(".change-card")
       .filter({ hasText: "first-change" })
-      .getByRole("button", { name: "Verify", exact: true })
+      .getByRole("button", { name: "More", exact: true })
       .click();
+    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     assert.match(
       await page.evaluate(() => __draft()),
@@ -6497,14 +7131,18 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await panel.getByRole("button", { name: "first-change" }).waitFor();
     await page.evaluate(() => __session(null));
+    await panel
+      .locator(".change-card")
+      .filter({ hasText: "second-change" })
+      .getByRole("button", { name: "More", exact: true })
+      .click();
     assert.equal(
       await panel
-        .locator(".change-card")
-        .filter({ hasText: "second-change" })
-        .getByRole("button", { name: "Explore", exact: true })
+        .getByRole("menuitem", { name: "Explore in current chat", exact: true })
         .isVisible(),
       true,
     );
+    await panel.getByRole("menu").press("Escape");
     for (const [stage, setup] of [
       ["In progress", () => {}],
       ["Complete", () => __edit("done")],
@@ -6515,12 +7153,15 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
       await panel
         .getByRole("heading", { name: stage === "Planning" ? "Planning 2" : `${stage} 1` })
         .waitFor();
+      await card.getByRole("button", { name: "More", exact: true }).click();
       assert.equal(
-        await card.getByRole("button", { name: "Explore", exact: true }).isVisible(),
+        await panel
+          .getByRole("menuitem", { name: "Explore in current chat", exact: true })
+          .isVisible(),
         stage === "Planning",
       );
       if (stage === "Planning") {
-        await card.getByRole("button", { name: "Explore", exact: true }).click();
+        await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
         await page.waitForFunction(() => __draft().includes("openspec-explore"));
         assert.match(await page.evaluate(() => __draft()), /first-change.*Read the proposal/s);
         assert.match(
@@ -6531,7 +7172,7 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
           await page.evaluate(() => __draft()),
           /Discuss .*without file changes or implementation/,
         );
-      }
+      } else await panel.getByRole("menu").press("Escape");
       assert.equal(
         await panel
           .getByRole("heading", { name: stage === "Planning" ? "Planning 2" : `${stage} 1` })
@@ -6543,7 +7184,8 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
       __goal("first-change", null);
     });
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await card.getByRole("button", { name: "Explore", exact: true }).click();
+    await card.getByRole("button", { name: "More", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes('"first-change".\n\n'));
     const draft = await page.evaluate(() => __draft());
     assert.match(draft, /inspect existing context and ask the user to clarify it if necessary/);
@@ -6789,8 +7431,8 @@ test("long change titles and completed-card actions remain reachable at sidebar 
     }, name);
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: name });
-    await card.getByRole("button", { name: "Verify", exact: true }).waitFor();
-    for (const label of ["Archive", "Verify"]) {
+    await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
+    for (const label of ["Archive", "More"]) {
       const box = await card.getByRole("button", { name: label, exact: true }).boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= 320, `${label} fits the sidebar`);
     }
@@ -7230,14 +7872,13 @@ test("completed board and detail independently prepare Verify and Archive withou
     await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
     assert.deepEqual(await card.locator(".card-actions .workflow-main:visible").allTextContents(), [
       "Archive",
-      "Verify",
     ]);
     assert.equal(
       await card.getByRole("button", { name: "Archive", exact: true }).getAttribute("data-variant"),
       "default",
     );
     assert.equal(
-      await card.getByRole("button", { name: "Verify", exact: true }).getAttribute("data-variant"),
+      await card.getByRole("button", { name: "More", exact: true }).getAttribute("data-variant"),
       "secondary",
     );
     const colours = await card.locator(".card-actions").evaluate((row) => {
@@ -7257,7 +7898,7 @@ test("completed board and detail independently prepare Verify and Archive withou
       /^Use your skill tool to load and invoke the openspec-archive-change skill for OpenSpec change "first-change"\./,
     );
     assert.doesNotMatch(await page.evaluate(() => __draft()), /\/tmp\/fixture-project/);
-    assert.equal(await card.getByRole("button", { name: "Verify", exact: true }).isEnabled(), true);
+    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isEnabled(), true);
     assert.equal(await panel.getByRole("heading", { name: "Complete 1" }).count(), 1);
     await card.getByRole("button", { name: "first-change" }).click();
     assert.equal(
@@ -7600,6 +8241,14 @@ test("confirmed unavailable detail keeps the selection and disables its workflow
     );
     assert.equal(await panel.locator(".detail h1").innerText(), "first-change");
     await panel.getByRole("button", { name: "Back to changes" }).click();
+    assert.equal(
+      await panel
+        .locator(".change-card")
+        .filter({ hasText: "first-change" })
+        .getByRole("button", { name: "More", exact: true })
+        .isDisabled(),
+      true,
+    );
     assert.equal(
       await panel
         .locator(".change-card")
@@ -8791,12 +9440,9 @@ test("workflows split every stage action into current, new-chat and worktree des
         .locator(".change-card")
         .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
       await card.waitFor();
-      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
-        "Apply",
-        "Verify",
-        "Update",
-      ]);
-      await card.getByRole("button", { name: "Verify", exact: true }).click();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Apply"]);
+      await card.getByRole("button", { name: "More", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
       assert.match(await page.evaluate(() => __draft()), /openspec-verify-change/);
       assert.equal(
@@ -8810,8 +9456,8 @@ test("workflows split every stage action into current, new-chat and worktree des
       );
       assert.equal(attachment.id, "first-change");
       assert.equal(attachment.data.change, "first-change");
-      await card.getByRole("button", { name: "Run Verify in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await card.getByRole("button", { name: "More", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "Verify in new chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));
       const chat = await page.evaluate(
         () => __requests.filter((item) => item.path === "start-session").at(-1).body,
@@ -8828,12 +9474,12 @@ test("workflows split every stage action into current, new-chat and worktree des
           linked: true,
         }),
       );
-      await card.getByRole("button", { name: "Run Verify in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+      await card.getByRole("button", { name: "More", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "Verify in new worktree", exact: true }).click();
       await page.waitForFunction(
         () => __requests.filter((item) => item.path === "start-session").length === 2,
       );
-      await panel.getByRole("button", { name: "Run Verify in", exact: true }).waitFor();
+      await card.getByRole("button", { name: "More", exact: true }).waitFor();
       assert.equal(
         await page.evaluate(
           () =>
@@ -8844,10 +9490,7 @@ test("workflows split every stage action into current, new-chat and worktree des
       await page.evaluate(() => __proposalStatus("ready"));
       await panel.getByRole("button", { name: "Refresh", exact: true }).click();
       await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
-      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
-        "Propose",
-        "Explore",
-      ]);
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Propose"]);
       await card.getByRole("button", { name: "first-change", exact: true }).click();
       assert.deepEqual(await panel.locator(".detail .workflow-main").allTextContents(), [
         "Explore",
@@ -8860,19 +9503,13 @@ test("workflows split every stage action into current, new-chat and worktree des
       });
       await panel.getByRole("button", { name: "Refresh", exact: true }).click();
       await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
-      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
-        "Archive",
-        "Verify",
-      ]);
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Archive"]);
       await page.evaluate(() => __clearTasks());
       await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-      await card.getByRole("button", { name: "Update", exact: true }).waitFor();
-      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), [
-        "Apply",
-        "Update",
-        "Explore",
-      ]);
-      await card.getByRole("button", { name: "Update", exact: true }).click();
+      await card.getByRole("button", { name: "Apply", exact: true }).waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Apply"]);
+      await card.getByRole("button", { name: "More", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "Update in current chat", exact: true }).click();
       await page.waitForFunction(() => __draft().includes("openspec-update-change"));
       assert.match(await page.evaluate(() => __draft()), /Do not implement tasks or edit code/);
       assert.equal(
@@ -8880,9 +9517,7 @@ test("workflows split every stage action into current, new-chat and worktree des
         "default",
       );
       assert.equal(
-        await card
-          .getByRole("button", { name: "Update", exact: true })
-          .getAttribute("data-variant"),
+        await card.getByRole("button", { name: "More", exact: true }).getAttribute("data-variant"),
         "secondary",
       );
       assert.equal(
@@ -9551,11 +10186,12 @@ test("missing skills warn without disabling workflows and property generation is
     await page.evaluate(() => __skills(["openspec-apply-change"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-    const verify = card.getByRole("button", { name: "Verify", exact: true });
+    const verify = panel.getByRole("menuitem", { name: "Verify in current chat", exact: true });
     await page.waitForFunction(
       () => __completed.filter((path) => path === "/project/skills").length >= 2,
     );
     assert.equal(await panel.getByRole("alert").count(), 0);
+    await card.getByRole("button", { name: "More", exact: true }).click();
     await verify.click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     await card.getByRole("button", { name: "first-change", exact: true }).click();
@@ -10397,7 +11033,8 @@ test("Project alone shows native skills guidance without per-button warnings", a
     assert.equal(await originalField.evaluate((n) => n.isConnected), true);
     await panel.getByRole("button", { name: "Back to changes" }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-    await card.getByRole("button", { name: "Verify", exact: true }).click();
+    await card.getByRole("button", { name: "More", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     assert.equal(await card.locator(".workflow-warning").count(), 0);
   });

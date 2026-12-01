@@ -159,7 +159,7 @@ export function mountDetailView(
   const footer = layout.actions;
   layout.footer.classList.add("detail-footer");
   const actionRoot = document.createElement("span");
-  const action = mountPrimaryAction(actionRoot, true);
+  const action = mountPrimaryAction(actionRoot, { defaultLast: true });
   footer.append(actionRoot);
   layout.utilities.append(headingActions);
   let currentOwner: string | null = null;

@@ -109,6 +109,7 @@
       .card-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+        align-items: start;
         gap: 12px;
       }
       .stage h2 svg {
@@ -126,8 +127,33 @@
         border-radius: var(--oc-radius, 8px);
         background: var(--oc-elevated, #1d2226);
         padding: 12px;
-        display: grid;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
         gap: 9px;
+      }
+      .card-footer {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        margin-top: auto;
+      }
+      .card-title-row {
+        line-height: 1.4;
+      }
+      .card-title-text,
+      .card-goal {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .card-title-text {
+        -webkit-line-clamp: 2;
+      }
+      .card-goal {
+        line-height: 1.4;
+        flex: none;
+        -webkit-line-clamp: 3;
       }
       .workflow-actions {
         display: flex;
@@ -159,6 +185,28 @@
         max-width: 100%;
         white-space: normal;
         overflow-wrap: anywhere;
+      }
+      .affected-areas-compact {
+        flex-wrap: nowrap;
+        align-items: center;
+        overflow: hidden;
+      }
+      .affected-areas-compact > span {
+        flex: none;
+        max-width: none;
+      }
+      .affected-areas-compact .oc-sdk-badge {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        max-width: none;
+      }
+      .area-count-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       .card-main:focus-visible {
         outline: 2px solid var(--oc-focus, #75b6a0);

@@ -198,9 +198,11 @@ export function mountBoardView(
     {
       node: HTMLElement;
       title: HTMLButtonElement;
+      titleText: HTMLElement;
       areas: ReturnType<typeof mountAreaBadges>;
       progressLabel: HTMLElement;
       goal: HTMLElement;
+      footer: HTMLElement;
       actionRoot: HTMLElement;
       progressRoot: HTMLElement;
       progress: ReturnType<typeof mountProgress>;
@@ -219,13 +221,16 @@ export function mountBoardView(
       const title = document.createElement("button");
       title.className = "card-main";
       title.type = "button";
+      const titleText = document.createElement("span");
+      titleText.className = "card-title-text";
+      title.append(titleText);
       const progressLabel = document.createElement("p");
       progressLabel.className = "progress-label oc-sdk-progress-label";
       const progressRoot = document.createElement("div");
       const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
       const actionRoot = document.createElement("span");
       actionRoot.className = "card-actions";
-      const action = mountPrimaryAction(actionRoot);
+      const action = mountPrimaryAction(actionRoot, { compact: true });
       title.addEventListener("click", () => cards.get(cardKey)?.current.open());
       const status = document.createElement("p");
       status.className = "stale-label";
@@ -235,20 +240,25 @@ export function mountBoardView(
       const activity = mountActivity(
         titleRow,
         (id) => cards.get(cardKey)?.current.openSession?.(id),
-        { reserveSpace: true },
+        { reserveSpace: !item.archived },
       );
       node.append(titleRow);
       const goal = document.createElement("p");
       goal.className = "card-goal";
       node.append(goal);
-      const areas = mountAreaBadges(node);
-      node.append(progressLabel, progressRoot, actionRoot, status);
+      const areas = mountAreaBadges(node, { compact: true });
+      const footer = document.createElement("div");
+      footer.className = "card-footer";
+      footer.append(progressLabel, progressRoot, actionRoot, status);
+      node.append(footer);
       entry = {
         node,
         title,
+        titleText,
         areas,
         progressLabel,
         goal,
+        footer,
         actionRoot,
         progressRoot,
         progress,
@@ -262,7 +272,7 @@ export function mountBoardView(
     entry.current = item;
     entry.activity.update(item.archived ? null : (item.activity ?? null));
     const change = item.change;
-    if (entry.title.textContent !== change.id) entry.title.textContent = change.id;
+    if (entry.titleText.textContent !== change.id) entry.titleText.textContent = change.id;
     entry.areas.update(change.affectedAreas);
     entry.goal.textContent = change.goal ?? "";
     entry.goal.hidden = !change.goal;
@@ -289,6 +299,7 @@ export function mountBoardView(
       });
     entry.actionRoot.hidden = !!item.archived;
     entry.status.hidden = !item.stale && !item.unavailable;
+    entry.footer.hidden = !!item.archived && !label && !change.totalTasks && entry.status.hidden;
     if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
     else if (item.stale)
       entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;

@@ -3470,12 +3470,44 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // src/panel/primary-action.ts
-  function mountPrimaryAction(root2, defaultLast = false) {
+  function mountPrimaryAction(root2, { defaultLast = false, compact = false } = {}) {
     root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
+    let state = null;
+    let opened = null;
+    const moreRoot = document.createElement("span");
+    const more = compact ? mountMenu(moreRoot, {
+      label: "More",
+      variant: "secondary",
+      size: "sm",
+      items: [],
+      onSelect: (id) => {
+        const captured = opened;
+        opened = null;
+        if (!captured || !state || state.disabled || state.pending || captured.id !== state.id || captured.stage !== state.stage)
+          return;
+        const intent = workflows[captured.stage].slice(1).flatMap(
+          (workflow) => ["current", "chat", "worktree"].map(
+            (destination) => `${workflow}:${destination}`
+          )
+        ).find((intent2) => intent2 === id);
+        if (intent) captured.action(intent);
+      }
+    }) : null;
+    const trigger = moreRoot.querySelector("button");
+    const capture = (event) => {
+      if (!state || state.disabled || state.pending) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (trigger?.getAttribute("aria-expanded") !== "true") opened = state;
+    };
+    trigger?.addEventListener("click", capture, true);
     return {
       update(next) {
-        const order = [...workflows[next.stage]];
+        state = next;
+        const order = [...compact ? workflows[next.stage].slice(0, 1) : workflows[next.stage]];
         if (defaultLast) order.push(order.shift());
         for (const [workflow, control] of controls)
           if (!order.includes(workflow)) {
@@ -3508,8 +3540,32 @@ ${GUEST_UI_LOOK_CSS}`;
           if (root2.children[index] !== control.root)
             root2.insertBefore(control.root, root2.children[index] ?? null);
         }
+        if (more && trigger) {
+          const items = [];
+          for (const workflow of workflows[next.stage].slice(1)) {
+            if (items.length) items.push({ separator: true });
+            const label = workflow[0].toUpperCase() + workflow.slice(1);
+            for (const [destination, place] of [
+              ["current", "current chat"],
+              ["chat", "new chat"],
+              ["worktree", "new worktree"]
+            ])
+              items.push({
+                id: `${workflow}:${destination}`,
+                label: `${label} in ${place}`,
+                disabled: next.disabled || next.pending
+              });
+          }
+          more.update({ items });
+          trigger.disabled = next.disabled || !!next.pending;
+          if (moreRoot.parentElement !== root2) root2.append(moreRoot);
+        }
       },
       dispose() {
+        state = opened = null;
+        trigger?.removeEventListener("click", capture, true);
+        more?.dispose();
+        moreRoot.remove();
         for (const control of controls.values()) {
           control.handle.dispose();
           control.root.remove();
@@ -3609,17 +3665,69 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // src/panel/area-badges.ts
-  function mountAreaBadges(parent) {
+  function mountAreaBadges(parent, { compact = false } = {}) {
     const group = document.createElement("div");
-    group.className = "affected-areas";
+    group.className = `affected-areas${compact ? " affected-areas-compact" : ""}`;
     group.hidden = true;
     parent.append(group);
     let signature = "[]";
     let handles = [];
+    let targets = [];
+    let frame = 0;
+    let disposed = false;
+    const counterRoot = document.createElement("span");
+    counterRoot.className = "area-count";
+    counterRoot.hidden = true;
+    const counter = compact ? mountBadge(counterRoot, { label: "", tone: "neutral" }) : null;
+    const countText = document.createElement("span");
+    countText.className = "area-count-text";
+    if (counter) {
+      counterRoot.querySelector(".oc-sdk-badge").setAttribute("aria-hidden", "true");
+      counterRoot.append(countText);
+      group.append(counterRoot);
+    }
+    function measure() {
+      frame = 0;
+      const width = group.getBoundingClientRect().width;
+      if (!width || !counter || !targets.length) return;
+      targets.forEach((target) => target.hidden = false);
+      counterRoot.hidden = true;
+      const gap = parseFloat(getComputedStyle(group).columnGap) || 0;
+      const widths = targets.map((target) => target.getBoundingClientRect().width);
+      const total = widths.reduce((sum, width2) => sum + width2, 0) + gap * (widths.length - 1);
+      if (total <= width) return;
+      counterRoot.hidden = false;
+      let shown = widths.length - 1;
+      let used = total - widths[shown] - gap;
+      while (true) {
+        const hidden = widths.length - shown;
+        counter.update({ label: `+${hidden}` });
+        countText.textContent = `${hidden} more ${hidden === 1 ? "label" : "labels"}`;
+        if (!shown || used + gap + counterRoot.getBoundingClientRect().width <= width) break;
+        shown--;
+        used -= widths[shown] + (shown ? gap : 0);
+      }
+      targets.forEach((target, index) => target.hidden = index >= shown);
+    }
+    const schedule = () => {
+      if (!disposed && compact && !frame) frame = requestAnimationFrame(measure);
+    };
+    const resize = compact ? new ResizeObserver(schedule) : null;
+    resize?.observe(group);
+    const typography = compact ? new MutationObserver(schedule) : null;
+    typography?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "class"]
+    });
+    if (compact) {
+      void document.fonts.ready.then(schedule);
+      document.fonts.addEventListener("loadingdone", schedule);
+    }
     function clear() {
       handles.forEach((handle) => handle.dispose());
       handles = [];
-      group.replaceChildren();
+      targets.forEach((target) => target.remove());
+      targets = [];
     }
     return {
       update(areas) {
@@ -3630,12 +3738,21 @@ ${GUEST_UI_LOOK_CSS}`;
         group.hidden = !areas.length;
         for (const label of areas) {
           const target = document.createElement("span");
-          group.append(target);
+          target.className = "area-label";
+          group.insertBefore(target, compact ? counterRoot : null);
+          targets.push(target);
           handles.push(mountBadge(target, { label, tone: "neutral" }));
         }
+        schedule();
       },
       dispose() {
+        disposed = true;
+        cancelAnimationFrame(frame);
+        resize?.disconnect();
+        typography?.disconnect();
+        document.fonts.removeEventListener("loadingdone", schedule);
         clear();
+        counter?.dispose();
         group.remove();
       }
     };
@@ -4138,13 +4255,16 @@ ${GUEST_UI_LOOK_CSS}`;
         const title = document.createElement("button");
         title.className = "card-main";
         title.type = "button";
+        const titleText = document.createElement("span");
+        titleText.className = "card-title-text";
+        title.append(titleText);
         const progressLabel = document.createElement("p");
         progressLabel.className = "progress-label oc-sdk-progress-label";
         const progressRoot = document.createElement("div");
         const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
         const actionRoot = document.createElement("span");
         actionRoot.className = "card-actions";
-        const action = mountPrimaryAction(actionRoot);
+        const action = mountPrimaryAction(actionRoot, { compact: true });
         title.addEventListener("click", () => cards.get(cardKey)?.current.open());
         const status = document.createElement("p");
         status.className = "stale-label";
@@ -4154,20 +4274,25 @@ ${GUEST_UI_LOOK_CSS}`;
         const activity = mountActivity(
           titleRow,
           (id) => cards.get(cardKey)?.current.openSession?.(id),
-          { reserveSpace: true }
+          { reserveSpace: !item.archived }
         );
         node.append(titleRow);
         const goal = document.createElement("p");
         goal.className = "card-goal";
         node.append(goal);
-        const areas = mountAreaBadges(node);
-        node.append(progressLabel, progressRoot, actionRoot, status);
+        const areas = mountAreaBadges(node, { compact: true });
+        const footer = document.createElement("div");
+        footer.className = "card-footer";
+        footer.append(progressLabel, progressRoot, actionRoot, status);
+        node.append(footer);
         entry = {
           node,
           title,
+          titleText,
           areas,
           progressLabel,
           goal,
+          footer,
           actionRoot,
           progressRoot,
           progress,
@@ -4181,7 +4306,7 @@ ${GUEST_UI_LOOK_CSS}`;
       entry.current = item;
       entry.activity.update(item.archived ? null : item.activity ?? null);
       const change = item.change;
-      if (entry.title.textContent !== change.id) entry.title.textContent = change.id;
+      if (entry.titleText.textContent !== change.id) entry.titleText.textContent = change.id;
       entry.areas.update(change.affectedAreas);
       entry.goal.textContent = change.goal ?? "";
       entry.goal.hidden = !change.goal;
@@ -4205,6 +4330,7 @@ ${GUEST_UI_LOOK_CSS}`;
         });
       entry.actionRoot.hidden = !!item.archived;
       entry.status.hidden = !item.stale && !item.unavailable;
+      entry.footer.hidden = !!item.archived && !label && !change.totalTasks && entry.status.hidden;
       if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
       else if (item.stale)
         entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
@@ -8417,7 +8543,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const footer = layout.actions;
     layout.footer.classList.add("detail-footer");
     const actionRoot = document.createElement("span");
-    const action = mountPrimaryAction(actionRoot, true);
+    const action = mountPrimaryAction(actionRoot, { defaultLast: true });
     footer.append(actionRoot);
     layout.utilities.append(headingActions);
     let currentOwner = null;

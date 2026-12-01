@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-01
+goal: Explore a more uniform board-card layout, including title and goal line
+  limits, consistent spacing and structure, and bottom-aligned action buttons.
+  Defer design and implementation decisions until exploration and proposal.
