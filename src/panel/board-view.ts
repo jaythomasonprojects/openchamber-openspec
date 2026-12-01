@@ -230,7 +230,7 @@ export function mountBoardView(
       const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
       const actionRoot = document.createElement("span");
       actionRoot.className = "card-actions";
-      const action = mountPrimaryAction(actionRoot, { compact: true });
+      const action = mountPrimaryAction(actionRoot);
       title.addEventListener("click", () => cards.get(cardKey)?.current.open());
       const status = document.createElement("p");
       status.className = "stale-label";

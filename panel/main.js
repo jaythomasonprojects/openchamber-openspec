@@ -3372,6 +3372,7 @@ ${GUEST_UI_LOOK_CSS}`;
     { id: "complete", label: "Complete", action: "archive" }
   ];
   var stageLabel = (stage) => stages.find((item) => item.id === stage).label;
+  var workflowDestinations = (workflow) => workflow === "apply" ? ["current", "chat", "worktree"] : ["current", "chat"];
   var workflows = {
     planning: ["propose", "explore"],
     ready: ["apply", "update", "explore"],
@@ -3470,13 +3471,13 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // src/panel/primary-action.ts
-  function mountPrimaryAction(root2, { defaultLast = false, compact = false } = {}) {
+  function mountPrimaryAction(root2) {
     root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
     let state = null;
     let opened = null;
     const moreRoot = document.createElement("span");
-    const more = compact ? mountMenu(moreRoot, {
+    const more = mountMenu(moreRoot, {
       label: "More",
       variant: "secondary",
       size: "sm",
@@ -3487,28 +3488,29 @@ ${GUEST_UI_LOOK_CSS}`;
         if (!captured || !state || state.disabled || state.pending || captured.id !== state.id || captured.stage !== state.stage)
           return;
         const intent = workflows[captured.stage].slice(1).flatMap(
-          (workflow) => ["current", "chat", "worktree"].map(
+          (workflow) => workflowDestinations(workflow).map(
             (destination) => `${workflow}:${destination}`
           )
         ).find((intent2) => intent2 === id);
         if (intent) captured.action(intent);
       }
-    }) : null;
+    });
     const trigger = moreRoot.querySelector("button");
+    trigger.setAttribute("aria-label", "More");
     const capture = (event) => {
       if (!state || state.disabled || state.pending) {
         event.preventDefault();
         event.stopImmediatePropagation();
         return;
       }
-      if (trigger?.getAttribute("aria-expanded") !== "true") opened = state;
+      if (trigger.getAttribute("aria-expanded") !== "true") opened = state;
     };
-    trigger?.addEventListener("click", capture, true);
+    trigger.addEventListener("click", capture, true);
     return {
       update(next) {
         state = next;
-        const order = [...compact ? workflows[next.stage].slice(0, 1) : workflows[next.stage]];
-        if (defaultLast) order.push(order.shift());
+        const order = workflows[next.stage].slice(0, 1);
+        if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
         for (const [workflow, control] of controls)
           if (!order.includes(workflow)) {
             control.handle.dispose();
@@ -3523,7 +3525,8 @@ ${GUEST_UI_LOOK_CSS}`;
             controls.set(workflow, control);
           }
           const label = workflow[0].toUpperCase() + workflow.slice(1);
-          const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat or worktree.`;
+          const destinations = workflowDestinations(workflow);
+          const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
           control.handle.update({
             label,
             variant: workflow === workflows[next.stage][0] ? "default" : "secondary",
@@ -3531,40 +3534,40 @@ ${GUEST_UI_LOOK_CSS}`;
             disabled: next.disabled || next.pending,
             identity: JSON.stringify([next.id, next.stage, next.action]),
             activate: () => next.action(`${workflow}:current`),
-            items: [
-              { id: "chat", label: "New chat", disabled: next.disabled || next.pending },
-              { id: "worktree", label: "New worktree", disabled: next.disabled || next.pending }
-            ],
-            select: (id) => next.action(`${workflow}:${id === "chat" ? "chat" : "worktree"}`)
+            items: destinations.filter((destination) => destination !== "current").map((destination) => ({
+              id: destination,
+              label: destination === "chat" ? "New chat" : "New worktree",
+              disabled: next.disabled || next.pending
+            })),
+            select: (id) => {
+              const destination = destinations.find((item) => item !== "current" && item === id);
+              if (destination) next.action(`${workflow}:${destination}`);
+            }
           });
-          if (root2.children[index] !== control.root)
-            root2.insertBefore(control.root, root2.children[index] ?? null);
+          const position = index + 1;
+          if (root2.children[position] !== control.root)
+            root2.insertBefore(control.root, root2.children[position] ?? null);
         }
-        if (more && trigger) {
-          const items = [];
-          for (const workflow of workflows[next.stage].slice(1)) {
-            if (items.length) items.push({ separator: true });
-            const label = workflow[0].toUpperCase() + workflow.slice(1);
-            for (const [destination, place] of [
-              ["current", "current chat"],
-              ["chat", "new chat"],
-              ["worktree", "new worktree"]
-            ])
-              items.push({
-                id: `${workflow}:${destination}`,
-                label: `${label} in ${place}`,
-                disabled: next.disabled || next.pending
-              });
+        const items = [];
+        for (const workflow of workflows[next.stage].slice(1)) {
+          if (items.length) items.push({ separator: true });
+          const label = workflow[0].toUpperCase() + workflow.slice(1);
+          for (const destination of workflowDestinations(workflow)) {
+            const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[destination];
+            items.push({
+              id: `${workflow}:${destination}`,
+              label: `${label} in ${place}`,
+              disabled: next.disabled || next.pending
+            });
           }
-          more.update({ items });
-          trigger.disabled = next.disabled || !!next.pending;
-          if (moreRoot.parentElement !== root2) root2.append(moreRoot);
         }
+        more.update({ items });
+        trigger.disabled = next.disabled || !!next.pending;
       },
       dispose() {
         state = opened = null;
-        trigger?.removeEventListener("click", capture, true);
-        more?.dispose();
+        trigger.removeEventListener("click", capture, true);
+        more.dispose();
         moreRoot.remove();
         for (const control of controls.values()) {
           control.handle.dispose();
@@ -3796,7 +3799,10 @@ ${GUEST_UI_LOOK_CSS}`;
     panel.tabIndex = 0;
     propertiesSection.append(notices, properties);
     layout.content.append(propertiesSection, toolbar, panel);
-    return { ...layout, notices, properties, toolbar, panel };
+    const alignDocument = () => {
+      layout.content.scrollTop += panel.getBoundingClientRect().top - layout.content.getBoundingClientRect().top - toolbar.getBoundingClientRect().height;
+    };
+    return { ...layout, notices, properties, toolbar, panel, alignDocument };
   }
 
   // src/panel/release-features.ts
@@ -4264,7 +4270,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
         const actionRoot = document.createElement("span");
         actionRoot.className = "card-actions";
-        const action = mountPrimaryAction(actionRoot, { compact: true });
+        const action = mountPrimaryAction(actionRoot);
         title.addEventListener("click", () => cards.get(cardKey)?.current.open());
         const status = document.createElement("p");
         status.className = "stale-label";
@@ -8543,7 +8549,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const footer = layout.actions;
     layout.footer.classList.add("detail-footer");
     const actionRoot = document.createElement("span");
-    const action = mountPrimaryAction(actionRoot, { defaultLast: true });
+    const action = mountPrimaryAction(actionRoot);
     footer.append(actionRoot);
     layout.utilities.append(headingActions);
     let currentOwner = null;
@@ -8593,9 +8599,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         refresh.update({ loading: state.loading });
         refreshTime.update(state.refreshedAt);
-        if (state.archived) {
-          action.dispose();
-        } else
+        if (!state.archived)
           action.update({
             id: state.change.id,
             stage: state.change.stage,
@@ -8673,7 +8677,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         );
         const nextScrollSelection = `${state.activeView}:${state.selectedArtifact}`;
         if (scrollSelection !== nextScrollSelection && (state.selectedArtifact || scrollSelection && state.activeView === "tasks")) {
-          content.scrollTop = scrollSelection ? content.scrollTop + panel.getBoundingClientRect().top - content.getBoundingClientRect().top - toolbar.getBoundingClientRect().height : 0;
+          if (scrollSelection) layout.alignDocument();
+          else content.scrollTop = 0;
           scrollSelection = nextScrollSelection;
         }
       },
@@ -9359,7 +9364,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
       );
     }
     let activeTab = "config";
-    const tabScroll = { config: 0, specs: 0 };
     const tabRoot = document.createElement("nav");
     tabRoot.className = "artifact-tabs";
     tabRoot.setAttribute("aria-label", "Project artefacts");
@@ -9371,12 +9375,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
       activeId: "config",
       onChange: (id) => {
         if (id !== "config" && id !== "specs" || id === activeTab) return;
-        tabScroll[activeTab] = layout.content.scrollTop;
         activeTab = id;
         paintTabs();
         paintSelected();
         if (id === "config") readConfigDocument();
-        layout.content.scrollTop = tabScroll[id];
+        layout.alignDocument();
       },
       trackBackground: true
     });
@@ -9638,7 +9641,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
       config = null;
       configDocument = null;
       activeTab = "config";
-      tabScroll.config = tabScroll.specs = 0;
       paintTabs();
       paintSelected();
     }
@@ -10611,7 +10613,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     async function preparePrompt(change, captured, originatingEpoch, intent, originatingSession = sessionId, originatingSessionGeneration = sessionGeneration) {
       const current = changes.find((item) => item.id === change.id);
       const [workflow, destination] = intent.split(":");
-      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || sessionGeneration !== originatingSessionGeneration || unavailableIds.has(change.id) || !current || current.stage !== change.stage || !workflows[current.stage].includes(workflow))
+      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || sessionGeneration !== originatingSessionGeneration || unavailableIds.has(change.id) || !current || current.stage !== change.stage || !workflows[current.stage].includes(workflow) || !workflowDestinations(workflow).includes(destination))
         return;
       if (destination !== "current") {
         await runWorkflow(

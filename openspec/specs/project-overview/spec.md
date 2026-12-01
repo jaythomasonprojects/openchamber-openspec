@@ -71,7 +71,9 @@ properties SHALL NOT trigger additional reads or change their disabled presentat
 - **WHEN** the user scrolls a long project document, switches between Config and Specs, then returns
   to the first tab
 - **THEN** properties can scroll out of view while tabs remain available below the fixed title
-- **AND** each tab retains its existing scoped reads and scroll position
+- **AND** selecting either tab, including returning to the initial Config tab, starts the selected
+  document beneath tabs pinned flush to the scroller top instead of restoring a saved page offset
+- **AND** each tab retains its scoped reads and mounted document panels
 - **AND** the final document content is reachable above the fixed footer
 
 #### Scenario: Toggle missing-skills guidance
@@ -80,6 +82,22 @@ properties SHALL NOT trigger additional reads or change their disabled presentat
 - **THEN** the warning and first field have a 16px gap
 - **AND** when guidance is absent, Planning root starts at the normal first scrolling-row position
 - **AND** changing the warning does not remount the property fields or add document reads
+
+#### Scenario: Select a tab without scrolling the initial view
+
+- **WHEN** the user opens Project and switches Config to Specs and back without scrolling first
+- **THEN** initial entry shows the project properties
+- **AND** each tab switch pins the tabs at the scroller top and starts the selected document below
+  them
+- **AND** the rule applies to pointer, touch and keyboard selection, including short or loading
+  content
+
+#### Scenario: Preserve scroll without a tab switch
+
+- **WHEN** the user scrolls the selected Project document, changes theme, refreshes or reopens
+  Project in the same context without selecting another tab
+- **THEN** ordinary updates preserve the current view's scroll and mounted focus
+- **AND** a tab switch alone does not cause extra document reads
 
 ### Requirement: The project page defers authoring controls
 

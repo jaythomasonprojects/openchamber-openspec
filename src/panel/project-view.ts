@@ -54,7 +54,6 @@ export function mountProjectView(
     );
   }
   let activeTab: "config" | "specs" = "config";
-  const tabScroll = { config: 0, specs: 0 };
   const tabRoot = document.createElement("nav");
   tabRoot.className = "artifact-tabs";
   tabRoot.setAttribute("aria-label", "Project artefacts");
@@ -66,12 +65,11 @@ export function mountProjectView(
     activeId: "config",
     onChange: (id) => {
       if ((id !== "config" && id !== "specs") || id === activeTab) return;
-      tabScroll[activeTab] = layout.content.scrollTop;
       activeTab = id;
       paintTabs();
       paintSelected();
       if (id === "config") readConfigDocument();
-      layout.content.scrollTop = tabScroll[id];
+      layout.alignDocument();
     },
     trackBackground: true,
   });
@@ -357,7 +355,6 @@ export function mountProjectView(
     config = null;
     configDocument = null;
     activeTab = "config";
-    tabScroll.config = tabScroll.specs = 0;
     paintTabs();
     paintSelected();
   }

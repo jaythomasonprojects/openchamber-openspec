@@ -36,5 +36,11 @@ export function mountDocumentLayout(root: HTMLElement, className: string) {
   panel.tabIndex = 0;
   propertiesSection.append(notices, properties);
   layout.content.append(propertiesSection, toolbar, panel);
-  return { ...layout, notices, properties, toolbar, panel };
+  const alignDocument = () => {
+    layout.content.scrollTop +=
+      panel.getBoundingClientRect().top -
+      layout.content.getBoundingClientRect().top -
+      toolbar.getBoundingClientRect().height;
+  };
+  return { ...layout, notices, properties, toolbar, panel, alignDocument };
 }

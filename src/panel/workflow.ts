@@ -13,6 +13,8 @@ export const stageLabel = (stage: Stage) => stages.find((item) => item.id === st
 export type Workflow = "propose" | "explore" | "apply" | "update" | "verify" | "archive";
 export type Destination = "current" | "chat" | "worktree";
 export type WorkflowIntent = `${Workflow}:${Destination}`;
+export const workflowDestinations = (workflow: Workflow): readonly Destination[] =>
+  workflow === "apply" ? ["current", "chat", "worktree"] : ["current", "chat"];
 export type ProjectWorkflow = "config" | "specs";
 export type ProjectAction = "create config" | "update config" | "generate specs";
 export const workflows: Record<Stage, readonly Workflow[]> = {

@@ -21,6 +21,7 @@ import { inspectChatDestination, inspectWorktreeDestination } from "./worktree.j
 import { createCollapse, identityHash } from "./collapse.js";
 import { actionPrompt, changeItem, projectPrompt } from "./prompts.js";
 import {
+  workflowDestinations,
   workflows,
   type Workflow,
   type WorkflowIntent,
@@ -554,7 +555,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       unavailableIds.has(change.id) ||
       !current ||
       current.stage !== change.stage ||
-      !workflows[current.stage].includes(workflow)
+      !workflows[current.stage].includes(workflow) ||
+      !workflowDestinations(workflow).includes(destination)
     )
       return;
     if (destination !== "current") {

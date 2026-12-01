@@ -159,7 +159,7 @@ export function mountDetailView(
   const footer = layout.actions;
   layout.footer.classList.add("detail-footer");
   const actionRoot = document.createElement("span");
-  const action = mountPrimaryAction(actionRoot, { defaultLast: true });
+  const action = mountPrimaryAction(actionRoot);
   footer.append(actionRoot);
   layout.utilities.append(headingActions);
   let currentOwner: string | null = null;
@@ -208,9 +208,7 @@ export function mountDetailView(
       });
       refresh.update({ loading: state.loading });
       refreshTime.update(state.refreshedAt);
-      if (state.archived) {
-        action.dispose();
-      } else
+      if (!state.archived)
         action.update({
           id: state.change.id,
           stage: state.change.stage,
@@ -325,12 +323,8 @@ export function mountDetailView(
         (state.selectedArtifact || (scrollSelection && state.activeView === "tasks"))
       ) {
         // Later tab selections start at the file, keeping its sticky controls in view.
-        content.scrollTop = scrollSelection
-          ? content.scrollTop +
-            panel.getBoundingClientRect().top -
-            content.getBoundingClientRect().top -
-            toolbar.getBoundingClientRect().height
-          : 0;
+        if (scrollSelection) layout.alignDocument();
+        else content.scrollTop = 0;
         scrollSelection = nextScrollSelection;
       }
     },

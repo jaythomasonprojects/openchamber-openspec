@@ -90,8 +90,18 @@ spacing SHALL be 16px. Horizontal/bottom padding and fixed footer behaviour SHAL
 - **WHEN** the user switches artefact tabs after scrolling beyond the properties in either view
 - **THEN** the selected content remains reachable beneath the sticky toolbar, including short or
   loading documents
-- **AND** each view retains its existing per-tab scroll behaviour
+- **AND** switching tabs in either document view aligns the selected document immediately beneath
+  tabs pinned flush to the scroller top, including returning to the initial tab
+- **AND** a saved whole-page tab offset does not bring properties back above the toolbar
 - **AND** theme changes and ordinary updates preserve mounted focus and scroll
+
+#### Scenario: Enter a document view before choosing another tab
+
+- **WHEN** the user first enters Project or Change in a context
+- **THEN** properties are visible above the tabs
+- **AND** selecting another tab and returning to the initial tab uses the same pinned document-start
+  position in both views, including short, empty or loading content
+- **AND** the tablist and controlled panel keep their accessibility links and keyboard focus
 
 ### Requirement: Bottom bars put utilities left and actions right
 

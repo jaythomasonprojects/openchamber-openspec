@@ -160,6 +160,9 @@
         flex-wrap: wrap;
         gap: 6px;
       }
+      .card-actions {
+        justify-content: flex-end;
+      }
       .card-main {
         border: 0;
         background: none;
@@ -476,6 +479,10 @@
       }
       .metadata-label-box:focus-within {
         outline: 1px solid var(--oc-focus);
+      }
+      /* The SDK tests :focus on the composite, but focus belongs to its child input. */
+      .metadata-editor .metadata-label-box:hover:focus-within {
+        background-image: none;
       }
       /* Edit state also lets Escape collapse the row while preserving the input's existing focus. */
       .metadata-label-box[data-editing="false"]:has(.metadata-chips:not(:empty)):has(

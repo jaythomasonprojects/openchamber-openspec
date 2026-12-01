@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-01
+goal:
+  Keep label focus styling stable and make change actions consistent, with new worktrees offered
+  only for Apply.
