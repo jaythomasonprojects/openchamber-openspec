@@ -78,6 +78,16 @@ for (const shared of [false, true])
         "integration-token",
         async (cwd, args, remaining, options) => {
           cliCalls.push(args[0]);
+          // Pin the profile so the board's actions don't depend on the developer's own OpenSpec
+          // profile; service tests cover reading it from the real CLI.
+          if (args[0] === "config")
+            return {
+              ok: true,
+              value: {
+                profile: "custom",
+                workflows: ["propose", "explore", "apply", "update", "verify", "archive"],
+              },
+            };
           const result = await runOpenSpec(cwd, args, remaining, options);
           if (result.ok && args[0] === "instructions" && args[1] === "apply")
             cliTasks = result.value.tasks;
@@ -280,9 +290,10 @@ for (const shared of [false, true])
         assert.equal(initial.filter((path) => path === "/board-request/claim").length, 1);
         assert.equal(
           cliCalls.length,
-          10,
-          "board uses 4 processes plus 1 scoped mailbox claim; detail uses 1 + 4 documents",
+          11,
+          "board uses 5 processes (including the profile read) plus 1 scoped mailbox claim; detail uses 1 + 4 documents",
         );
+        assert.equal(cliCalls.filter((command) => command === "config").length, 1);
         assert.equal(cliCalls.filter((command) => command === "instructions").length, 1);
         assert.equal(cliCalls.filter((command) => command === "context").length, 2);
         assert.equal(

@@ -1,7 +1,12 @@
 import { mountMenu, type MenuItem } from "@openchamber/sdk/ui";
 import type { Stage } from "../model.js";
 import { mountWorkflowButton } from "./workflow-button.js";
-import { workflowDestinations, workflows, type Workflow, type WorkflowIntent } from "./workflow.js";
+import {
+  stageWorkflows,
+  workflowDestinations,
+  type Workflow,
+  type WorkflowIntent,
+} from "./workflow.js";
 
 export type PrimaryIntent = WorkflowIntent;
 type State = {
@@ -9,9 +14,12 @@ type State = {
   stage: Stage;
   disabled: boolean;
   pending?: boolean;
-  skills?: string[] | null;
+  available?: ReadonlySet<Workflow> | null;
   action: (intent: PrimaryIntent) => void;
 };
+
+const actionLabel = (workflow: Workflow) =>
+  workflow === "ff" ? "Fast-forward" : workflow[0]!.toUpperCase() + workflow.slice(1);
 
 export function mountPrimaryAction(root: HTMLElement) {
   root.classList.add("workflow-actions");
@@ -39,7 +47,7 @@ export function mountPrimaryAction(root: HTMLElement) {
         captured.stage !== state.stage
       )
         return;
-      const intent = workflows[captured.stage]
+      const intent = stageWorkflows(captured.stage, captured.available)
         .slice(1)
         .flatMap((workflow) =>
           workflowDestinations(workflow).map(
@@ -64,8 +72,11 @@ export function mountPrimaryAction(root: HTMLElement) {
   return {
     update(next: State) {
       state = next;
-      const order = workflows[next.stage].slice(0, 1);
-      if (moreRoot.parentElement !== root) root.prepend(moreRoot);
+      const offered = stageWorkflows(next.stage, next.available);
+      const order = offered.slice(0, 1);
+      const hasMore = offered.length > 1;
+      if (!hasMore) moreRoot.remove();
+      else if (moreRoot.parentElement !== root) root.prepend(moreRoot);
       for (const [workflow, control] of controls)
         if (!order.includes(workflow)) {
           control.handle.dispose();
@@ -79,12 +90,12 @@ export function mountPrimaryAction(root: HTMLElement) {
           control = { root: target, handle: mountWorkflowButton(target) };
           controls.set(workflow, control);
         }
-        const label = workflow[0]!.toUpperCase() + workflow.slice(1);
+        const label = actionLabel(workflow);
         const destinations = workflowDestinations(workflow);
         const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
         control.handle.update({
           label,
-          variant: workflow === workflows[next.stage][0] ? "default" : "secondary",
+          variant: workflow === offered[0] ? "default" : "secondary",
           tooltip: hint,
           disabled: next.disabled || next.pending,
           identity: JSON.stringify([next.id, next.stage, next.action]),
@@ -101,14 +112,14 @@ export function mountPrimaryAction(root: HTMLElement) {
             if (destination) next.action(`${workflow}:${destination}`);
           },
         });
-        const position = index + 1;
+        const position = index + (hasMore ? 1 : 0);
         if (root.children[position] !== control.root)
           root.insertBefore(control.root, root.children[position] ?? null);
       }
       const items: MenuItem[] = [];
-      for (const workflow of workflows[next.stage].slice(1)) {
+      for (const workflow of offered.slice(1)) {
         if (items.length) items.push({ separator: true });
-        const label = workflow[0]!.toUpperCase() + workflow.slice(1);
+        const label = actionLabel(workflow);
         for (const destination of workflowDestinations(workflow)) {
           const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[
             destination

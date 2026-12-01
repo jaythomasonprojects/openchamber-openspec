@@ -28,6 +28,11 @@ import {
 } from "../service/main.js";
 import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
+
+const coreProfile = {
+  name: "core",
+  workflows: ["propose", "explore", "apply", "update", "sync", "archive"],
+};
 const tempDirectory = await realpath(tmpdir());
 
 test("project config presence honours primary fallback and safe linked planning scopes", async () => {
@@ -105,7 +110,7 @@ test("project authoring skills extends discovery without losing core workflow sk
             body: JSON.stringify({ directory: root }),
           })
         ).json();
-      assert.deepEqual(await read(), { location: "none", skills: [] });
+      assert.deepEqual(await read(), { location: "none", skills: [], profile: coreProfile });
       for (const [base, skill] of [
         [join(root, ".opencode"), "openspec-create-config"],
         [join(process.env.HOME, ".agents"), "openspec-update-config"],
@@ -117,6 +122,7 @@ test("project authoring skills extends discovery without losing core workflow sk
       assert.deepEqual(await read(), {
         location: "both",
         skills: ["openspec-propose", "openspec-create-config", "openspec-update-config"],
+        profile: coreProfile,
       });
       await rm(join(root, ".opencode"), { recursive: true });
       assert.equal((await read()).skills.includes("openspec-create-config"), false);
@@ -882,11 +888,15 @@ test("skills reports project global both none and missing verify in disposable h
             body: JSON.stringify({ directory: root }),
           })
         ).json();
-      assert.deepEqual(await read(), { location: "none", skills: [] });
+      assert.deepEqual(await read(), { location: "none", skills: [], profile: coreProfile });
       const project = join(root, ".agents", "skills", "openspec-propose");
       await mkdir(project, { recursive: true });
       await writeFile(join(project, "SKILL.md"), "# Skill");
-      assert.deepEqual(await read(), { location: "project", skills: ["openspec-propose"] });
+      assert.deepEqual(await read(), {
+        location: "project",
+        skills: ["openspec-propose"],
+        profile: coreProfile,
+      });
       const global = join(
         process.env.XDG_CONFIG_HOME,
         "opencode",
@@ -897,7 +907,11 @@ test("skills reports project global both none and missing verify in disposable h
       await writeFile(join(global, "SKILL.md"), "# Skill");
       assert.equal((await read()).location, "both");
       await rm(join(root, ".agents"), { recursive: true });
-      assert.deepEqual(await read(), { location: "global", skills: ["openspec-apply-change"] });
+      assert.deepEqual(await read(), {
+        location: "global",
+        skills: ["openspec-apply-change"],
+        profile: coreProfile,
+      });
       assert.equal((await read()).skills.includes("openspec-verify-change"), false);
     });
   } finally {
@@ -907,6 +921,71 @@ test("skills reports project global both none and missing verify in disposable h
     else process.env.XDG_CONFIG_HOME = oldXdg;
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("skills reports the global OpenSpec profile's workflows from the real CLI", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-profile-"));
+  const oldHome = process.env.HOME,
+    oldXdg = process.env.XDG_CONFIG_HOME;
+  process.env.HOME = join(root, "home");
+  process.env.XDG_CONFIG_HOME = join(root, "xdg");
+  await mkdir(process.env.HOME);
+  const config = (...args) => runFixtureCommand("openspec", ["config", ...args], { cwd: root });
+  try {
+    await withService(async (url) => {
+      const read = async () =>
+        (
+          await (
+            await fetch(`${url}/project/skills`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({ directory: root }),
+            })
+          ).json()
+        ).profile;
+      await config("set", "workflows", '["ff","verify"]');
+      assert.deepEqual(await read(), coreProfile);
+      await config("set", "profile", "custom");
+      assert.deepEqual(await read(), { name: "custom", workflows: ["ff", "verify"] });
+    });
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = oldXdg;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("skills keeps default actions only when the CLI rejects the command or has no profile", async () => {
+  for (const [cli, status, profile] of [
+    [
+      { ok: false, error: { code: "OPENSPEC_ERROR", message: "unknown command", status: 422 } },
+      200,
+      null,
+    ],
+    [{ ok: true, value: { featureFlags: {} } }, 200, null],
+    [
+      { ok: false, error: { code: "CLI_TIMEOUT", message: "timed out", status: 504 } },
+      504,
+      undefined,
+    ],
+    [{ ok: true, value: { profile: "custom", workflows: "ff" } }, 502, undefined],
+  ])
+    await withService(
+      async (url) => {
+        const response = await fetch(`${url}/project/skills`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: tempDirectory }),
+        });
+        const value = await response.json();
+        assert.equal(response.status, status);
+        if (status === 200) assert.equal(value.profile, profile);
+        else assert.equal(value.error.code, status === 504 ? "CLI_TIMEOUT" : "BAD_CLI_OUTPUT");
+      },
+      async () => cli,
+    );
 });
 
 test("setup installs OpenCode skills and refuses physical paths including dangling links", async () => {

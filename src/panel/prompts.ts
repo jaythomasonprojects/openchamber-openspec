@@ -52,6 +52,10 @@ export function actionPrompt(change: DerivedChange, workflow: Workflow): string 
     return `${start}${goal}\n\nInvestigate the goal, relevant code, options and trade-offs. Discuss findings without file changes or implementation. If no goal is recorded, inspect existing context and ask the user to clarify it if necessary; do not invent a goal.`;
   if (workflow === "propose")
     return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}\n\nInspect ${target}'s status and current metadata. Preserve existing decisions and any recorded goal; only if current metadata has no goal, establish and record a concise goal from existing change context. Ask the user for clarification if the goal is unclear. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`;
+  if (workflow === "ff")
+    return `${start}${goal}\n\nThis change already exists. Skip the skill's steps for asking what to build and creating the change, and do not suggest continuing it instead: start at openspec status --change "${change.id}" --json and create its remaining planning artefacts in dependency order until it is ready to apply. Do not create another change or implement code.`;
+  if (workflow === "continue")
+    return `${start}${goal}\n\nCreate the next ready planning artefact for this change, then stop. Do not implement code.`;
   if (workflow === "update")
     return `${start}${goal}\n\nRevise and reconcile this change's planning artefacts. Do not implement tasks or edit code.`;
   if (workflow === "apply")

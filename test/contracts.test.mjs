@@ -140,7 +140,11 @@ test("archived, metadata, project and settings contracts reject malformed used f
   assert.deepEqual(await client.specs(scope), value.specs);
   value = { specs: ["../escape"] };
   await assert.rejects(client.specs(scope), { code: "BAD_SERVICE_DATA" });
-  value = { location: "global", skills: ["openspec-propose"] };
+  value = {
+    location: "global",
+    skills: ["openspec-propose"],
+    profile: { name: "custom", workflows: ["ff", "verify"] },
+  };
   assert.deepEqual(await client.skills(scope), value);
   value = { enabled: true };
   assert.equal(await client.telemetry(scope.directory), true);
@@ -196,7 +200,7 @@ test("enum contracts reject array-valued skills locations", async () => {
   const client = createClient({
     serviceRequest: async () => ({
       status: 200,
-      body: JSON.stringify({ location, skills: ["openspec-propose"] }),
+      body: JSON.stringify({ location, skills: ["openspec-propose"], profile: null }),
     }),
   });
   assert.equal((await client.skills({ directory: "/project" })).location, "global");

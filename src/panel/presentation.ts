@@ -1,5 +1,6 @@
 import { mountBanner, mountButton, type BannerProps } from "@openchamber/sdk/ui";
-import { workflowSkills } from "./workflow.js";
+import type { Skills } from "../contracts.js";
+import { availableWorkflows, offeredSkills } from "./workflow.js";
 import { addButtonIcon, createIcon } from "./button-icon.js";
 import { tooltip } from "./tooltips.js";
 import type { HostClient, ToastRequest } from "@openchamber/sdk";
@@ -114,13 +115,14 @@ export function fieldLabelRow(root: HTMLElement, actions: HTMLElement) {
   root.prepend(row);
 }
 
-export function skillGuidance(skills: string[] | null, custom?: string) {
-  if (!skills) return "";
-  const missing = [...new Set(Object.values(workflowSkills))].filter(
+export function skillGuidance(value: Skills | null, custom?: string) {
+  if (!value) return "";
+  const skills = value.skills;
+  const missing = offeredSkills(availableWorkflows(value)).filter(
     (skill) => !skills.includes(skill),
   );
   const core = missing.length
-    ? `Missing core skills: ${missing.join(", ")}. Run \`openspec config profile\`, then \`openspec update\`.`
+    ? `Missing workflow skills: ${missing.join(", ")}. Run \`openspec config profile\`, then \`openspec update\`.`
     : "";
   const extra =
     custom && !skills.includes(custom)

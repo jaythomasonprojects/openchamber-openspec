@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { chromium, firefox, webkit } from "playwright";
 import test from "node:test";
+import { build } from "esbuild";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
 
 const projectAuthoringDisabled =
@@ -138,6 +139,8 @@ function hostHtml(status = false) {
     window.__archived = value => { archived = value; };
     window.__archiveFailure = value => { archiveFailure = value; };
     window.__skills = value => { skills = value; };
+    let profile = null;
+    window.__profile = value => { profile = value; };
     window.__specs = value => { specIds = value; };
     window.__specFailure = () => { specFailure = true; };
     window.__storageFailure = value => { storageFailure = value; };
@@ -393,7 +396,7 @@ function hostHtml(status = false) {
         if (body.expectedPlanning && body.expectedPlanning !== currentPlanning) {
           send({error:{code:"PLANNING_CHANGED",message:"Planning target changed. Refresh to establish the new scope."}},409); return;
         }
-        if (path === "/project/skills") { send({ location: "project", skills }); return; }
+        if (path === "/project/skills") { send({ location: "project", skills, profile }); return; }
         if (path === "/project/config/document") {
           const finish = () => send({ root: body.expectedRoot, planning: body.expectedPlanning, config: projectConfig, content: projectConfig ? (documents[projectConfig] ?? "schema: spec-driven\\n") : null });
           if (holdConfig) pendingConfigs.push(finish); else finish();
@@ -1227,6 +1230,152 @@ test("card and detail Primary and More expose matching stage workflows and desti
   });
 });
 
+test("stage actions follow the configured and installed workflows, else the defaults", async () => {
+  const bundle = await build({
+    entryPoints: ["src/panel/workflow.ts"],
+    bundle: true,
+    format: "esm",
+    platform: "neutral",
+    write: false,
+  });
+  const { availableWorkflows, stageWorkflows } = await import(
+    `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
+  );
+  const offer = (profile, skills = []) => {
+    const available = availableWorkflows(profile === undefined ? null : { skills, profile });
+    return Object.fromEntries(
+      ["planning", "ready", "progress", "complete"].map((stage) => [
+        stage,
+        stageWorkflows(stage, available),
+      ]),
+    );
+  };
+  const defaults = {
+    planning: ["propose", "explore"],
+    ready: ["apply", "update", "explore"],
+    progress: ["apply", "verify", "update"],
+    complete: ["archive", "verify"],
+  };
+  assert.deepEqual(offer(undefined), defaults, "skills not read");
+  assert.deepEqual(offer(null), defaults, "profile unreadable");
+  const core = ["propose", "explore", "apply", "update", "sync", "archive"];
+  assert.deepEqual(offer({ name: "core", workflows: core }), {
+    planning: ["propose", "explore"],
+    ready: ["apply", "update", "explore"],
+    progress: ["apply", "update"],
+    complete: ["archive"],
+  });
+  assert.deepEqual(
+    offer({ name: "core", workflows: core }, ["openspec-verify-change"]).complete,
+    ["archive", "verify"],
+    "an installed skill is offered",
+  );
+  assert.deepEqual(offer({ name: "custom", workflows: ["propose", "ff", "continue"] }).planning, [
+    "propose",
+    "ff",
+    "continue",
+  ]);
+  assert.deepEqual(offer({ name: "custom", workflows: ["continue", "ff"] }).planning, [
+    "ff",
+    "continue",
+  ]);
+  assert.deepEqual(
+    offer({ name: "custom", workflows: ["ff"] }).ready,
+    defaults.ready,
+    "a stage with no configured action keeps the defaults",
+  );
+});
+
+test("board card and detail offer the profile's actions and hide an empty More", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    await page.evaluate(() => {
+      __skills(["openspec-explore"]);
+      __profile({ name: "custom", workflows: ["ff", "continue", "apply", "archive"] });
+    });
+    for (const [stage, workflows] of [
+      ["planning", ["Fast-forward", "Continue", "Explore"]],
+      ["complete", ["Archive"]],
+    ]) {
+      await page.evaluate((stage) => __stage("first-change", stage), stage);
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: workflows[0], exact: true }).waitFor();
+      const more = card.getByRole("button", { name: "More", exact: true });
+      if (workflows.length > 1) {
+        await more.click();
+        assert.deepEqual(
+          await panel.getByRole("menuitem").allTextContents(),
+          workflows
+            .slice(1)
+            .flatMap((workflow) =>
+              ["current chat", "new chat"].map((place) => `${workflow} in ${place}`),
+            ),
+        );
+        await page.keyboard.press("Escape");
+      } else assert.equal(await more.count(), 0);
+      await card.getByRole("button", { name: "first-change", exact: true }).click();
+      assert.deepEqual(await panel.locator(".detail .workflow-main").allTextContents(), [
+        workflows[0],
+      ]);
+      assert.equal(
+        await panel.locator(".detail").getByRole("button", { name: "More", exact: true }).count(),
+        workflows.length > 1 ? 1 : 0,
+      );
+      await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    }
+    await page.evaluate(() => __stage("first-change", "planning"));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.getByRole("button", { name: "Fast-forward", exact: true }).click();
+    await page.waitForFunction(() => __draft().includes("openspec-ff-change"));
+    assert.match(
+      await page.evaluate(() => __draft()),
+      /^Use your skill tool to load and invoke the openspec-ff-change skill for OpenSpec change "first-change"\./,
+    );
+    await card.getByRole("button", { name: "More", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Continue in current chat", exact: true }).click();
+    await page.waitForFunction(() => __draft().includes("openspec-continue-change"));
+  });
+});
+
+test("a core profile without Verify shows no missing-skills alert", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __skills([
+        "openspec-propose",
+        "openspec-explore",
+        "openspec-apply-change",
+        "openspec-update-change",
+        "openspec-archive-change",
+      ]);
+      __profile({
+        name: "core",
+        workflows: ["propose", "explore", "apply", "update", "sync", "archive"],
+      });
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(
+      () => __completed.filter((path) => path === "/project/skills").length >= 2,
+    );
+    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    const notices = panel.locator(".project-notices");
+    assert.equal(await notices.getByText(/Missing/).count(), 0);
+    await page.evaluate(() => __profile(null));
+    await panel
+      .locator(".project-page")
+      .getByRole("button", { name: "Refresh", exact: true })
+      .click();
+    await notices.getByText(/Missing workflow skills: openspec-verify-change\./).waitFor();
+  });
+});
+
 test("detail compact controls retain footer utilities and focus across themes, refresh and narrow layouts", async () => {
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
@@ -1829,7 +1978,9 @@ test("release flags retain search, collapse controls and read-only Config and Sp
         return {
           fieldGap:
             fields[1].getBoundingClientRect().top - fields[0].getBoundingClientRect().bottom,
-          tabsGap: tabs.getBoundingClientRect().top - fields[1].getBoundingClientRect().bottom,
+          tabsGap:
+            tabs.getBoundingClientRect().top -
+            fields[fields.length - 1].getBoundingClientRect().bottom,
           scrollingProperties: !!fields[0].closest(".view-scroll"),
           titleOnly: view.querySelector(".view-header").children.length === 1,
           linked:
@@ -3781,7 +3932,7 @@ test(
         () => __completed.filter((r) => r === "/project/skills").length >= 3,
       );
       assert.equal(await config.getAttribute("data-warning"), null);
-      assert.match(await notice.innerText(), /Missing core skills:.*openspec-explore/);
+      assert.match(await notice.innerText(), /Missing workflow skills:.*openspec-explore/);
       assert.equal(
         await panel
           .getByRole("button", { name: "Generate specs", exact: true })

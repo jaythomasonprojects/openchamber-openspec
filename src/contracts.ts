@@ -11,6 +11,8 @@ export type Metadata = { goal: string | null; affectedAreas: string[] };
 export type ArchivedChange = ListingEntry & Metadata;
 export const workflowSkills = [
   "openspec-propose",
+  "openspec-ff-change",
+  "openspec-continue-change",
   "openspec-explore",
   "openspec-apply-change",
   "openspec-update-change",
@@ -28,7 +30,13 @@ export type ProjectConfigDocument = ProjectConfig & { content: string | null };
 export type BoardScope = Context & { projectId: string; sessionId: string | null };
 export type BoardAction = { action: "create" } | { action: "change"; change: string };
 export type BoardRequest = BoardScope & BoardAction & { requestId: string };
-export type Skills = { location: "project" | "global" | "both" | "none"; skills: string[] };
+/** The global OpenSpec profile; null when the installed CLI could not report it. */
+export type Profile = { name: string; workflows: string[] } | null;
+export type Skills = {
+  location: "project" | "global" | "both" | "none";
+  skills: string[];
+  profile: Profile;
+};
 export type Version = { version: string };
 export type SettingsVersion = Version & {
   update: {
@@ -206,7 +214,25 @@ export function decodeSkills(value: unknown): Skills {
     new Set(skills).size !== skills.length
   )
     throw new Error("Invalid skills.");
-  return { location: input.location as Skills["location"], skills };
+  return {
+    location: input.location as Skills["location"],
+    skills,
+    profile: decodeProfile(input.profile),
+  };
+}
+
+export function decodeProfile(value: unknown): Profile {
+  if (value === null) return null;
+  const input = record(value);
+  const name = string(input.name);
+  const workflows = names(input.workflows);
+  if (
+    [name, ...workflows].some((item) => item.length > 64) ||
+    workflows.length > 64 ||
+    new Set(workflows).size !== workflows.length
+  )
+    throw new Error("Invalid profile.");
+  return { name, workflows };
 }
 
 function boundedString(value: unknown, limit = 4096): string {

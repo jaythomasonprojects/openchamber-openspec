@@ -21,8 +21,9 @@ import { inspectChatDestination, inspectWorktreeDestination } from "./worktree.j
 import { createCollapse, identityHash } from "./collapse.js";
 import { actionPrompt, changeItem, projectPrompt } from "./prompts.js";
 import {
+  availableWorkflows,
+  stageWorkflows,
   workflowDestinations,
-  workflows,
   type Workflow,
   type WorkflowIntent,
   type Destination,
@@ -555,7 +556,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       unavailableIds.has(change.id) ||
       !current ||
       current.stage !== change.stage ||
-      !workflows[current.stage].includes(workflow) ||
+      !stageWorkflows(current.stage, availableWorkflows(skills)).includes(workflow) ||
       !workflowDestinations(workflow).includes(destination)
     )
       return;
@@ -1424,7 +1425,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         action: () => {},
       })),
       archiveError,
-      skills: skills?.skills,
+      available: availableWorkflows(skills),
     });
     boardView.setVisible(!selectedChange && !projectOpen);
     detailView.update(
@@ -1443,7 +1444,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             refreshedAt:
               refreshedAt.get(`${selectedArchived ? "archived:" : ""}${selectedChange.id}`) ?? null,
             archived: selectedArchived,
-            skills: skills?.skills,
+            available: availableWorkflows(skills),
             activity: activity.forChange(selectedChange.id),
             openSession: (id) => void host.openSession(id).catch(() => {}),
             metadata: {

@@ -23,6 +23,14 @@ export function skillsText(value: Skills | null, error: string | null) {
   return labels[value.location];
 }
 
+export function workflowsText(value: Skills | null, error: string | null) {
+  if (error) return "Unavailable";
+  if (!value) return "Loading workflows…";
+  if (!value.profile) return "OpenSpec profile unavailable; showing default actions";
+  const { name, workflows } = value.profile;
+  return `${name} profile: ${workflows.join(", ") || "none"}`;
+}
+
 export function mountProjectView(
   root: HTMLElement,
   client: Client,
@@ -45,7 +53,7 @@ export function mountProjectView(
   titleRow.append(backRoot, title);
   const fieldsRoot = layout.properties;
   const values = new Map<string, ReturnType<typeof mountTextField>>();
-  for (const label of ["Planning root", "Skills"]) {
+  for (const label of ["Planning root", "Skills", "Workflows"]) {
     const target = document.createElement("div");
     fieldsRoot.append(target);
     values.set(
@@ -201,7 +209,7 @@ export function mountProjectView(
           ? "openspec-create-config"
           : "openspec-update-config"
         : undefined;
-    const guidance = skillGuidance(availableSkills?.skills ?? null, custom);
+    const guidance = skillGuidance(availableSkills, custom);
     alert.update(
       guidance
         ? {
@@ -378,6 +386,7 @@ export function mountProjectView(
       title.textContent = show ? (next?.directory.split("/").filter(Boolean).at(-1) ?? "") : "";
       values.get("Planning root")!.update({ value: planningRoot });
       values.get("Skills")!.update({ value: skillsText(skills, skillsError) });
+      values.get("Workflows")!.update({ value: workflowsText(skills, skillsError) });
       actionState = actions;
       availableSkills = skills;
       if (show && (!visible || replaced)) {

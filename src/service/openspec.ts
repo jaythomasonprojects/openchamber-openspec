@@ -996,9 +996,12 @@ export function createOpenSpecAdapter(
             if ((caught as NodeJS.ErrnoException).code !== "ENOENT") throw caught;
           }
         }
+    const configured = await profile(directory);
+    if (!configured.ok) return configured;
     return {
       ok: true,
       value: {
+        profile: configured.value.profile,
         location: found[0]!.size
           ? found[1]!.size
             ? "both"
@@ -1007,6 +1010,33 @@ export function createOpenSpecAdapter(
             ? "global"
             : "none",
         skills: discoveredSkills.filter((skill) => found.some((set) => set.has(skill))),
+      },
+    };
+  }
+
+  // OpenSpec's core profile installs these, whatever `workflows` the global config holds.
+  const coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"];
+
+  async function profile(directory: string): Promise<CliResult> {
+    const result = await run(directory, ["config", "list"]);
+    // A CLI that rejects the command, or reports no profile (before 1.2), keeps the default actions.
+    if (!result.ok && result.error.code !== "OPENSPEC_ERROR") return result;
+    if (!result.ok || result.value.profile === undefined)
+      return { ok: true, value: { profile: null } };
+    const { profile: name, workflows } = result.value;
+    const valid = (item: unknown) =>
+      typeof item === "string" && item.length > 0 && item.length <= 64;
+    if (
+      !valid(name) ||
+      (workflows !== undefined &&
+        (!Array.isArray(workflows) || workflows.length > 64 || !workflows.every(valid)))
+    )
+      return failure(serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec profile.", 502));
+    const list = name === "core" ? coreWorkflows : (workflows as string[] | undefined);
+    return {
+      ok: true,
+      value: {
+        profile: list || name === "custom" ? { name, workflows: [...new Set(list ?? [])] } : null,
       },
     };
   }
