@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Attach an OpenSpec change</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        color: var(--oc-fg);
+        background: transparent;
+        font-family: var(--oc-font);
+        line-height: 1.5;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #root {
+        visibility: hidden;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        height: 100%;
+        padding: 12px;
+      }
+      .attach-status {
+        margin: 0;
+        color: var(--oc-muted);
+      }
+      .attach-choices {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .attach-choices .oc-sdk-row {
+        min-height: 36px;
+      }
+      @media (pointer: coarse) {
+        #root {
+          padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+            max(12px, env(safe-area-inset-left));
+        }
+        .attach-choices .oc-sdk-row {
+          min-height: 44px;
+        }
+        .oc-sdk-search .oc-sdk-input {
+          /* 16px avoids iOS zooming into the field. */
+          font-size: 16px;
+          min-height: 44px;
+        }
+      }
+    </style>
+    <script src="./attach.js" defer></script>
+  </head>
+  <body>
+    <main id="root"></main>
+  </body>
+</html>

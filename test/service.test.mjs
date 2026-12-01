@@ -4026,6 +4026,11 @@ test("manifest declares the host-managed OpenSpec service", async () => {
     }
   }
   assert.equal(source.openchamber.contributes.panel.mobile, true);
+  // The phone's attach sheet lists the dialog only because the panel opts into the phone.
+  assert.deepEqual(parsed.manifest.contributes.attach, {
+    mode: "dialog",
+    entry: "panel/attach.html",
+  });
   assert.deepEqual(source.openchamber.contributes.capabilities, ["prompt", "sessions", "model"]);
 });
 

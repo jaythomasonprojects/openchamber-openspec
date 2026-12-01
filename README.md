@@ -55,6 +55,10 @@ with your Small Model.
 **Project page.** Select the caret beside the project name to see project-wide OpenSpec **Config**
 and **Specs**.
 
+**Linking a chat.** Workflows link their chat to the change. To link a chat yourself, choose
+**OpenSpec** in the composer's attach menu, pick the change and send your message. The board then
+shows the chat's activity on that change. Remove the link from the chat's context sources.
+
 Having trouble?
 [Raise an issue](https://github.com/jaythomasonprojects/openchamber-openspec/issues).
 

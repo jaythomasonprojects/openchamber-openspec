@@ -1,0 +1,41 @@
+# Proposal
+
+## Why
+
+A chat is linked to a change only when a board workflow links it, or when the chat's worktree is
+named after the change. A chat in the main checkout, or one started without a workflow, cannot show
+the change it works on in Work Status. The host already has an attach flow for linking items to a
+chat, which also lets the user remove the link later.
+
+## What Changes
+
+- Contribute an attach dialog (`contributes.attach`, `mode: "dialog"`) with its own page,
+  `panel/attach.html`. The composer's attach menu then lists OpenSpec, on the desktop and in the
+  phone's attach sheet.
+- The page lists the active changes in the current context that the current chat does not already
+  link. It offers search when there is more than one choice, and supports the keyboard.
+- Choosing a change attaches the board's own change item to the composer and closes the dialog. When
+  the user sends the message, the host links the change to the chat. Work Status and board activity
+  then pick it up without changes.
+- Work Status gains no tracking controls. The user removes a link with the host's own control in the
+  chat's context sources.
+
+## Capabilities
+
+### New Capabilities
+
+- `change-attach-picker`: the attach dialog that links an active change to the chat.
+
+### Modified Capabilities
+
+- `session-activity`: the attach picker is another way to attach the change item.
+- `session-change-section`: linking happens outside the section, including through the attach
+  picker.
+
+## Impact
+
+- New page `panel/attach.html` and bundle `panel/attach.js`, built like `panel/status.js`.
+- Manifest: `contributes.attach`. No new capability: `attach` and `close` need none, and the session
+  read uses the existing `sessions` grant.
+- The phone shows the row because `panel.mobile` is already true.
+- The host lists the link under the extension's name in the chat's context sources.
