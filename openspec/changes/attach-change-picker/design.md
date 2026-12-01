@@ -47,6 +47,41 @@ remove the chip before sending, and the link afterwards from context sources.
 Alternative: `host.sessionLink` writes the link at once, but it shows its own toast, gives no review
 before the send and leaves out a new chat that has no session yet.
 
+### Give the change item model-facing text and a change-specific url
+
+rc.2's `changeItem()` sent only `providerId`, `id`, `title`, `url: https://openspec.dev/docs/quickstart`
+and `data`. Without `text`, the host builds the model-facing context part as
+`Attached ${providerId} ${id}${title === id ? '' : …}\n${url}` (`packages/ui/src/lib/guests/attach-text.ts:3`,
+used by `useComposerReferenceDrafts.ts:49`, sent by `buildOutgoingMessage.ts:180-193`). On attach
+the composer also inserts the item's url at the caret as an inline mention
+(`useComposerReferenceActions.ts:169-183`, `referenceTextLink`, `referenceLinks.ts:85-86`), which
+reaches the agent as plain text. A user who attached `add-guide-studio` and wrote around the mention
+sent the agent `Attached openspec-board add-guide-studio` / `https://openspec.dev/docs/quickstart`
+and `Is https://openspec.dev/docs/quickstart what …`, and the agent answered about the quickstart
+guide. This affects rc.2's in-current-chat board workflows as well as the picker.
+
+`changeItem()` now sets `text`, which the host forwards verbatim as the context part (clamped to
+16,000 characters by `clampAttachRequest`, SDK `contract.ts:459-490`): the change name, its folder
+`openspec/changes/<id>/` under the OpenSpec root, `openspec status --change <id>` for the current
+stage, and a note that the link in the message stands for the change. The stage itself is left to
+the command: the text is stored with the message, and the picker's listing carries task counts
+but no artefact status.
+
+The url stays required: the host bridge refuses an attach whose url is not http or https
+(`packages/ui/src/lib/guests/host-bridge.ts:315-318`). No web page exists for a local change
+folder, and a repository link would need a remote and would 404 for an uncommitted change. The url
+is `https://openspec.dev/docs/cli?change=<id>#openspec-status`: the mention then names the change
+in the message text, and each change gets its own url, so the composer's url-keyed mention matching
+(`referencesLinkedIn`, `referenceLinks.ts`) keeps two attached changes apart. In a sent message the
+host turns links into chips only for repository and tracker items, not guest items
+(`normalizeUserDisplayParts.ts:41-53`), so the user sees this url as an ordinary link. Opening it
+shows the CLI reference at `openspec status`, the command that shows the change; the site ignores
+the query parameter.
+
+Workflow sessions started in a new chat or worktree pass their prompt as `text` after the item, so
+the prompt still wins there. `projectItem` and Archive all keep the quickstart url: they do not name
+a change and are not attached to the composer.
+
 ### Candidates
 
 `linkedChanges` reads the current chat's items with Work Status's identity checks: same project,

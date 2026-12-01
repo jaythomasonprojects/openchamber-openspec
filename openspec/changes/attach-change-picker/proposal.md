@@ -20,6 +20,10 @@ a release flag too: board activity and its button to open the chat read the same
   the user sends the message, the host links the change to the chat. Board activity and Work Status
   read the link without changes. Work Status keeps rc.2's rule of showing the first valid link, so a
   second linked change appears there only once upstream's `improve-change-tracking` lands.
+- Fix rc.2's change item, which every in-current-chat workflow attaches as well: give it text
+  naming the change, its folder and `openspec status --change <id>`, and a url that names the change.
+  Before, the agent saw only `Attached openspec-board <id>` and the OpenSpec quickstart link, and
+  answered about the quickstart.
 - Work Status gains no tracking controls. The user removes a link with the host's own control in the
   chat's context sources.
 

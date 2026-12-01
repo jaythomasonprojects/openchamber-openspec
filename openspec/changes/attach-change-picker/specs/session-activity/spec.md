@@ -8,7 +8,10 @@ A session SHALL count as linked to a change only when it carries the extension's
 change in the same project, OpenSpec root and planning target. Workflows run in a new chat or new
 worktree SHALL link their session. Prompts prepared in the current chat, and changes chosen in the
 composer's OpenSpec attach dialog, SHALL attach a removable change item to the composer, which links
-the session when sent. The viewer SHALL NOT infer links from titles or conversation content.
+the session when sent. The item SHALL tell the agent which change it names: the change name, its
+folder under the OpenSpec root and the OpenSpec command that shows its status. The link the message
+carries for the item SHALL name the change. The viewer SHALL NOT infer links from titles or
+conversation content.
 
 #### Scenario: Run in a new chat
 
@@ -24,3 +27,10 @@ the session when sent. The viewer SHALL NOT infer links from titles or conversat
 
 - **WHEN** the user chooses `add-login` in the OpenSpec attach dialog and sends the message
 - **THEN** that session is linked to `add-login`
+
+#### Scenario: The agent reads the attached change
+
+- **WHEN** the user attaches `add-login` to the composer, mentions it in the message and sends it
+- **THEN** the agent receives the change name, `openspec/changes/add-login/` under the OpenSpec root
+  and `openspec status --change add-login`
+- **AND** the mention in the message names `add-login` rather than a generic documentation page

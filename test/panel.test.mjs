@@ -1634,7 +1634,13 @@ test("attach picker attaches the chosen unlinked change as the board's change it
           providerId: "openspec-board",
           id: "second-change",
           title: "second-change",
-          url: "https://openspec.dev/docs/quickstart",
+          url: "https://openspec.dev/docs/cli?change=second-change#openspec-status",
+          text: [
+            "OpenSpec change `second-change`, attached from the OpenSpec board.",
+            `Change folder: openspec/changes/second-change/ under the OpenSpec root ${root}`,
+            "For its current stage, run `openspec status --change second-change` from that root.",
+            "The link https://openspec.dev/docs/cli?change=second-change#openspec-status in the message stands for this change, not for the OpenSpec documentation.",
+          ].join("\n"),
           kind: "issue",
           data: {
             directory,
@@ -11240,6 +11246,12 @@ test("workflows retain current and new-chat launches with worktrees only for App
       assert.equal(attachment.providerId, "openspec-board");
       assert.equal(attachment.id, "first-change");
       assert.equal(attachment.data.change, "first-change");
+      // The host sends `text` to the agent and copies `url` into the message as the mention.
+      assert.equal(
+        attachment.url,
+        "https://openspec.dev/docs/cli?change=first-change#openspec-status",
+      );
+      assert.match(attachment.text, /openspec\/changes\/first-change\//);
       await card.getByRole("button", { name: "More", exact: true }).click();
       await panel.getByRole("menuitem", { name: "Verify in new chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));

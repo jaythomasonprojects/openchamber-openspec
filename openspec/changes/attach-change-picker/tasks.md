@@ -15,10 +15,16 @@
       Try again, and attach the board's change item before closing.
 - [x] 2.3 Lay the page out to fill the dialog, with touch sizes on coarse pointers.
 
-## 3. Tests and documentation
+## 3. Change item text
 
-- [x] 3.1 Fake-host tests: pick attaches `changeItem` then closes; no choices until coverage is
+- [x] 3.1 Give `changeItem()` model-facing `text` (change name, folder, `openspec status --change`)
+      and a change-specific url. Fake-host seam: the picker's attach body pins the item, and the
+      in-current-chat workflow test pins its url and folder.
+
+## 4. Tests and documentation
+
+- [x] 4.1 Fake-host tests: pick attaches `changeItem` then closes; no choices until coverage is
       ready; Escape clears the search before closing; phone-sized layout.
-- [x] 3.2 Assert the manifest's attach contribution.
-- [x] 3.3 Record the host evidence in `design.md` and update the README.
-- [x] 3.4 Run `openspec validate attach-change-picker --strict` and `npm run check`.
+- [x] 4.2 Assert the manifest's attach contribution.
+- [x] 4.3 Record the host evidence in `design.md` and update the README.
+- [x] 4.4 Run `openspec validate attach-change-picker --strict` and `npm run check`.
