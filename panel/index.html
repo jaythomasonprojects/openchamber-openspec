@@ -326,6 +326,15 @@
       .artifact-tabs .oc-sdk-tab > span {
         line-height: 18px;
       }
+      /* The SDK's selected-tab background resets its generic keyboard-focus fill. */
+      .artifact-tabs
+        .oc-sdk-tabs[data-track="true"]
+        .oc-sdk-tab[aria-selected="true"]:focus-visible {
+        background-image: linear-gradient(
+          var(--interactive-hover, var(--oc-hover)),
+          var(--interactive-hover, var(--oc-hover))
+        );
+      }
       /* Short and loading files still need enough height to reach the sticky tab-switch target. */
       .document-tab-panel {
         /* WebKit counts collapsed document margins as extra scroll range behind the sticky tabs. */

@@ -244,7 +244,9 @@ for (const shared of [false, true])
           "the compiled board exposes the archived section",
         );
         assert.deepEqual(
-          await panelFrame.locator(".change-card .affected-areas .oc-sdk-badge").allTextContents(),
+          await panelFrame
+            .locator(".change-card .affected-areas .area-label .oc-sdk-badge")
+            .allTextContents(),
           ["auth", "api", "auth"],
         );
         await panelFrame.getByRole("button", { name: change }).click();
@@ -471,7 +473,10 @@ for (const shared of [false, true])
             "Use your skill tool to load and invoke the openspec-archive-change skill for ",
           ),
         );
-        await completedCard.getByRole("button", { name: "Verify", exact: true }).click();
+        await completedCard.getByRole("button", { name: "More", exact: true }).click();
+        await panelFrame
+          .getByRole("menuitem", { name: "Verify in current chat", exact: true })
+          .click();
         await page.waitForFunction(() =>
           window.__compose?.text?.startsWith(
             "Use your skill tool to load and invoke the openspec-verify-change skill for ",

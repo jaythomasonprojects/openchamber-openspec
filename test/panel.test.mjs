@@ -6481,26 +6481,38 @@ test("counted artefact tabs sit in a grouped track with aligned label and count"
         await page.evaluate(() => __releaseConfig());
         await panel.locator(".project-page pre").waitFor();
       }
-      for (const fontSize of [14, 20]) {
-        await page.evaluate((size) => __fontSize(size + "px"), fontSize);
-        const tabs = panel.locator(`${selector} .artifact-tabs`);
-        const first = tabs.getByRole("tab").first();
-        await first.focus();
-        await first.press("Tab");
-        await panel.locator(":focus").press("Shift+Tab");
-        assert.equal(await first.evaluate((n) => n.matches(":focus-visible")), true);
-        assert.equal(await first.evaluate((n) => getComputedStyle(n).outlineStyle), "none");
-        assert.ok(
-          Math.abs(
-            (await tabs
-              .locator(".oc-sdk-tabs")
-              .evaluate((n) => parseFloat(getComputedStyle(n).padding))) -
-              (2 * fontSize) / 14,
-          ) < 0.01,
-        );
-        await page.screenshot({
-          path: `/tmp/opencode/minor-fixes-${browserName}-${selector.slice(1)}-${fontSize}.png`,
-        });
+      for (const mode of ["dark", "light"]) {
+        await page.evaluate((mode) => __theme(mode), mode);
+        for (const fontSize of [14, 20]) {
+          await page.evaluate((size) => __fontSize(size + "px"), fontSize);
+          const tabs = panel.locator(`${selector} .artifact-tabs`);
+          const first = tabs.getByRole("tab").first();
+          await first.focus();
+          await first.press("Tab");
+          const unfocused = await first.evaluate((n) => getComputedStyle(n).backgroundImage);
+          const retained = await first.elementHandle();
+          await panel.locator(":focus").press("Shift+Tab");
+          assert.equal(await first.evaluate((n) => n.matches(":focus-visible")), true);
+          assert.equal(
+            await retained.evaluate((n) => n.isConnected && n === document.activeElement),
+            true,
+          );
+          const focused = await first.evaluate((n) => getComputedStyle(n).backgroundImage);
+          assert.notEqual(focused, unfocused, `${selector} ${mode}: visible keyboard focus fill`);
+          assert.match(focused, /^linear-gradient\(/);
+          assert.equal(await first.evaluate((n) => getComputedStyle(n).outlineStyle), "none");
+          assert.ok(
+            Math.abs(
+              (await tabs
+                .locator(".oc-sdk-tabs")
+                .evaluate((n) => parseFloat(getComputedStyle(n).padding))) -
+                (2 * fontSize) / 14,
+            ) < 0.01,
+          );
+          await page.screenshot({
+            path: `/tmp/opencode/review-fixes-${browserName}-${selector.slice(1)}-${mode}-${fontSize}.png`,
+          });
+        }
       }
     }
     await page.close();
@@ -8333,8 +8345,10 @@ test("long custom tabs scroll within a 320 px panel without hiding fallback Task
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     assert.deepEqual(await card.locator(".card-actions .workflow-main:visible").allTextContents(), [
       "Propose",
-      "Explore",
     ]);
+    await card.getByRole("button", { name: "More", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).waitFor();
+    await panel.getByRole("menu").press("Escape");
     await panel.getByRole("button", { name: "first-change" }).click();
     const custom = panel.getByRole("tab", {
       name: /long-artifact-name-that-must-wrap-at-sidebar-width/,
