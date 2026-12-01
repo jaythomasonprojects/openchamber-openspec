@@ -84,6 +84,7 @@ the installation and restart the extension as above. Named disabled-feature test
 establish acceptance of the retained implementation.
 
 To try a build beside the released extension on the same host, use a separate copy of the checkout.
-Change `openchamber.contributes.panel.id` (and `name`) in its `package.json`, for example to
-`openspec-board-dev`, then run `npm run build` and install that copy. The panel reads its id from
-the manifest, so the copy links its own sessions and opens its own board.
+In its `package.json`, change `name` and `openchamber.contributes.panel.id` (and the panel's
+`name`), for example to `openchamber-openspec-dev` and `openspec-board-dev`. Then run
+`npm run build` and install that copy. The panel reads its id from the manifest, so the copy links
+its own sessions and opens its own board.
