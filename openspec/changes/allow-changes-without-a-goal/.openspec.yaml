@@ -1,0 +1,9 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  "Allow name-only change creation, retaining the ability to add a goal later. Inspect the
+  contributor's fork for reusable implementation. Issue:
+  https://github.com/jaythomasonprojects/openchamber-openspec/issues/7"
+affected_areas:
+  - improvement
+  - 1.3.0

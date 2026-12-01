@@ -1,0 +1,7 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  "Explore using an OpenChamber lead session to coordinate agents working through OpenSpec changes.
+  Roadmap: https://github.com/jaythomasonprojects/openchamber-openspec/issues/5"
+affected_areas:
+  - feature

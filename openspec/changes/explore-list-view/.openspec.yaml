@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  "Explore a compact list view alongside the board, including active and archived changes and
+  narrow-screen use. Roadmap: https://github.com/jaythomasonprojects/openchamber-openspec/issues/5"
+affected_areas:
+  - feature
+  - 2.0.0

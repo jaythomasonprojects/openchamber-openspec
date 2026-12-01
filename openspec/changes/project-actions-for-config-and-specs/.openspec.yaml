@@ -1,8 +1,8 @@
 schema: spec-driven
 created: 2026-11-27
-goal: |
-  Explore project-page actions for creating or updating openspec/config.yaml
-  and generating project-wide specs through existing skills. They sit at the
-  right of the project page's bottom bar and use the shared workflow button:
-  current chat, with New chat and New worktree from its arrow. Defer scope and
-  implementation decisions until a later exploration.
+goal:
+  Review and enable project config/spec authoring workflows after explicit acceptance, retaining the
+  implemented baseline and read-only Project documents.
+affected_areas:
+  - feature
+  - 2.0.0

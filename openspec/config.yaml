@@ -4,7 +4,7 @@ context: |
   Consumers: people who install this public extension from GitHub. A new
   manifest capability makes every user re-approve permissions; a changed CLI
   call or prompt skill name can break users on other OpenSpec versions. Only
-  this repository's two bundles use the private panel–service protocol, so
+  this repository's bundles use the private panel–service protocol, so
   change it freely.
   Surface potential breakages for these consumers, and any risk mitigation that
   adds code or tests, and let the user choose which to handle. Add handling only
@@ -20,15 +20,21 @@ context: |
   Test seams: extend the existing test file for the layer. Panel and host
   behaviour goes through the fake SDK host, extended for each new SDK call; the
   real CLI is for new CLI output only. Ask before adding a test file or helper.
-  While planning, agree on the change's test seams with the user. Plan tests only
-  at agreed seams.
-  Before settling on an approach, check whether a simpler design meets the requirements.
-  Write planning artifacts with the writing-for-agents skill.
+  Plan tests only at seams agreed with the user.
+  Before settling on an approach, check whether a simpler design meets the
+  requirements.
   Before planning host interaction, read the SDK docs in
   node_modules/@openchamber/sdk/.
   The OpenChamber host and SDK, the OpenSpec CLI and the generated skills in
   .opencode/ are upstream; when a change works around one, design.md names the
   upstream cause.
+
+  Agree classification and scheduling with the user. Use affected_areas for a
+  type label (bug, improvement, feature or maintenance) and an optional release
+  target as a bare full version (e.g. 1.4.0). No version label means unscheduled.
+  Release targets express intent, not implementation, validation, acceptance
+  or shipping. Capture early ideas with a CLI scaffold, meaningful name,
+  concise goal and agreed labels. Link any source issue in the goal.
 
 rules:
   specs:

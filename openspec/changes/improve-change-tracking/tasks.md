@@ -1,5 +1,9 @@
 # Tasks
 
+Target 1.6.0. Reassess this retained plan with the user before implementation or re-enabling Work
+Status. The 1.3.0 feature-flag work is separate; these unchecked tasks are not release blockers for
+that version.
+
 All behavioural regressions use the existing fake SDK host in `test/panel.test.mjs`. Capture the
 expected pre-fix failure for each new or changed behavioural regression before implementing its
 slice, then confirm it passes. Retain already-passing safety checks. Rebuild the panel and status
@@ -66,7 +70,7 @@ test seam.
       and a fresh successful listing restores actions. Retain storage-failure, cache-bound and
       focus/geometry checks; update obsolete session-specific fixture expectations.
 
-## 4. Integrated RC verification
+## 4. Integrated release verification
 
 - [ ] 4.1 Build the installable bundles, run `npm run lint`, `npm run format:check`,
       `npm run typecheck` and the focused status/board-activity panel tests. Inspect the diff to
@@ -77,9 +81,9 @@ test seam.
       linked chats/two rows, Refresh, board play navigation, background completion, deduplication
       and other-worktree exclusion. Record observed behaviour and any check blocked by unavailable
       host/session setup; do not substitute fake-host results for live evidence.
-- [ ] 4.3 Before RC inclusion, run `npm run check` and browser verification in Chromium, Firefox and
-      WebKit using the existing panel, integration and document suites and documented build
-      prerequisites. Report each browser's evidence and any unavailable coverage explicitly.
+- [ ] 4.3 Before release inclusion, run `npm run check` and browser verification in Chromium,
+      Firefox and WebKit using the existing panel, integration and document suites and documented
+      build prerequisites. Report each browser's evidence and any unavailable coverage explicitly.
       Revalidate this change with
       `openspec validate improve-change-tracking --strict --no-interactive`.
 
@@ -87,6 +91,6 @@ test seam.
 
 - Review and verify the implementation against these artefacts before synchronising specs and
   archiving this change.
-- During normal RC use, evaluate whether the automatic checkout overview provides a useful glance
-  view, especially for proposal work. Keep, simplify or remove it based on that experience; no
-  telemetry, manual tracking or cross-worktree expansion is authorised by this experiment.
+- Before implementation, evaluate whether the automatic checkout overview provides a useful glance
+  view, especially for proposal work. Agree whether to keep, simplify or remove it; this retained
+  plan does not authorise telemetry, manual tracking or cross-worktree expansion.

@@ -1,0 +1,10 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  "Use the manifest panel ID for session references and board navigation so deliberately renamed
+  installations refer to themselves. Issue:
+  https://github.com/jaythomasonprojects/openchamber-openspec/issues/11 Proposed fix:
+  https://github.com/jaythomasonprojects/openchamber-openspec/pull/12"
+affected_areas:
+  - bug
+  - 1.4.0

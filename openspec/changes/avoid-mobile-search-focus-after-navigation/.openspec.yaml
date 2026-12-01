@@ -1,0 +1,9 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  "Avoid unnecessary text-input focus after deleting a change or returning to a board without its
+  card on touch devices, while preserving usable focus. Issue:
+  https://github.com/jaythomasonprojects/openchamber-openspec/issues/8"
+affected_areas:
+  - bug
+  - 1.5.0

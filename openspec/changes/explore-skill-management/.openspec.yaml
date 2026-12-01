@@ -1,0 +1,9 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  "Explore Settings controls for configuring and synchronising OpenSpec skills, including the
+  boundary with CLI-owned setup. Running OpenSpec installers is outside this idea. Roadmap:
+  https://github.com/jaythomasonprojects/openchamber-openspec/issues/5"
+affected_areas:
+  - feature
+  - 1.5.0

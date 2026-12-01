@@ -2,8 +2,9 @@
 
 ## Context
 
-See `proposal.md` for motivation and the RC experiment. This design is needed because tracking,
-controller invalidation, navigation and cached identity currently share a chat-scoped context.
+See `proposal.md` for motivation and the 1.6.0 planning target. This retained design needs
+reassessment before implementation or re-enabling Work Status. Tracking, controller invalidation,
+navigation and cached identity currently share a chat-scoped context.
 
 - `src/panel/tracked-change.ts` finds the open session, returns its first valid item and otherwise
   uses an exact worktree-name fallback. `contextKey` includes `sessionId`.
@@ -152,8 +153,8 @@ define vertical slices, each with a failing regression before its behaviour chan
   metadata or add polling to reconstruct missed history.
 - Legacy cached counts cannot supply a complete checkout overview: ignore them and obtain a fresh
   listing rather than adding a cache migration.
-- Utility remains uncertain: keep the RC experiment bounded as recorded in `proposal.md`; evaluate
-  during normal use, without adding telemetry or a new settings toggle.
+- Utility remains uncertain: reassess the glance view as recorded in `proposal.md` before
+  implementation, without adding telemetry or a new settings toggle.
 
 ## Migration Plan
 
@@ -163,5 +164,5 @@ upgrade is required. The optional display cache repopulates from live data.
 
 Before release, run the full project checks and browser verification specified in the tasks.
 Reverting the feature code and rebuilt bundles restores the prior display behaviour without changing
-persisted session links. Keep any decision to remove the feature after RC evaluation separate from
-this implementation.
+persisted session links. Keep the separate release feature-flag work and any decision to remove the
+feature outside this implementation.

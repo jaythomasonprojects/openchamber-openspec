@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-11-30
+goal:
+  Explore using OpenSpec validation when opening change detail to report health as a separate
+  property. Determine how a healthy result should gate readiness.
+affected_areas:
+  - feature
+  - 2.0.0

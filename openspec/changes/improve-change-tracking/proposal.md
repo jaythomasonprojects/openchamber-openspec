@@ -8,6 +8,10 @@ board activity navigation to replace one tracked row with another.
 
 ## What Changes
 
+Target 1.6.0, not the 1.3.0 release candidate. The design and tasks are retained for reassessment,
+not approval to implement or re-enable Work Status. Feature-flag work owns disabling the section for
+1.3.0; agree its future behaviour before applying this plan.
+
 - Show all session-linked active OpenSpec changes in the selected checkout/worktree, once per
   change, regardless of the open chat.
 - Combine linked chats' activity using the existing failed, waiting, running priority.
@@ -41,9 +45,7 @@ None.
 - Visible behaviour changes deliberately: changing chats no longer changes the overview; a worktree
   name alone no longer introduces a row. Display-only cached counts become checkout-scoped; legacy
   session-scoped display entries can be ignored without migration.
-- Include this in the release candidate as an experiment, not a commitment to retain the feature. I
-  usually prepare proposals in the main checkout and implement in separate worktrees, so its
-  practical value may mainly be proposal tracking. The contributor PR prompted the feature, but
-  manual tracking adds friction and I am not yet sold on its long-term usefulness. Try the automatic
-  version during RC use, then decide whether to keep, simplify or remove it. These reservations do
-  not expand the agreed scope.
+- The glance view's usefulness remains uncertain. I usually prepare proposals in the main checkout
+  and implement in separate worktrees, so its practical value may mainly be proposal tracking.
+  Reassess whether to keep, simplify or remove it before implementation. The release target does not
+  accept the retained design or expand its scope.
