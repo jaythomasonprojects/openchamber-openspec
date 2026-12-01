@@ -92,7 +92,8 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
       if (!disposed && generation === epoch) notify("error", `Could not attach ${change}.`);
     } finally {
       picking = false;
-      if (!disposed && generation === epoch) render();
+      // Re-enable choices even if the context reloaded during the pick.
+      if (!disposed) render();
     }
   }
 

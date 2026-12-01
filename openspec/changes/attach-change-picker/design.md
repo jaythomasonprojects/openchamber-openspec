@@ -82,7 +82,11 @@ coarse pointers, rows are 44px high and the search text is 16px, so iOS does not
 - The branch does not commit the generated `panel/attach.js`. The host refuses to install a package
   whose attach page scripts are not built (`missing-build`), so install from the preview branch,
   which commits the bundles, or run `npm run build` first.
-
+- Upstream's `standardise-release-feature-flags` hides Work Status in 1.3.0 by omitting its section
+  contribution. The attach contribution is separate and stays: the link it creates still drives the
+  board's and change view's session activity (`activity.ts`), whose button opens the linked chat. If
+  the attach dialog should follow a release flag too, that change's manifest step would omit
+  `contributes.attach` the same way.
 - The host closes its attach window when it receives the chip. If a host version did not,
   `host.close()` still closes it.
 - The listing is read when the dialog opens. A change created while it is open appears after **Try

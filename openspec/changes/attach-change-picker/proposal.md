@@ -2,10 +2,12 @@
 
 ## Why
 
-A chat is linked to a change only when a board workflow links it, or when the chat's worktree is
-named after the change. A chat in the main checkout, or one started without a workflow, cannot show
-the change it works on in Work Status. The host already has an attach flow for linking items to a
-chat, which also lets the user remove the link later.
+A chat is linked to a change only when a board workflow links it. A chat started without a
+workflow, such as one where the user describes the work in their own words, has no link, so the
+board's session activity never shows it on the change's card, and Work Status falls back to the
+worktree name at best. The host already has an attach flow for linking items to a chat, like GitHub
+issues, which also lets the user remove the link later. The link matters with Work Status hidden by
+a release flag too: board activity and its button to open the chat read the same link.
 
 ## What Changes
 
