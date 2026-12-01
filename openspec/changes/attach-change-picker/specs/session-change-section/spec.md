@@ -23,5 +23,11 @@ the host's context sources remove a link.
 
 #### Scenario: Change attached from the composer
 
-- **WHEN** the user attaches `add-login` from the composer's attach dialog and sends the message
+- **WHEN** the user attaches `add-login` from the composer's attach dialog to a chat with no other
+  change link, and sends the message
 - **THEN** the section shows `add-login` as an automatic link
+
+#### Scenario: Second change attached from the composer
+
+- **WHEN** the chat already links `fix-search` and the user attaches and sends `add-login`
+- **THEN** the chat links both, and the section still shows only the first valid link, `fix-search`

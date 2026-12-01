@@ -27,7 +27,9 @@ extension pins.
   in the session's `openchamber.linked_issues`.
 - Snapshot: `lib/guests/workspace.ts` builds each session's `items` from linked issues of kind
   `guest` whose `providerId` is this extension, as `{ id: identifier, data }`. That is exactly the
-  shape `inferredTracking` and `activity.ts` read, so rc.2 tracks the change after the send.
+  shape `inferredTracking` and `activity.ts` read. After the send, the chat links the change, and
+  Work Status applies rc.2's existing rule: it shows the first valid link, or the worktree name
+  without one.
 - Phone: `renderComposerDialogs.tsx` lists attach guests in the mobile attach sheet, and
   `useComposerReferenceActions.ts` opens a dialog-mode guest in the attach dialog. The SDK's
   `DOCUMENTATION.md` says the sheet lists guests whose panel opts into the phone, and a dialog opens
@@ -72,6 +74,14 @@ closes the dialog. The page fills the dialog: search on top, then a list that sc
 coarse pointers, rows are 44px high and the search text is 16px, so iOS does not zoom.
 
 ## Risks
+
+- A second change attached to a chat that already links another is linked, and board activity shows
+  it, but rc.2's Work Status still shows only the first valid link. Upstream's open
+  `improve-change-tracking` change shows every link; this change waits for it rather than changing
+  Work Status.
+- The branch does not commit the generated `panel/attach.js`. The host refuses to install a package
+  whose attach page scripts are not built (`missing-build`), so install from the preview branch,
+  which commits the bundles, or run `npm run build` first.
 
 - The host closes its attach window when it receives the chip. If a host version did not,
   `host.close()` still closes it.

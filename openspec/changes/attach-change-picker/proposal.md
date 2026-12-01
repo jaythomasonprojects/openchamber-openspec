@@ -15,8 +15,9 @@ chat, which also lets the user remove the link later.
 - The page lists the active changes in the current context that the current chat does not already
   link. It offers search when there is more than one choice, and supports the keyboard.
 - Choosing a change attaches the board's own change item to the composer and closes the dialog. When
-  the user sends the message, the host links the change to the chat. Work Status and board activity
-  then pick it up without changes.
+  the user sends the message, the host links the change to the chat. Board activity and Work Status
+  read the link without changes. Work Status keeps rc.2's rule of showing the first valid link, so a
+  second linked change appears there only once upstream's `improve-change-tracking` lands.
 - Work Status gains no tracking controls. The user removes a link with the host's own control in the
   chat's context sources.
 

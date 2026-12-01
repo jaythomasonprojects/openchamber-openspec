@@ -66,7 +66,7 @@ SHALL show an error toast, keep the dialog open and not retry.
 
 - **WHEN** the user chooses `fix-search`
 - **THEN** the composer gets the `fix-search` change item, the dialog closes, and once the message
-  is sent Work Status tracks `fix-search`
+  is sent the chat links `fix-search`
 
 ### Requirement: Fit the phone
 
