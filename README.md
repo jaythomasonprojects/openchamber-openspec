@@ -82,3 +82,8 @@ Before re-enabling any feature, review its implementation, rebuild with `npm run
 applicable enabled-feature tests and accept its visible behaviour in the development host. Update
 the installation and restart the extension as above. Named disabled-feature test skips do not
 establish acceptance of the retained implementation.
+
+To try a build beside the released extension on the same host, use a separate copy of the checkout.
+Change `openchamber.contributes.panel.id` (and `name`) in its `package.json`, for example to
+`openspec-board-dev`, then run `npm run build` and install that copy. The panel reads its id from
+the manifest, so the copy links its own sessions and opens its own board.

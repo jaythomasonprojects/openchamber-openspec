@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 import test from "node:test";
+import { build } from "esbuild";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
 
 const projectAuthoringDisabled =
@@ -779,6 +781,37 @@ async function withPanel(run) {
     if (failures.length) throw new AggregateError(failures.map((result) => result.reason));
   }
 }
+
+const manifestPath = fileURLToPath(new URL("../package.json", import.meta.url));
+
+test("a build under another manifest panel id references only that id", async () => {
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const releaseId = manifest.openchamber.contributes.panel.id;
+  manifest.openchamber.contributes.panel.id = "side-by-side-copy";
+  const alternateManifest = {
+    name: "alternate-manifest",
+    setup(build) {
+      build.onLoad({ filter: /package\.json$/ }, (args) =>
+        args.path === manifestPath
+          ? { contents: JSON.stringify(manifest), loader: "json" }
+          : undefined,
+      );
+    },
+  };
+  for (const entry of ["src/panel.ts", "src/status.ts"]) {
+    const result = await build({
+      entryPoints: [entry],
+      bundle: true,
+      format: "iife",
+      platform: "browser",
+      write: false,
+      plugins: [alternateManifest],
+    });
+    const text = result.outputFiles[0].text;
+    assert.ok(text.includes('"side-by-side-copy"'), entry);
+    assert.ok(!text.includes(releaseId), `${entry} still names ${releaseId}`);
+  }
+});
 
 test("board card bounds previews and top-aligns natural cards with footers at their own bottoms", async () => {
   await withPanel(async (browser, url) => {

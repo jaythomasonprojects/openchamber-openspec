@@ -1,10 +1,11 @@
 import type { DerivedChange } from "../model.js";
 import { workflowSkills, type Workflow, type ProjectAction } from "./workflow.js";
 import type { Scope } from "./client.js";
+import { PANEL_ID } from "./panel-id.js";
 
 export function changeItem(scope: Scope, change: string) {
   return {
-    providerId: "openspec-board",
+    providerId: PANEL_ID,
     id: change,
     title: change,
     url: "https://openspec.dev/docs/quickstart",
