@@ -14,6 +14,7 @@ import { activityState } from "./activity.js";
 import { tooltip, setTooltips } from "./tooltips.js";
 import { createIcon } from "./button-icon.js";
 import { createNotifier, mountIconButton } from "./presentation.js";
+import { PANEL_ID } from "./panel-id.js";
 
 type Row = DisplayRow & { live: boolean };
 
@@ -139,7 +140,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           return;
         }
       }
-      await host.openSurface("plugin:openspec-board");
+      await host.openSurface(`plugin:${PANEL_ID}`);
     } catch (caught) {
       await cancel();
       if (valid())

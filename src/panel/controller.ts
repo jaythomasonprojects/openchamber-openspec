@@ -35,6 +35,7 @@ import type { MetadataField } from "./metadata-view.js";
 import { mountSettings } from "./settings-view.js";
 import { mountSetupDialog } from "./setup-dialog.js";
 import { createNotifier } from "./presentation.js";
+import { PANEL_ID } from "./panel-id.js";
 
 export { changeItem } from "./prompts.js";
 
@@ -49,7 +50,7 @@ function projectItem(scope: Scope, workflow: ProjectWorkflow, title: string) {
       "Project workflow scope exceeds the snapshot size bound. No creation was requested.",
     );
   return {
-    providerId: "openspec-board",
+    providerId: PANEL_ID,
     id: `project:${workflow}:${identityHash(JSON.stringify([scope.directory, scope.root, scope.planning]))}`,
     title,
     url: "https://openspec.dev/docs/quickstart",
@@ -1125,7 +1126,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     render();
     try {
       const result = await host.startSession({
-        providerId: "openspec-board",
+        providerId: PANEL_ID,
         id: "archive-all",
         title: "Archive completed OpenSpec changes",
         url: "https://openspec.dev/docs/quickstart",
