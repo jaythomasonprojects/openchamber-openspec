@@ -90,3 +90,20 @@ SDK field internals remain unchanged.
       record limitations, and leave the review instance on port 57126 available for user testing.
       Keep other review instances untouched and do not run the full suite for this non-release
       follow-up.
+
+## 8. Review follow-up: visible selected-tab focus
+
+- [x] 8.1 Extend the existing grouped-tab `withPanel` case in `test/panel.test.mjs` to compare
+      selected tabs' unfocused and keyboard-focused appearance in Change and Project. Implement the
+      narrow selected-tab focus rule from the design, retaining SDK tab geometry, horizontal
+      scrolling and mounted focus. Build/typecheck, then update/reinstall and disable/enable the
+      extension in an isolated loopback host and confirm Enabled. Show the focus treatment for
+      explicit visual approval before automated runs. After approval, confirm the appearance
+      assertion fails on the baseline for the missing focus fill and passes on the candidate.
+- [x] 8.2 After visual approval, run the affected existing tab/workflow cases in Chromium, Firefox
+      and WebKit at narrow widths, larger text sizes and both themes. Include
+      `standardise-board-cards` task 3.1's corrected long-custom-tab case and run the complete
+      Chromium panel suite to confirm the release-blocking failure is gone. Record commands,
+      results, baseline evidence and unavailable coverage in the verification record. Rebuild the
+      tracked panel bundle, run typecheck and changed-file lint/format checks, and leave unrelated
+      source, services and review hosts untouched. This is not a full release check.

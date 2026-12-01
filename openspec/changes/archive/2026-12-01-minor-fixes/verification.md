@@ -184,3 +184,66 @@ input's accessible name remains `Add label`. The panel bundle was rebuilt. Befor
 `npm run typecheck`, `npm run lint`, `npm run format:check` and the 17-case follow-up selection plus
 `approved stacked metadata keeps` passed (18/18 Chromium cases). The review host was stopped for
 branch/worktree cleanup without changing the other Docker hosts.
+
+## Review follow-up: tab focus and compact-card test
+
+The review of `v1.3.0-rc.1..e74dfbd` found a stale direct-card workflow assertion and invisible
+keyboard focus on selected artefact tabs. The approved follow-up updates the long-custom-tab case
+for Primary + More and preserves the SDK's keyboard-focus fill through a scoped CSS rule. The
+selected tracked-tab background in SDK 2.7.3 resets its generic focus fill; the adaptation keeps
+native padding, borders, shadows and radii intact.
+
+The planning revisions were approved before implementation. The candidate was built, installed from
+`/extension` in the isolated loopback host on port 57125, disabled/enabled and confirmed Enabled.
+Change and Project screenshots showed selected tabs with and without keyboard focus. The user
+explicitly approved those visuals before automated follow-up checks. The live inspection created no
+sessions or worktrees and did not change the installed local extension.
+
+Baseline evidence:
+
+- The unmodified Chromium panel suite at `e74dfbd` failed at the long-custom-tab case's
+  `["Propose", "Explore"]` card expectation, before its tab assertions ran:
+  `/tmp/opencode/review-e74dfbd-panel.log`.
+- A disposable snapshot of `e74dfbd` at `/tmp/opencode/review-fixes-e74dfbd-baseline`, with the
+  candidate test file and shared unchanged dependencies, failed the new appearance assertion: the
+  focused and unfocused selected tab both had `background-image: none`. Command:
+  `node --test --test-name-pattern='counted artefact tabs sit' test/panel.test.mjs`, after
+  `npm run build:panel`. Log: `/tmp/opencode/review-fixes-baseline-focus.log`.
+
+Candidate commands:
+
+```bash
+npm run build:panel
+npm run typecheck
+npm run lint
+npx prettier --check panel/index.html test/panel.test.mjs openspec/changes/minor-fixes/design.md openspec/changes/minor-fixes/tasks.md openspec/changes/minor-fixes/verification.md openspec/changes/standardise-board-cards/tasks.md
+pattern='board card|counted artefact tabs|long custom tabs|workflows split every stage|detail back and standalone|approved Change order|hides unfinished entry'
+OPENSPEC_TEST_BROWSER=chromium node --test --test-name-pattern="$pattern" test/panel.test.mjs
+OPENSPEC_TEST_BROWSER=firefox node --test --test-name-pattern="$pattern" test/panel.test.mjs
+node --test test/panel.test.mjs
+openspec validate standardise-board-cards --strict
+openspec validate minor-fixes --strict
+git diff --check
+```
+
+The focused selection passed 13/13 in Chromium and Firefox. WebKit passed the same 13/13 in
+`mcr.microsoft.com/playwright:v1.63.0-noble`, with `OPENSPEC_TEST_BROWSER=webkit`, isolated HOME,
+read-only checkout/dependencies and no network access. The appearance case checks both document
+views at 320px with 14px/20px interface text in dark and light themes, visible fill differences and
+retained keyboard focus. Existing cases retain horizontal tab scrolling, fallback Tasks, workflow
+menus and native control geometry.
+
+The complete Chromium panel suite passed: 205 tests, 188 passed, zero failures and 17 existing
+feature-gated skips. Build, typecheck, source lint, changed-file formatting, strict validation and
+diff checks passed. The tracked panel bundle was rebuilt without content changes; status/service
+bundles, dependencies, permissions and CLI behaviour are unchanged.
+
+Evidence:
+
+- `/tmp/opencode/review-fixes-{chromium,firefox,webkit}-focused.log`
+- `/tmp/opencode/review-fixes-chromium-panel.log`
+- `/tmp/opencode/review-fixes-{detail,project-page}-{unfocused,focused,full}.png`
+- `/tmp/opencode/review-fixes-live.py` (visual capture, not a new automated test seam)
+
+The isolated review container `openspec-review-fixes` is stopped. Other hosts are unchanged. No full
+`npm run check`, release-platform verification, commit, push, archive or release was performed.

@@ -61,6 +61,14 @@ verification.
       report anything not verified. Do not change service bundles, dependencies, manifest
       permissions or CLI behaviour for this presentation-only change.
 
+## 3. Review regression follow-up
+
+- [x] 3.1 In the existing `withPanel` long-custom-tab case in `test/panel.test.mjs`, replace the
+      superseded direct-card workflow expectation with Propose as the only primary action and
+      Explore available through More. Retain the subsequent overflowing-tab and fallback-Tasks
+      assertions. After visual approval of the combined candidate with `minor-fixes` task 8.1,
+      confirm the recorded stale-expectation failure becomes a focused pass at the same panel seam.
+
 ## Verification evidence
 
 - The top-aligned development-host presentation and matching planning edits received explicit visual
@@ -88,6 +96,12 @@ verification.
   each browser, with no failures and one existing project-authoring feature-gate skip. Filter and
   logs: `/tmp/opencode/cards-merge-pattern.txt` and
   `/tmp/opencode/cards-merge-{chromium,firefox,webkit}.log`.
+- Review follow-up: the long-custom-tab case retains its overflow/fallback-Tasks assertions and
+  checks Explore through More. Its stale direct-button expectation failed in the review at
+  `e74dfbd`; the corrected case passed in all three browsers. The combined follow-up passed 13/13
+  focused cases per browser and the Chromium panel suite passed 188 cases with no failures and 17
+  existing skips. Evidence: `openspec/changes/minor-fixes/verification.md`, review-follow-up
+  section.
 
 ## Workflow follow-up
 

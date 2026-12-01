@@ -35,15 +35,19 @@ the percentage and progress bar.
 - **WHEN** this feature is used within its applicable release scope
 - **THEN** the following constraints apply:
 
-The title SHALL fill the remaining width and remain vertically centred. The row SHALL share the
-Change view's title-row centring and minimum title height, using the same SDK small ghost activity
-button. Its button slot SHALL remain reserved, invisible and non-focusable while idle, so activity
-changes cannot alter wrapping or card height. No card-specific button dimensions or margin SHALL be
-added. In the change view, the icon SHALL sit directly after the copy button, before the
-always-rightmost stage badge, when a linked session is active. Showing or hiding it SHALL not move
-the stage badge. The icon SHALL be a green play while a session is running or retrying, a yellow
-pause while one waits for a question or permission answer, and a red alert after a session's last
-turn failed. With no active linked session, nothing SHALL show.
+The title SHALL fill the remaining width and remain vertically centred within the card's
+content-sized title row, up to two visible title lines. The row SHALL accommodate the native
+activity button height without reserving two lines for a short title. It SHALL use the same SDK
+small ghost activity button as Change, while Change SHALL retain its existing title-row geometry.
+The card button slot SHALL remain reserved, invisible and non-focusable while idle, so activity
+changes cannot alter wrapping or card height. No card-specific activity-button dimensions or margin
+SHALL be added.
+
+In the change view, the icon SHALL sit directly after the copy button, before the always-rightmost
+stage badge, when a linked session is active. Showing or hiding it SHALL not move the stage badge.
+The icon SHALL be a green play while a session is running or retrying, a yellow pause while one
+waits for a question or permission answer, and a red alert after a session's last turn failed. With
+no active linked session, nothing SHALL show.
 
 #### Scenario: Running session
 

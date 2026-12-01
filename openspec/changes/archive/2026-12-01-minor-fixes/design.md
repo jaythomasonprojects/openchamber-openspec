@@ -15,9 +15,10 @@ Change footer's gap applies outside the unstyled group container. Work Status mo
 small buttons and overrides their dimensions in `panel/status.html`; the panel already has a shared
 `mountIconButton` using SDK small ghost buttons.
 
-The SDK drawing kit supplies controls, not document-screen layouts. No upstream defect is
-established: the identified geometry overrides belong to this extension. Native sticky positioning
-is sufficient; no host or SDK workaround is planned.
+The SDK drawing kit supplies controls, not document-screen layouts. The geometry overrides belong to
+this extension, and native sticky positioning is sufficient. SDK 2.7.3 has a confirmed focus-style
+conflict: its selected tracked-tab background resets the generic keyboard-focus fill. The tab-focus
+adaptation below addresses that conflict without changing native geometry or the SDK.
 
 ## Goals / Non-Goals
 
@@ -56,6 +57,18 @@ Account for the restored track padding in the shared layout's declarative sizing
 short/loading tab switches in both views. Do not add measurement observers or scroll synchronisers.
 If the border remains clipped, pause for visual inspection before adding further CSS; the identified
 cause is provisional.
+
+For keyboard focus, keep the SDK's native hover-coloured gradient fill through one narrowly scoped
+selected-tab `:focus-visible` rule in `panel/index.html`, shared by Change and Project. Its
+specificity must exceed the SDK's selected tracked-tab background rule. Preserve tab padding,
+borders, shadows, radii and horizontal scrolling. This adapts the confirmed SDK cascade conflict; it
+does not introduce another focus design.
+
+At the existing `withPanel` seam, compare the selected tab's rendered appearance before and after
+keyboard focus in both views, including light/dark themes, narrow widths and larger text. Matching
+`:focus-visible` alone is insufficient: the focus fill must visibly differ from the unfocused
+selected state. Build/typecheck and deploy the candidate for visual approval before automated
+follow-up runs; obtain baseline-failure and candidate-pass evidence after approval.
 
 ### Let shared parent groups own field and section spacing
 
