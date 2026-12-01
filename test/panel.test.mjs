@@ -5973,12 +5973,13 @@ test("panel harness fails on an uncaught asynchronous browser error", async () =
     withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
+      const pageError = page.waitForEvent("pageerror", { timeout: 5_000 });
       await page.evaluate(() =>
         setTimeout(() => {
           throw new Error("deliberate panel probe");
         }, 0),
       );
-      await page.waitForTimeout(60);
+      await pageError;
       await page.close();
     }),
     /deliberate panel probe/,
