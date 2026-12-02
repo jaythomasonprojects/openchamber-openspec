@@ -1,0 +1,9 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  Stabilise the Project tab scoped-read assertion by waiting for initial fixture requests without
+  weakening duplicate-read coverage.
+affected_areas:
+  - bug
+  - 1.4.0
+skip_specs: true

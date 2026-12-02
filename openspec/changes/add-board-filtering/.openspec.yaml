@@ -3,4 +3,4 @@ created: 2026-12-01
 goal: Capture deferred Board filtering and resolve behaviour questions before implementation.
 affected_areas:
   - feature
-  - 1.4.0
+  - 1.5.0

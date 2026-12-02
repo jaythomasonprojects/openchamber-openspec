@@ -1,0 +1,10 @@
+schema: spec-driven
+created: 2026-12-02
+goal:
+  "Adopt Daniel's profile-aware workflow actions for 1.4.0, without profile editing or skill
+  synchronisation controls. Issue:
+  https://github.com/jaythomasonprojects/openchamber-openspec/issues/13 Proposed implementation:
+  https://github.com/jaythomasonprojects/openchamber-openspec/pull/14"
+affected_areas:
+  - improvement
+  - 1.4.0
