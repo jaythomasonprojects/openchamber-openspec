@@ -12,6 +12,8 @@ export interface ClosedFrame {
 }
 
 export interface DeviceLayout {
+  /** An open keyboard already covers the home indicator, even when host resizing removes overlap. */
+  readonly insetBottom: number;
   readonly keyboard: number;
   readonly closed: ClosedFrame;
 }
@@ -21,7 +23,7 @@ const SHRINK_TOLERANCE = 2;
 
 /** Calculates the keyboard overlap not already removed by the host's frame resize. */
 export function deviceLayout(
-  device: Pick<HostDevice, "keyboard"> | undefined,
+  device: Pick<HostDevice, "keyboard" | "insets"> | undefined,
   frame: FrameSize,
   closed: ClosedFrame,
 ): DeviceLayout {
@@ -30,6 +32,7 @@ export function deviceLayout(
   const tallest = sameWidth(closed.tallest);
   if (keyboard === 0) {
     return {
+      insetBottom: Math.max(0, device?.insets.bottom ?? 0),
       keyboard: 0,
       closed: {
         tallest: tallest && tallest.height > frame.height ? tallest : frame,
@@ -44,6 +47,7 @@ export function deviceLayout(
   const reference = unexplained >= keyboard - SHRINK_TOLERANCE ? tallest : latest;
   const shrunk = reference ? Math.max(0, reference.height - frame.height) : 0;
   return {
+    insetBottom: 0,
     keyboard: Math.max(0, keyboard - shrunk),
     closed: { tallest: reference, latest: reference },
   };
@@ -52,7 +56,11 @@ export function deviceLayout(
 /** Owns device layout updates from ready reports and frame resizes. */
 export function mountDevice() {
   let device: HostDevice | undefined;
-  let layout: DeviceLayout = { keyboard: 0, closed: { tallest: null, latest: null } };
+  let layout: DeviceLayout = {
+    insetBottom: 0,
+    keyboard: 0,
+    closed: { tallest: null, latest: null },
+  };
   function apply() {
     layout = deviceLayout(
       device,
@@ -60,6 +68,7 @@ export function mountDevice() {
       layout.closed,
     );
     document.documentElement.style.setProperty("--oc-keyboard", `${layout.keyboard}px`);
+    document.documentElement.style.setProperty("--oc-inset-bottom", `${layout.insetBottom}px`);
   }
   window.addEventListener("resize", apply);
   return {

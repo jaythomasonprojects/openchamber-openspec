@@ -345,10 +345,10 @@ function hostHtml(status = false) {
       ready.device = { formFactor, pointer, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: 0 };
       __surface(ready.surface);
     };
-    window.__keyboard = keyboard => {
+    window.__keyboard = (keyboard, bottom = 34) => {
       if (keyboard === null) delete ready.device;
       else ready.device = { formFactor: "phone", pointer: "coarse",
-        insets: { top: 47, right: 0, bottom: 34, left: 0 }, keyboard };
+        insets: { top: 47, right: 0, bottom, left: 0 }, keyboard };
       __surface(ready.surface);
     };
     window.__fontSize = value => { ready.theme.tokens.fontSize = value; __surface(ready.surface); };
@@ -746,6 +746,424 @@ const { deviceLayout } = await import(
   `data:text/javascript;base64,${Buffer.from(deviceBundle.outputFiles[0].text).toString("base64")}`
 );
 
+test("safe-area mapping uses the reported keyboard, not remaining overlap", () => {
+  const closed = { tallest: { width: 390, height: 844 }, latest: { width: 390, height: 844 } };
+  for (const [keyboard, bottom, expected] of [
+    [0, 34, 34],
+    [0, -1, 0],
+    [0, 0, 0],
+    [336, 34, 0],
+  ]) {
+    assert.equal(
+      deviceLayout({ keyboard, insets: { bottom } }, { width: 390, height: 508 }, closed)
+        .insetBottom,
+      expected,
+    );
+  }
+  assert.equal(deviceLayout(undefined, { width: 390, height: 844 }, closed).insetBottom, 0);
+});
+
+test("safe-area footer updates in place without reads, scroll or focus loss", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() =>
+      __document(
+        "proposal.md",
+        "# First version of proposal\n\n" + "Reading position paragraph.\n\n".repeat(80),
+      ),
+    );
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    await panel.getByText("First version of proposal").waitFor();
+    const refresh = panel
+      .locator(".detail-footer")
+      .getByRole("button", { name: "Refresh", exact: true });
+    await refresh.focus();
+    const retained = await refresh.elementHandle();
+    const scroll = panel.locator(".detail .view-scroll");
+    await scroll.evaluate((node) => {
+      node.scrollTop = 20;
+    });
+    const position = await scroll.evaluate((node) => node.scrollTop);
+    assert.ok(position > 0, "the document has a reading position to preserve");
+    const reads = await page.evaluate(
+      () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
+    );
+    for (const [keyboard, bottom, expected] of [
+      [0, 34, 46],
+      [336, 34, 12],
+      [0, 20, 32],
+      [0, 0, 12],
+      [null, 34, 12],
+    ]) {
+      await page.evaluate(([keyboard, bottom]) => __keyboard(keyboard, bottom), [keyboard, bottom]);
+      await panel
+        .locator(".detail-footer")
+        .evaluate((node) => new Promise((resolve) => requestAnimationFrame(() => resolve(node))));
+      assert.equal(
+        await panel
+          .locator(".detail-footer")
+          .evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom)),
+        expected,
+      );
+      assert.equal(
+        await panel
+          .locator(".detail-footer")
+          .evaluate((node) => parseFloat(getComputedStyle(node).paddingTop)),
+        12,
+      );
+      assert.equal(
+        await retained.evaluate((node) => node.isConnected && node === document.activeElement),
+        true,
+      );
+      assert.equal(await scroll.evaluate((node) => node.scrollTop), position);
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
+        ),
+        reads,
+      );
+    }
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    await panel.getByRole("button", { name: "New change", exact: true }).click();
+    const dialog = panel.locator("dialog[open]");
+    const input = dialog.getByLabel("Change name", { exact: true });
+    await input.fill("retained-draft");
+    await input.evaluate((node) => node.setSelectionRange(2, 7));
+    const field = await input.elementHandle();
+    await page.setViewportSize({ width: 320, height: 508 });
+    await page.evaluate(() => __keyboard(200));
+    await panel.locator('html[style*="--oc-keyboard: 200px"]').waitFor();
+    await dialog.evaluate((node) => {
+      node.scrollTop = 20;
+    });
+    let dialogScroll = await dialog.evaluate((node) => node.scrollTop);
+    assert.ok(dialogScroll > 0, "the constrained dialogue remains scrollable");
+    const combinedReads = await page.evaluate(
+      () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
+    );
+    for (const [keyboard, bottom] of [
+      [210, 34],
+      [200, 20],
+      [200, 0],
+      [0, 34],
+      [200, 34],
+    ]) {
+      await page.evaluate(([keyboard, bottom]) => __keyboard(keyboard, bottom), [keyboard, bottom]);
+      await panel
+        .locator("html")
+        .evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+      assert.deepEqual(
+        await field.evaluate((node) => ({
+          connected: node.isConnected,
+          focused: node === document.activeElement,
+          value: node.value,
+          start: node.selectionStart,
+          end: node.selectionEnd,
+        })),
+        { connected: true, focused: true, value: "retained-draft", start: 2, end: 7 },
+      );
+      // Closing the keyboard can remove the scroll range, but must not reset a retained range.
+      dialogScroll = await dialog.evaluate(
+        (node, previous) => Math.min(previous, node.scrollHeight - node.clientHeight),
+        dialogScroll,
+      );
+      assert.equal(await dialog.evaluate((node) => node.scrollTop), dialogScroll);
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
+        ),
+        combinedReads,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await page.close();
+  });
+});
+
+// Prose links are not standalone controls. Collapsed Add label fields are revealed by their box.
+function smallTouchTargets() {
+  const selector =
+    'button,a[href],input:not([type=hidden]),textarea,select,summary,[role="button"],[role="tab"],[role="switch"],[role="menuitem"],[role="option"],[role="checkbox"],[tabindex]:not([tabindex="-1"])';
+  const modal = document.querySelector("dialog:modal");
+  return [...(modal ?? document).querySelectorAll(selector)]
+    .filter(
+      (node) =>
+        !node.closest(".document-content p, .document-content li, .document-content td") &&
+        node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+    )
+    .flatMap((node) => {
+      const field = node.closest(".metadata-label-box > .oc-sdk-field");
+      if (field && field.getBoundingClientRect().height === 0) return [];
+      let { left, top, right, bottom } = node.getBoundingClientRect();
+      // Reachable scrolling content is not permanently clipped. Hidden/clip ancestors are.
+      for (let box = node.parentElement; box; box = box.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(box);
+        if ([overflowX, overflowY].some((value) => value === "auto" || value === "scroll")) break;
+        const clip = box.getBoundingClientRect();
+        if (["hidden", "clip"].includes(overflowX)) {
+          left = Math.max(left, clip.left);
+          right = Math.min(right, clip.right);
+        }
+        if (["hidden", "clip"].includes(overflowY)) {
+          top = Math.max(top, clip.top);
+          bottom = Math.min(bottom, clip.bottom);
+        }
+      }
+      const width = Math.max(0, right - left),
+        height = Math.max(0, bottom - top);
+      if (width >= 43.5 && height >= 43.5) return [];
+      const name =
+        node.getAttribute("aria-label") ||
+        node.textContent.trim().slice(0, 30) ||
+        node.getAttribute("placeholder") ||
+        node.className;
+      return [`${node.tagName.toLowerCase()} "${name}" ${Math.round(width)}x${Math.round(height)}`];
+    });
+}
+
+test("coarse pointers give every visible control in the main views and dialogues a 44px touch target", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const small = {};
+    const sweep = async (view) => {
+      await panel.locator("html").evaluate(async () => {
+        await Promise.all(
+          document
+            .getAnimations()
+            .filter((animation) => animation.effect.getTiming().iterations !== Infinity)
+            .map((animation) => animation.finished.catch(() => {})),
+        );
+      });
+      const found = await panel.locator("html").evaluate(smallTouchTargets);
+      if (found.length) small[view] = found;
+    };
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __areas("first-change", ["alpha", "beta"]);
+      __archived([
+        { id: "2026-01-01-old", goal: "Old", affectedAreas: [], completedTasks: 1, totalTasks: 1 },
+      ]);
+      __addChanges([{ id: "done-change", goal: "Done", completedTasks: 2, totalTasks: 2 }]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator(".area-label").first().waitFor();
+    await panel
+      .locator(".change-card")
+      .filter({ hasText: "first-change" })
+      .getByRole("button", { name: "Apply", exact: true })
+      .click();
+    await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
+    await page.evaluate(() =>
+      __sessions([
+        {
+          id: "touch-activity",
+          title: "Working",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "running",
+          outcome: null,
+          items: [__requests.find((item) => item.path === "attach").body],
+        },
+      ]),
+    );
+    await panel.getByRole("button", { name: "Running: Working", exact: true }).waitFor();
+    await sweep("board");
+    await panel.getByRole("searchbox", { name: "Search changes" }).fill("change");
+    await sweep("board-search");
+    await panel.getByRole("searchbox", { name: "Search changes" }).fill("");
+    await panel.locator(".change-card").first().getByRole("button", { name: "More" }).click();
+    await panel.getByRole("menuitem").first().waitFor();
+    await sweep("board-menu");
+    await page.keyboard.press("Escape");
+    for (const [name, view] of [
+      ["New change", "create"],
+      ["Archive all", "archive-all"],
+      ["Settings", "settings"],
+    ]) {
+      await panel.getByRole("button", { name, exact: true }).click();
+      await panel.locator("dialog[open]").waitFor();
+      await sweep(view);
+      await page.keyboard.press("Escape");
+    }
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    await panel.getByText("First version of proposal").waitFor();
+    await sweep("detail");
+    await panel.getByRole("tab", { name: /^Specs/ }).click();
+    await panel.locator("summary").filter({ hasText: "specs/1.md" }).click();
+    await panel.getByText("Content of specs/1.md").waitFor();
+    await sweep("detail-specs");
+    await panel.getByRole("tab", { name: /^Tasks/ }).click();
+    await sweep("detail-tasks");
+    await panel.locator(".view-footer .oc-sdk-menu > button").last().click();
+    await panel.getByRole("menuitem").first().waitFor();
+    await sweep("detail-menu");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Delete change", exact: true }).click();
+    await panel.locator("dialog[open]").waitFor();
+    await sweep("delete");
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    await panel.getByRole("button", { name: "done-change", exact: true }).click();
+    await panel.getByRole("button", { name: "Archive", exact: true }).waitFor();
+    await sweep("done-detail");
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    await panel.getByRole("button", { name: /^Archived/ }).click();
+    await sweep("board-archived-open");
+    await panel.getByRole("button", { name: "2026-01-01-old", exact: true }).click();
+    await panel.getByRole("button", { name: "Back to changes" }).waitFor();
+    await sweep("archived-detail");
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    await panel.getByRole("tab", { name: "Config" }).waitFor();
+    await sweep("project");
+    await panel.getByRole("tab", { name: /^Specs/ }).click();
+    await panel.locator(".project-page summary").filter({ hasText: "search" }).click();
+    await panel.getByText("Project requirements").first().waitFor();
+    await sweep("project-specs");
+    assert.deepEqual(small, {});
+    await page.close();
+  });
+});
+
+test("coarse narrow typography retains targets, split joins, scrolling tabs and document ends", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    await panel.getByText("First version of proposal").waitFor();
+    const more = panel.locator(".detail-footer").getByRole("button", { name: "More", exact: true });
+    const retained = await more.elementHandle();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const fontSize of [14, 16, 20]) {
+        await page.evaluate((size) => __fontSize(`${size}px`), fontSize);
+        await panel.locator(`html[style*="font-size: ${fontSize}px"]`).waitFor();
+        await more.focus();
+        assert.deepEqual(
+          await panel.locator("html").evaluate(smallTouchTargets),
+          [],
+          `${width}/${fontSize}`,
+        );
+        assert.equal(
+          await retained.evaluate((node) => node.isConnected && node === document.activeElement),
+          true,
+        );
+        assert.equal(
+          await panel.locator("html").evaluate((node) => node.scrollWidth <= node.clientWidth),
+          true,
+        );
+        assert.equal(
+          await panel.locator(".detail-footer").evaluate((node) =>
+            [...node.querySelectorAll(".workflow-button")].every((group) => {
+              const [main, arrow] = group.querySelectorAll("button");
+              return (
+                Math.abs(main.getBoundingClientRect().right - arrow.getBoundingClientRect().left) <
+                1
+              );
+            }),
+          ),
+          true,
+        );
+        const tabs = panel.getByRole("tab");
+        for (const tab of await tabs.all()) {
+          await tab.click();
+          assert.equal(await tab.getAttribute("aria-selected"), "true");
+          await tab.evaluate((node) =>
+            node.scrollIntoView({ block: "nearest", inline: "nearest" }),
+          );
+          assert.equal(
+            await tab.evaluate((node) => {
+              const rect = node.getBoundingClientRect(),
+                parent = node.parentElement.getBoundingClientRect();
+              return rect.left >= parent.left - 1 && rect.right <= parent.right + 1;
+            }),
+            true,
+          );
+        }
+        await panel.getByRole("tab", { name: /^Specs/ }).click();
+        const summary = panel.locator("summary").filter({ hasText: "specs/1.md" });
+        if (!(await summary.evaluate((node) => node.parentElement.open))) await summary.click();
+        await panel.getByText("Content of specs/1.md").waitFor();
+        await summary.focus();
+        assert.deepEqual(await panel.locator("html").evaluate(smallTouchTargets), []);
+        await panel.locator(".detail .view-scroll").evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+        assert.equal(
+          await panel
+            .getByText("Content of specs/1.md")
+            .evaluate(
+              (node) =>
+                node.getBoundingClientRect().bottom <=
+                document.querySelector(".detail-footer").getBoundingClientRect().top + 1,
+            ),
+          true,
+        );
+        await panel.getByRole("tab", { name: /^Proposal/ }).click();
+      }
+    }
+    await panel.getByRole("button", { name: "Back to changes" }).click();
+    for (const view of ["board", "project"]) {
+      if (view === "project") {
+        await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+        await panel.getByRole("tab", { name: "Config", exact: true }).waitFor();
+      }
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const fontSize of [14, 16, 20]) {
+          await page.evaluate((size) => __fontSize(`${size}px`), fontSize);
+          await panel.locator(`html[style*="font-size: ${fontSize}px"]`).waitFor();
+          assert.deepEqual(
+            await panel.locator("html").evaluate(smallTouchTargets),
+            [],
+            `${view}/${width}/${fontSize}`,
+          );
+          assert.equal(
+            await panel.locator("html").evaluate((node) => node.scrollWidth <= node.clientWidth),
+            true,
+          );
+          if (view === "project") {
+            await panel.getByRole("tab", { name: /^Specs/ }).click();
+            const summary = panel.locator(".project-page summary").filter({ hasText: "search" });
+            if (!(await summary.evaluate((node) => node.parentElement.open))) await summary.click();
+            await panel.getByText("Project requirements").first().waitFor();
+            assert.deepEqual(await panel.locator("html").evaluate(smallTouchTargets), []);
+            await panel.locator(".project-page .view-scroll").evaluate((node) => {
+              node.scrollTop = node.scrollHeight;
+            });
+            assert.equal(
+              await panel
+                .getByText("Project requirements")
+                .first()
+                .evaluate(
+                  (node) =>
+                    node.getBoundingClientRect().bottom <=
+                    document.querySelector(".project-page .view-footer").getBoundingClientRect()
+                      .top +
+                      1,
+                ),
+              true,
+            );
+            await panel.getByRole("tab", { name: "Config", exact: true }).click();
+          }
+        }
+      }
+    }
+    await page.close();
+  });
+});
+
 for (const [name, steps, expected] of [
   [
     "full height",
@@ -813,7 +1231,9 @@ for (const [name, steps, expected] of [
     let keyboard;
     for (const [reported, width, height] of steps)
       ({ closed, keyboard } = deviceLayout(
-        reported === undefined ? undefined : { keyboard: reported },
+        reported === undefined
+          ? undefined
+          : { keyboard: reported, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
         { width, height },
         closed,
       ));
@@ -5247,7 +5667,8 @@ test("SDK host interface size scales native board controls and keeps busy icons 
           fontSize + "px",
         );
         const before = await refresh.boundingBox();
-        assert.ok(Math.abs(before.height - ((hasTouch ? 36 : 28) * fontSize) / 14) < 0.05);
+        const native = ((hasTouch ? 36 : 28) * fontSize) / 14;
+        assert.ok(Math.abs(before.height - (hasTouch ? Math.max(44, native) : native)) < 0.05);
         assert.equal(
           await refresh.locator("svg").evaluate((node) => node.getBoundingClientRect().width),
           fontSize,
@@ -10748,13 +11169,13 @@ test("workflows retain current and new-chat launches with worktrees only for App
         });
         assert.equal(geometry.gap, width <= 640 ? "4px" : "6px");
         assert.equal(geometry.joined, true);
-        assert.equal(geometry.rows, 1);
+        if (!hasTouch || width > 640) assert.equal(geometry.rows, 1);
         assert.equal(
           await footer
             .locator("button")
             .first()
             .evaluate((n) => n.getBoundingClientRect().height),
-          hasTouch ? 36 : 28,
+          hasTouch ? 44 : 28,
         );
       }
       await page.evaluate(() => __fontSize("20px"));

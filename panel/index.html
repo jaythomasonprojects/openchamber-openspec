@@ -438,7 +438,7 @@
       .view-footer {
         position: relative;
         flex: none;
-        padding: 12px 16px;
+        padding: 12px 16px calc(12px + var(--oc-inset-bottom, 0px));
       }
       .view-footer::before {
         content: "";
@@ -538,11 +538,41 @@
       }
       @media (pointer: coarse) {
         .document-tab-panel {
-          min-height: calc(100% - (40rem / 14) - 8px);
+          min-height: calc(100% - max(48px, 40rem / 14) - 8px);
         }
         .metadata-chips,
         .metadata-chips > span {
-          min-height: calc(40rem / 14);
+          min-height: max(44px, 40rem / 14);
+        }
+        /* The unused #root raises specificity above SDK sizing, including modal controls
+           mounted outside #root. Minima retain larger host typography. */
+        :is(body, #root)
+          :is(
+            button,
+            summary,
+            input:not([type="checkbox"], [type="radio"]),
+            textarea,
+            [role="tab"],
+            [role="switch"],
+            [role="menuitem"],
+            [role="option"]
+          ) {
+          min-height: 44px;
+        }
+        :is(body, #root) :is(button, [role="tab"], [role="switch"]) {
+          min-width: 44px;
+        }
+        .board-search .oc-sdk-search .oc-sdk-input {
+          padding-right: 44px;
+        }
+        .document-panel details:not(.single-document) > summary {
+          align-content: center;
+        }
+        .document-panel details:not(.single-document) {
+          padding-block: 0;
+        }
+        .document-panel details:not(.single-document)[open] {
+          padding-bottom: 9px;
         }
       }
       .refresh-time {

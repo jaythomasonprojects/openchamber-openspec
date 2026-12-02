@@ -11501,6 +11501,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const tallest = sameWidth(closed.tallest);
     if (keyboard === 0) {
       return {
+        insetBottom: Math.max(0, device2?.insets.bottom ?? 0),
         keyboard: 0,
         closed: {
           tallest: tallest && tallest.height > frame.height ? tallest : frame,
@@ -11513,13 +11514,18 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const reference = unexplained >= keyboard - SHRINK_TOLERANCE ? tallest : latest;
     const shrunk = reference ? Math.max(0, reference.height - frame.height) : 0;
     return {
+      insetBottom: 0,
       keyboard: Math.max(0, keyboard - shrunk),
       closed: { tallest: reference, latest: reference }
     };
   }
   function mountDevice() {
     let device2;
-    let layout = { keyboard: 0, closed: { tallest: null, latest: null } };
+    let layout = {
+      insetBottom: 0,
+      keyboard: 0,
+      closed: { tallest: null, latest: null }
+    };
     function apply3() {
       layout = deviceLayout(
         device2,
@@ -11527,6 +11533,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         layout.closed
       );
       document.documentElement.style.setProperty("--oc-keyboard", `${layout.keyboard}px`);
+      document.documentElement.style.setProperty("--oc-inset-bottom", `${layout.insetBottom}px`);
     }
     window.addEventListener("resize", apply3);
     return {
