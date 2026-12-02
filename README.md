@@ -3,8 +3,8 @@
 A GUI for [OpenSpec](https://openspec.dev) in OpenChamber. Pass changes to an agent and follow them
 from an idea to implementation.
 
-![A busy OpenSpec board with changes grouped by stage, task progress and workflow actions.](docs/images/board-view.jpg)
-![An OpenSpec change view with its goal, labels and a document open.](docs/images/change-view.jpg)
+![The fictional Fart Atlas project, with changes grouped by stage and task progress.](docs/images/board-view.jpg)
+![A Fart Atlas change with its goal, labels and proposal open.](docs/images/change-view.jpg)
 
 ## Get started
 
@@ -55,16 +55,8 @@ with your Small Model.
 **Project page.** Select the caret beside the project name to see project-wide OpenSpec **Config**
 and **Specs**.
 
-## Windows multiline Goals
-
-Multiline Goals use recognised stock npm plain-Node launchers (cmd-shim 6.0.3 and the pinned 9.0.2
-template) or standalone OpenSpec. Custom or changed batch launchers keep secure execution handling
-and may reject line breaks. The extension does not flatten Goals or retry creation.
-
-If a launcher is rejected before OpenSpec starts, keep the draft and use a recognised standard npm
-launcher, standalone OpenSpec, or deliberately submit a single-line Goal. To report the limitation,
-open **Settings > About > OpenChamber OpenSpec extension on GitHub > Issues**. Include the error's
-diagnostic summary only. Do not include your Goal, project paths, environment or secrets.
+Having trouble?
+[Raise an issue](https://github.com/jaythomasonprojects/openchamber-openspec/issues).
 
 ## Contribute
 
