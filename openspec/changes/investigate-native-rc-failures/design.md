@@ -166,13 +166,19 @@ acceptance.
 
 ### Establish panel evidence before changing guards
 
-At the existing fake-host seam in `test/panel.test.mjs`, identify the replacement iteration and any
-unexpected compose/session request. Establish guest processing of the replacement before invoking
+At the existing fake-host seam in `test/panel.test.mjs`, retain replacement-iteration and unexpected
+compose/session request diagnostics. Establish guest processing of the replacement before invoking
 the retained selection.
 
 If synchronisation resolves the case, correct test ordering only. If it still dispatches, preserve
 the failing reproduction and make the smallest product guard correction supported by that evidence.
 Do not assert a macOS product root cause in advance or add sleeps/new machinery without proof.
+
+The accepted historical proof scope relies on current native Windows/macOS CI regression and
+security evidence. The original macOS extra-dispatch cause remains unknown, and the pre-fix native
+Windows product-launcher rejection was not captured. Record those limits explicitly; do not require
+retrospective attribution or physical machines to replace the accepted CI evidence. Keep all current
+product-launcher, injection, qualification, deadline, cleanup and independent standalone checks.
 
 Correct the independent label assertion to expect More before Apply, retaining non-focusable
 label/count and no-dispatch checks. No layout or keyboard product change is justified by that

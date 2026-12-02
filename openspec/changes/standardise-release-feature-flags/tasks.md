@@ -184,3 +184,40 @@ acceptance. Strict validation was repeated after this evidence update.
 Task 3.2 remains unchecked for the separate live eligible activity evidence gap. The shared release
 gate also remains unchecked for that gap and the resulting dev run. No real session, message or
 worktree was created to manufacture activity evidence, and no release publication was performed.
+
+## Authorised live activity attempt: model unavailable
+
+I authorised exactly one disposable real session and one short harmless prompt, using
+`openai/gpt-6.1-terra` if available, to prove genuine eligible activity on the board and change
+view. The required mechanism is the normal extension change item, with matching
+directory/root/planning/ change/active-collection data. Observers must be in place before
+submission; title-only matching, fabricated busy events, extra prompts and additional sessions are
+not acceptance evidence.
+
+The passwordless development host started with only `127.0.0.1:57124` published. The preserved owned
+disposable project was opened without changing its content. The mounted `/extension` still reports
+version `1.3.0-rc.2`, no Work Status contribution and service SHA-256
+`9cfa1a17dad157b43609da961551320e84b2a94bdab68a29c606f897ccd0bea6`, identical to native-tested
+source `1c9a48f` and documentation-only candidate `a640adb`. No reinstall was needed for these
+unchanged product bytes.
+
+Preflight stopped before execution: the host's actual model picker offered DeepSeek and OpenCode Zen
+models, not the approved Terra model. Searching `terra` showed **No models found**, with zero
+matching options. The default was DeepSeek V4.1 Flash 1017; it was not selected as a substitute or
+executed. Provider availability/authentication was not tested by sending a prompt.
+
+Actual real-session creation count: **0**. Actual submitted-prompt count: **0**. No model was run,
+no activity state was injected, no worktree was created, and no existing session was changed or
+archived. The one-run permission boundary was preserved rather than creating an idle session that
+could not prove activity. The host was stopped and its data volumes/workspace preserved.
+
+Read-only Playwright evidence is in `/tmp/opencode/live-activity-model-inspect.log` and
+`live-activity-terra-search.log`, with start/stop records under the same prefix. Task 3.2 remains
+unchecked: running activity, accessible session state/title, correct-session activation and live
+transition/removal without board Refresh are still unverified. The approved model must be made
+available in this isolated host, or an alternative explicitly authorised, before the single live
+execution can proceed. No installed-user-host credentials or configuration were copied.
+
+Independent `openai/gpt-6.1-terra` review found no material findings in the blocked-attempt evidence
+or accepted historical-scope edits. It confirmed that live activity is not proved, no fallback is
+authorised and product/security contracts remain intact. This is not release approval.

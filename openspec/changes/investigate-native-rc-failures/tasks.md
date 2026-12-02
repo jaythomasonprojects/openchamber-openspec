@@ -2,12 +2,13 @@
 
 ## 1. Establish panel failure evidence
 
-- [ ] 1.1 At the existing `test/panel.test.mjs` fake-host seam, identify the stale-menu replacement
-      iteration and unexpected request, then establish guest processing before invoking the retained
-      selection. Verify the synchronised case on native macOS. Correct test ordering if that
-      resolves it; change product guards only if the synchronised reproduction still dispatches,
-      demonstrating failure before that correction and success afterwards. Record the evidenced
-      cause without sleeps or speculative guard machinery.
+- [x] 1.1 At the existing `test/panel.test.mjs` fake-host seam, retain replacement-iteration and
+      unexpected-request diagnostics and establish guest processing before invoking the retained
+      selection. Verify the synchronised cases through current native Windows/macOS CI. Correct test
+      ordering only while those cases pass; require a failing synchronised reproduction before
+      changing product guards. Under the explicitly accepted historical proof scope, record that the
+      original macOS extra-dispatch cause remains unknown rather than claiming retrospective
+      attribution. Do not add sleeps or speculative guard machinery.
 - [x] 1.2 Correct the label test to expect More before Apply while retaining passive-label/count and
       no-dispatch assertions. Verify the focused existing panel test fails for the obsolete
       expectation before correction and passes afterwards. Do not change product layout or keyboard
@@ -15,14 +16,16 @@
 
 ## 2. Bounded Windows npm execution
 
-- [ ] 2.1 At the existing `test/service.test.mjs` product-launcher seam, reproduce multiline
+- [x] 2.1 At the existing `test/service.test.mjs` product-launcher seam, reproduce multiline
       rejection and implement whole-template recognition for pinned cmd-shim 6.0.3/plain Node and
       pinned-current/plain Node specimens, recording exact upstream revisions. Verify
       global/local/linked metadata/bin/shebang identity, exact LF/CRLF and special-character
       arguments, literal injection payloads, sibling/PATH interpreter selection, template-specific
-      .JS removal and inherited PATHEXT, and customised-wrapper secure fallback. Confirm failure
-      before correction and success afterwards on native Windows, retaining security-fixed
-      cross-spawn and existing process supervision.
+      .JS removal and inherited PATHEXT, and customised-wrapper secure fallback. Retain controlled
+      pre-fix product-runner evidence and verify the current native Windows behaviour through CI,
+      retaining security-fixed cross-spawn and existing process supervision. Under the explicitly
+      accepted historical proof scope, preserve the missing pre-fix native Windows product-run
+      evidence as a limit; do not substitute fixture-only or simulated proof for it.
 - [x] 2.2 At the same existing service-test seam, pin requested-cwd command selection with
       case-varied PATH keys, relative/empty/quoted entries, PATHEXT precedence, explicit command
       paths and extensionless fallback. Implement selection parity without extension-introduced
@@ -31,12 +34,13 @@
       rejecting it later must not spawn or produce an unhandled rejection. Confirm focused cases
       fail for the expected reason before correction and pass after; retain output-bound,
       operation-failure and termination-cleanup coverage.
-- [ ] 2.3 Extend the existing installed-launcher test, preserving its workflow name-pattern match,
+- [x] 2.3 Extend the existing installed-launcher test, preserving its workflow name-pattern match,
       to create disposable changes through runOpenSpec and parse metadata for
       multiline/special-character preservation and no injected command execution. Implement any
       remaining launcher correction required by that reproduction. Verify focused native npm and
       independent standalone selection on Windows/macOS, including cleanup; fixture-only success is
-      not product-launcher evidence. Record the pre-fix Windows rejection and post-fix results.
+      not product-launcher evidence. Record the current native CI results and the explicitly
+      accepted historical limit: pre-fix native Windows product rejection was not captured.
 
 ## 3. Actionable failures, launch-safe fixtures and review
 
@@ -496,9 +500,38 @@ After saving the successful proof, `git push origin --delete ci/v1.3.0-final-che
 and worktree are retained for integration. Integrate the evidence commit only, excluding the two
 workflow-only commits; its resulting workflow has no diff from the source base.
 
-Tasks 1.1, 2.1 and 2.3 remain unchecked for their recorded historical causal/pre-fix evidence gaps,
-not for a failing final post-fix native run. Feature-flag task 3.2 remains distinct and unchecked
-for live eligible activity evidence. Task 4.1 remains unchecked for that live evidence and the
-resulting dev run; release versioning/publication and any required decisions on the historical gaps
-remain with the release lead. No dev/main push, version/tag/Release, spec sync/archive, real host
-session, submitted message or worktree acceptance action was performed.
+At this native-CI checkpoint, tasks 1.1, 2.1 and 2.3 remained unchecked for their recorded
+historical causal/pre-fix evidence gaps, not for a failing final post-fix native run. Feature-flag
+task 3.2 remains distinct and unchecked for live eligible activity evidence. Task 4.1 remains
+unchecked for that live evidence and the resulting dev run; release versioning/publication and any
+required decisions on the historical gaps remain with the release lead. No dev/main push,
+version/tag/Release, spec sync/archive, real host session, submitted message or worktree acceptance
+action was performed.
+
+## Accepted historical proof scope
+
+I chose **Record historical limits** after reviewing the final current-candidate CI:
+
+> The CI is all we have so I'm trusting that to test Windows and Mac. That's all we've got
+
+Tasks 1.1, 2.1 and 2.3 are complete against the explicitly revised scope: synchronised current
+Windows/macOS regression cases, native npm/independently selected standalone product transport,
+injection/qualification/deadline/no-late-spawn and cleanup checks passed in run `46796572947`. This
+accepts CI as the available native-platform evidence; it does not require physical machines or
+further retrospective proof.
+
+The original macOS extra-dispatch iteration/request and cause remain unknown. A pre-fix native
+Windows product-launcher rejection was not captured: the recorded Windows pre-fix failure was
+fixture setup, and controlled product-runner red evidence is not a native historical product run. No
+evidence has been invented or relabelled. The design/task wording retains these limits while
+removing the requirement to reconstruct them. Current product/security contracts, test assertions
+and the final CI requirement are unchanged.
+
+The shared gate 4.1 remains unchecked for outstanding live acceptance and the resulting dev run.
+This decision authorises no versioning, tag, push, Release, archive or spec sync.
+
+The separately authorised live activity attempt stopped at a read-only model-availability check. The
+isolated host offers no `openai/gpt-6.1-terra`; its model picker search returned No models found. No
+default/alternative model ran, and zero real sessions or prompts were created/submitted. The host is
+stopped. Feature-flag task 3.2 records the precise blocker; it and shared gate 4.1 remain unchecked.
+Accepted retrospective limits do not replace this still-required live evidence.
