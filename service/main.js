@@ -8063,7 +8063,7 @@ var import_promises = require("node:fs/promises");
 var import_node_path = require("node:path");
 
 // package.json
-var version = "1.3.0-rc.3";
+var version = "1.3.0";
 
 // src/service/cli.ts
 var COMMAND_TIMEOUT_MS = 15e3;
