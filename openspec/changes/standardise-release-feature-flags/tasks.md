@@ -155,5 +155,8 @@ Task 3.2 remains unchecked: the existing disposable sessions did not supply an o
 running/waiting/failed activity state, so live activity rendering/transitions are not proved. Shared
 activity/session-link safety cases remain active and pass in all three browser suites; this is
 distinct from live-host evidence. Task 3.3 remains unchecked pending final native CI. The separate
-Goal-clearing failure recorded in the native change is unresolved, not waived by these passing
-feature-flag checks. Disabled-feature skips do not accept retained implementations.
+Goal-clearing failure was corrected through the explicitly authorised serializer extension in
+`allow-changes-without-a-goal`, with both-version real-CLI and normal/narrow host proof. The
+corrected full local gate passes 286 tests with 53 named skips; prior Firefox/WebKit results remain
+attributed to the pre-correction candidate and unchanged frontend bundles, as recorded in the native
+change. Disabled-feature skips do not accept retained implementations.

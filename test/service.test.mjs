@@ -428,7 +428,7 @@ test("archived listing and documents decode real CLI and reject stale names and 
   });
 });
 
-test("metadata writes preserve YAML comments and keys and reject inactive targets and invalid values", async () => {
+test("metadata writes preserve YAML comments and keys and reject inactive targets and invalid values", async (t) => {
   await withProjects(async (root) => {
     await fixtureChange(root, "editable", "Original");
     const metadata = join(root, "openspec", "changes", "editable", ".openspec.yaml");
@@ -464,6 +464,43 @@ test("metadata writes preserve YAML comments and keys and reject inactive target
       });
       assert.match(await readFile(metadata, "utf8"), /# Keep this comment/);
       assert.match(await readFile(metadata, "utf8"), /custom: kept # inline/);
+      const saved = await readFile(metadata, "utf8");
+      for (const [label, value] of [
+        ["empty", ""],
+        ["whitespace-only", " \t  "],
+      ]) {
+        await t.test(
+          `${label} Goal clearing stays readable through the installed CLI`,
+          async () => {
+            try {
+              const cleared = await post("/metadata", { field: "goal", value });
+              const status = await runOpenSpec(root, ["status", "--change", "editable"]);
+              assert.equal(status.ok, true, JSON.stringify(status));
+              assert.deepEqual(cleared, { goal: null, affectedAreas: ["api", "billing"] });
+              const text = await readFile(metadata, "utf8");
+              assert.deepEqual(parseYaml(text), {
+                schema: "spec-driven",
+                custom: "kept",
+                affected_areas: ["api", "billing"],
+              });
+              assert.match(text, /# Keep this comment/);
+              assert.match(text, /custom: kept # inline/);
+              assert.deepEqual(await post("/metadata/get"), {
+                goal: null,
+                affectedAreas: ["api", "billing"],
+              });
+              assert.deepEqual(await post("/metadata", { field: "goal", value: " Later goal " }), {
+                goal: "Later goal",
+                affectedAreas: ["api", "billing"],
+              });
+              const edited = await runOpenSpec(root, ["status", "--change", "editable"]);
+              assert.equal(edited.ok, true, JSON.stringify(edited));
+            } finally {
+              await writeFile(metadata, saved);
+            }
+          },
+        );
+      }
       for (const value of [[""], [1], "api", ["   "], [false], ["api", null]])
         assert.equal(
           (await post("/metadata", { field: "labels", value })).error.code,

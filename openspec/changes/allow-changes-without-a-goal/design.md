@@ -22,7 +22,7 @@ behaviour already present on dev, not broader fork changes.
 **Non-Goals:**
 
 - Remove or redesign the Goal field.
-- Change goal editing, generation, metadata contracts or workflow prompts.
+- Redesign goal editing, generation, metadata contracts or workflow prompts.
 - Introduce separate quick-create controls or modes.
 - Resolve Windows multiline launching here; that belongs to `investigate-native-rc-failures`.
 
@@ -50,6 +50,25 @@ Leave `src/contracts.ts` unchanged: read metadata already accepts null goals. Le
 change-metadata-editing spec already covers absent goals, later edits and Small Model generation, so
 it needs no delta.
 
+### Store a cleared Goal as absent metadata
+
+Release-host acceptance established that the existing editing action saves an empty string
+successfully, but its YAML representation `goal: ""` makes subsequent CLI status reads fail on both
+2.0.0 and 2.1.0. The existing metadata writer is unchanged from the planning base. This is a
+separately authorised compatibility correction, not evidence that name-only creation is invalid.
+
+In the existing YAML document mutation, delete `goal` when its already-trimmed value is empty. Keep
+ordinary non-empty Goal and label assignments unchanged. Absence is the CLI-valid representation
+already produced by name-only scaffolds; existing metadata reads return null and the existing editor
+shows the empty placeholder. Keep the required-string payload, comments, unrelated metadata, queued
+writes, context checks, safe-path checks, temporary-file rename and uncertain-write reconciliation.
+Do not add a new CLI operation, recovery mechanism, dependency, UI mode or minimum-version change.
+
+Extend the existing service metadata test through its real CLI seam for empty and whitespace-only
+clears, preserving unrelated YAML and proving that status reads still work before and after adding a
+later Goal. Run against 2.0.0 and 2.1.0. Existing panel editing/context/uncertainty tests and a
+bounded loopback clear-to-Refresh check cover the unchanged UI boundary.
+
 ### Share release acceptance
 
 Run focused affected tests during implementation and obtain independent review. The single
@@ -74,3 +93,6 @@ duplicate full release runs in this worker or mark those gates complete from pla
 No metadata migration is needed. Rebuild the tracked panel and service bundles together when
 implementing. Existing changes and supplied goals remain valid. Rolling back this change restores
 the creation gate without changing existing metadata.
+
+The cleared-Goal correction prevents invalid empty-string writes; it does not scan or automatically
+repair existing invalid metadata.

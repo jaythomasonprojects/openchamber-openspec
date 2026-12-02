@@ -9092,7 +9092,8 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
     const document = (0, import_yaml.parseDocument)(text);
     if (document.errors.length || document.contents && !(0, import_yaml.isMap)(document.contents))
       throw serviceError("BAD_METADATA", "Metadata must be a YAML mapping.");
-    document.set(field === "goal" ? "goal" : "affected_areas", value);
+    if (field === "goal" && value === "") document.delete("goal");
+    else document.set(field === "goal" ? "goal" : "affected_areas", value);
     const encoded = document.toString();
     if (Buffer.byteLength(encoded) > 24e4)
       throw serviceError("METADATA_TOO_LARGE", "Metadata exceeds bounds.", 413);

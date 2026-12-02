@@ -62,21 +62,25 @@
 
 ## 4. Single integrated release gate
 
-- [ ] 4.1 Against one consolidated, reviewed candidate containing this change and
-      `allow-changes-without-a-goal`, run the release gate once: `npm run check`, the required
-      panel/integration/document suites in Chromium, Firefox and WebKit, the local CLI 2.0 floor run
-      (including name-only creation), and strict OpenSpec validation. Obtain approval before
-      testing-branch publication, then exercise native Windows/macOS CI and inspect exact-revision
-      npm multiline/injection, complete-suite, independent standalone and cleanup outcomes. Follow
-      AGENTS.md's temporary-branch process; restore permanent workflow triggers before integration
-      and inspect the resulting dev run. Update/reinstall, disable and enable the extension in the
-      isolated loopback development host; verify More-before-Apply order, name-only/whitespace-only
-      creation and later goal editing at normal/narrow widths, unchanged Propose unsent missing-goal
-      guidance, and unsupported-launcher error/reporting behaviour where available. Do not create
-      real sessions/worktrees without separate approval. Confirm tracked bundles match the candidate
-      and record commands, versions, exact revisions, browser/native/host results and any
-      unavailable coverage. Keep this gate unchecked until proved; failed gates require correction
-      and rerun, not waived acceptance. This task authorises no tag, release or other publishing.
+- [ ] 4.1 Against one consolidated, reviewed candidate containing this change,
+      `allow-changes-without-a-goal` and `standardise-release-feature-flags`, run the release gate
+      once: `npm run check`, the required panel/integration/document suites in Chromium, Firefox and
+      WebKit, the local CLI 2.0 floor run (including name-only creation), and strict OpenSpec
+      validation. Obtain approval before testing-branch publication, then exercise native
+      Windows/macOS CI and inspect exact-revision npm multiline/injection, complete-suite,
+      independent standalone and cleanup outcomes. Follow AGENTS.md's temporary-branch process;
+      restore permanent workflow triggers before integration and inspect the resulting dev run.
+      Update/reinstall, disable and enable the extension in the isolated loopback development host;
+      verify More-before-Apply order, name-only/whitespace-only creation, later goal editing and
+      cleared-Goal Refresh at normal/narrow widths, unchanged Propose unsent missing-goal guidance,
+      and unsupported-launcher error/reporting behaviour where available. Do not create real
+      sessions/worktrees without separate approval. Confirm tracked bundles match the candidate and
+      record commands, versions, exact revisions, browser/native/host results and any unavailable
+      coverage. Keep this gate unchecked until proved; failed gates require correction and rerun,
+      not waived acceptance. This task authorises no tag, release or other publishing. For the
+      authorised serializer-only correction, retain the recorded Firefox/WebKit coverage when
+      frontend sources/bundles are byte-identical, and rerun the full default local gate and
+      affected CLI floor checks.
 
 ## Implementation evidence
 
@@ -374,3 +378,54 @@ records or completed host log. It confirmed that the unsent prompt is proved, li
 are not, and the Goal-clearing defect needs an explicit release decision. This is evidence review,
 not release approval. A final `npm run build` reproduced all three hashes above; strict validation
 of all three changes and `git diff --check` passed after recording the findings.
+
+## Corrected cleared-Goal candidate
+
+The user authorised fixing the existing cleared-Goal serializer defect before release. The
+`allow-changes-without-a-goal` proposal, design and tasks were extended before implementation; the
+existing empty-Goal metadata capability contract did not need a delta. The source correction only
+deletes the already-trimmed empty Goal key instead of writing an invalid scalar. It does not alter
+editing UI, prompts, context/uncertainty handling, write safeguards, dependencies or CLI floor.
+Detailed bounded pre-fix metadata/request evidence and both-version red/green results are recorded
+in that change's tasks, not waived or replaced by fixture repair.
+
+On the corrected backend candidate, with Node 22.22.1, npm 9.2.0 and CLI 2.1.0:
+
+```sh
+npm run check
+# 339 tests: 286 passed, 53 named feature skips, no failures or cancellations.
+PATH=/tmp/opencode/release-130-cli-floor-global/bin:$PATH OPENSPEC_TEST_INSTALL=npm node --test test/service.test.mjs
+# Verified global npm CLI 2.0.0: 83 passed, no failures or skips.
+```
+
+The two new real-CLI metadata subtests account for the full gate's increase from 337 to 339 tests.
+They prove empty/whitespace clearing, null/absent semantics, comments and unrelated metadata
+preservation, status readability and later editing. Focused service cases pass 28/28 on each CLI
+version; affected panel cases pass 30 with one named Project authoring skip. Logs are
+`/tmp/opencode/clear-goal-full-check.log`, `clear-goal-floor-service.log`,
+`clear-goal-green-cli{20,21}.log` and `clear-goal-panel-focused.log`.
+
+The normal and narrow loopback-host checks reinstalled and restarted the extension and passed
+clear-to-Refresh plus later editing at 1056px/300px guest widths. The saved Goal key is absent after
+clearing, the service returns null, and both CLI versions accept the actual cleared metadata.
+Independent Terra source/proof review reports no material findings in the corrected scope. The
+earlier Goal-clearing release finding is corrected with real-CLI and host proof, not left
+unresolved. This correction does not scan or automatically repair existing invalid metadata.
+
+Firefox and Docker WebKit were not rerun for this backend-only correction. Their prior 184-pass,
+53-skip runs remain attributed to pre-correction candidate source `ef810924` and evidence commit
+`6017f34`.
+`git diff 6017f34 -- panel/main.js panel/status.js src/panel src/contracts.ts src/service/http.ts`
+is empty. Both frontend bundle hashes above are unchanged. The corrected service bundle hash is
+`9cfa1a17dad157b43609da961551320e84b2a94bdab68a29c606f897ccd0bea6`. The corrected full Chromium gate
+and affected real CLI floor checks cover the changed boundary.
+
+Task 4.1 remains unchecked for final exact-candidate native CI, the resulting dev run and live
+eligible activity evidence. Tasks 1.1, 2.1 and 2.3 retain their historical causal/pre-fix evidence
+gaps. No new native run, publication, tag/version change, real session/worktree or submitted message
+was performed. The loopback host is stopped with its volumes and workspace preserved.
+
+A repeated `npm run build` reproduced all three corrected-candidate bundle hashes byte-for-byte. All
+three strict change validations and `git diff --check` passed after the evidence update. Terra's
+final eight-file source/bundle/planning-record review found no material findings and retained the
+release limits above; it is not release approval.
