@@ -341,6 +341,10 @@ function hostHtml(status = false) {
       surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
       connection: { connected: true, account: "" }, settings: {}, item: null };
     window.__features = value => { ready.features = value; __surface(ready.surface); };
+    window.__device = (pointer, formFactor = pointer === "coarse" ? "phone" : "desktop") => {
+      ready.device = { formFactor, pointer, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: 0 };
+      __surface(ready.surface);
+    };
     window.__fontSize = value => { ready.theme.tokens.fontSize = value; __surface(ready.surface); };
     addEventListener("message", (event) => {
       const message = event.data;
@@ -8342,6 +8346,90 @@ test("confirmed deletion removes one change and returns to a refreshed, searched
   });
 });
 
+for (const [device, pointer, formFactor, touch] of [
+  ["absent", undefined, undefined, false],
+  ["fine desktop", "fine", "desktop", false],
+  ["coarse desktop", "coarse", "desktop", true],
+  ["fine phone", "fine", "phone", true],
+]) {
+  for (const navigation of ["missing-card Back", "Delete"]) {
+    test(`board focus after ${navigation} with ${device} device report`, async () => {
+      await withPanel(async (browser, url) => {
+        const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+        await page.goto(url);
+        const panel = page.frameLocator("iframe");
+        await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+        if (pointer)
+          await page.evaluate(
+            ([pointer, formFactor]) => __device(pointer, formFactor),
+            [pointer, formFactor],
+          );
+        const search = panel.getByRole("searchbox", { name: "Search changes" });
+        await search.click();
+        await search.pressSequentially("change");
+        assert.equal(await search.evaluate((node) => node === document.activeElement), true);
+        assert.equal(await search.inputValue(), "change");
+        await panel.getByRole("button", { name: "first-change", exact: true }).click();
+        const deleteChange = panel
+          .locator(".detail .view-utilities")
+          .getByRole("button", { name: "Delete change" });
+        const listings = await page.evaluate(
+          () => __requests.filter((r) => r.path === "/changes").length,
+        );
+
+        if (navigation === "missing-card Back") {
+          await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+          assert.equal(await panel.locator(":focus").getAttribute("class"), "card-main");
+          assert.equal(await panel.locator(":focus").innerText(), "first-change");
+          await panel.getByRole("button", { name: "first-change", exact: true }).click();
+          await page.evaluate(() => __remove("first-change"));
+          await panel
+            .locator(".detail")
+            .getByRole("button", { name: "Refresh", exact: true })
+            .click();
+          await deleteChange.and(panel.locator(":disabled")).waitFor();
+          await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+        } else {
+          await deleteChange.click();
+          const dialog = panel.getByRole("dialog", { name: /Delete first-change/ });
+          await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+          await dialog.waitFor({ state: "hidden" });
+          assert.deepEqual(
+            await page.evaluate(() =>
+              __requests.filter((r) => r.path === "/delete").map((r) => r.body),
+            ),
+            [
+              {
+                directory,
+                root,
+                planning: "fixture-planning",
+                expectedRoot: root,
+                expectedPlanning: "fixture-planning",
+                change: "first-change",
+              },
+            ],
+          );
+        }
+        assert.equal(
+          await panel.locator(":focus").getAttribute("aria-label"),
+          touch ? "Project and specs" : "Search changes",
+          `${navigation} focus target`,
+        );
+        assert.equal(await search.inputValue(), "change");
+        assert.equal(
+          await panel.getByRole("button", { name: "first-change", exact: true }).count(),
+          0,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          listings + 1,
+        );
+        await page.close();
+      });
+    });
+  }
+}
+
 test("confirmed deletion invalidates old actions while its next listing is held or fails", async () => {
   await withPanel(async (browser, url) => {
     for (const mode of ["held", "failed"]) {
@@ -8596,6 +8684,7 @@ test("a context switch during uncertain deletion reconciles the original root on
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change" }).click();
     await page.evaluate(() => {
+      __device("coarse");
       __holdDelete();
       __unknownDelete();
     });
@@ -8609,6 +8698,13 @@ test("a context switch during uncertain deletion reconciles the original root on
       .click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "/delete"));
     await page.evaluate(() => __directory("/tmp/other-project"));
+    await panel.getByRole("heading", { name: "other-project" }).waitFor();
+    const search = panel.getByRole("searchbox", { name: "Search changes" });
+    await search.fill("retained");
+    const listings = await page.evaluate(
+      () =>
+        __requests.filter((r) => r.path === "/changes" && r.body.directory === directory).length,
+    );
     await page.evaluate(() => __releaseDelete());
     await page.waitForFunction(() =>
       __requests.some(
@@ -8618,6 +8714,15 @@ test("a context switch during uncertain deletion reconciles the original root on
           r.body.expectedRoot === root,
       ),
     );
+    await page.waitForFunction(
+      (count) =>
+        __requests.filter((r) => r.path === "/changes" && r.body.directory === directory).length >
+        count,
+      listings,
+    );
+    await panel.locator("html").evaluate(() => new Promise(requestAnimationFrame));
+    assert.equal(await search.evaluate((node) => document.activeElement === node), true);
+    assert.equal(await search.inputValue(), "retained");
     assert.equal(await panel.getByRole("heading", { name: "No project selected" }).count(), 0);
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path === "/delete").length),
@@ -9499,7 +9604,10 @@ test("detail refresh marks a removed change unavailable and ignores old context 
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change" }).click();
-    await page.evaluate(() => __remove("first-change"));
+    await page.evaluate(() => {
+      __device("coarse");
+      __remove("first-change");
+    });
     await panel.locator(".detail").getByRole("button", { name: "Refresh", exact: true }).click();
     await panel.locator(".detail .workflow-main:disabled").first().waitFor();
     await panel
@@ -9521,7 +9629,12 @@ test("detail refresh marks a removed change unavailable and ignores old context 
       __directory("/tmp/other-project");
     });
     await panel.getByRole("button", { name: "Back to changes" }).waitFor({ state: "hidden" });
+    const search = panel.getByRole("searchbox", { name: "Search changes" });
+    await search.fill("retained");
     await page.evaluate(() => __releaseListing());
+    await panel.getByRole("heading", { name: "other-project" }).waitFor();
+    assert.equal(await search.evaluate((node) => document.activeElement === node), true);
+    assert.equal(await search.inputValue(), "retained");
     assert.equal(await panel.locator(".detail").isVisible(), false);
     assert.equal(await panel.locator(".board-shell").getByText("first-change").count(), 0);
     await page.close();

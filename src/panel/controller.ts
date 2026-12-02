@@ -73,6 +73,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let sessionId: string | null = null;
   let sessionGeneration = 0;
   let receivedReady = false;
+  let touch = false;
   let readyItemReplay: { item: GuestItem | null; restore: boolean } | null = null;
   let epoch = 0;
   let boardOperation = 0;
@@ -1204,6 +1205,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   });
   const detailRoot = document.createElement("div");
   appRoot.append(detailRoot);
+  function focusBoard() {
+    const selector = touch ? ".heading h1 button" : 'input[aria-label="Search changes"]';
+    appRoot.querySelector<HTMLElement>(selector)?.focus();
+  }
   const deleteView = mountDeleteDialog(appRoot, client, {
     notify,
     current: () =>
@@ -1228,9 +1233,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       resources.invalidateChange(attempt.scope, attempt.name);
       render();
       loadBoard(true, true);
-      queueMicrotask(() =>
-        appRoot.querySelector<HTMLInputElement>('input[aria-label="Search changes"]')?.focus(),
-      );
+      queueMicrotask(focusBoard);
     },
   });
   const detailView = mountDetailView(detailRoot, {
@@ -1280,9 +1283,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         const opener = [...appRoot.querySelectorAll<HTMLButtonElement>(".card-main")].find(
           (button) => button.textContent === name,
         );
-        (
-          opener ?? appRoot.querySelector<HTMLInputElement>('input[aria-label="Search changes"]')
-        )?.focus();
+        if (opener) opener.focus();
+        else focusBoard();
       });
     },
     selectArtifact,
@@ -1493,6 +1495,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   }
 
   const offReady = host.onReady((ready) => {
+    touch = ready.device?.pointer === "coarse" || ready.device?.formFactor === "phone";
     boardSurface = ready.surface;
     const changed = directory !== ready.directory;
     const nextSession = ready.session?.id ?? null;

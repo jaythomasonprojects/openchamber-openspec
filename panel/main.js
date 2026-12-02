@@ -10204,6 +10204,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let sessionId = null;
     let sessionGeneration = 0;
     let receivedReady = false;
+    let touch = false;
     let readyItemReplay = null;
     let epoch = 0;
     let boardOperation = 0;
@@ -11075,6 +11076,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
     });
     const detailRoot = document.createElement("div");
     appRoot.append(detailRoot);
+    function focusBoard() {
+      const selector = touch ? ".heading h1 button" : 'input[aria-label="Search changes"]';
+      appRoot.querySelector(selector)?.focus();
+    }
     const deleteView = mountDeleteDialog(appRoot, client, {
       notify,
       current: () => selectedChange && scope && !selectedArchived ? { scope, epoch, selection: selection2, name: selectedChange.id } : null,
@@ -11096,9 +11101,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         resources.invalidateChange(attempt.scope, attempt.name);
         render();
         loadBoard(true, true);
-        queueMicrotask(
-          () => appRoot.querySelector('input[aria-label="Search changes"]')?.focus()
-        );
+        queueMicrotask(focusBoard);
       }
     });
     const detailView = mountDetailView(detailRoot, {
@@ -11147,7 +11150,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
           const opener = [...appRoot.querySelectorAll(".card-main")].find(
             (button2) => button2.textContent === name
           );
-          (opener ?? appRoot.querySelector('input[aria-label="Search changes"]'))?.focus();
+          if (opener) opener.focus();
+          else focusBoard();
         });
       },
       selectArtifact,
@@ -11341,6 +11345,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       );
     }
     const offReady = host2.onReady((ready2) => {
+      touch = ready2.device?.pointer === "coarse" || ready2.device?.formFactor === "phone";
       boardSurface = ready2.surface;
       const changed = directory !== ready2.directory;
       const nextSession = ready2.session?.id ?? null;
