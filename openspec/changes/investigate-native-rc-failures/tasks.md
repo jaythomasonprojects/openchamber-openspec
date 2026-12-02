@@ -50,7 +50,7 @@
       content/hashes, identifiers, arguments, paths, environment values, secrets, wrapper text and
       raw stderr are absent. Document bounded support and reporting in README.md. Rebuild affected
       bundles and verify focused failures before correction and passes afterwards.
-- [ ] 3.2 Reuse narrow product launch resolution in the existing `test/helpers/openspec.mjs`,
+- [x] 3.2 Reuse narrow product launch resolution in the existing `test/helpers/openspec.mjs`,
       retaining fixture timeout/output/cleanup handling. At the existing local/shared integration
       and missing-browser harness seams, reproduce the blocked Windows setup then verify the
       intended outcomes after correction without flattening Goals or weakening assertions. Keep
@@ -187,3 +187,83 @@ isolated-host acceptance remain pending. The macOS stale-menu cause remains unpr
 Independent GPT-6.1 Terra integration review found no concrete findings in the combined source/diff
 or the interaction between optional Goals and trusted pre-spawn reporting. The reviewer inspected
 the reported proof without rerunning checks and retained all release/native coverage limits above.
+
+## Native candidate evidence
+
+The owned temporary branch `ci/v1.3.0-native-checks` was absent from origin before creation. Only
+that exact branch was added to the workflow's push filter in workflow-only commit
+`f3e47480c0bd2d99fb3ef1beb8b1174af02168ca`; permanent dev/main push and pull-request targets,
+matrix, versions and assertions were retained.
+
+First candidate: `f3e47480c0bd2d99fb3ef1beb8b1174af02168ca`, containing integrated source
+`6e34bb80ed020bfbd83d67d303927454bcd4e0ca`. Run:
+https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46784779252. Both native
+jobs passed the installed npm product-launcher step, launcher qualification, local/shared
+integration, missing-browser setup cleanup, fixture termination and product timeout/output cleanup.
+Each full suite reported 309 passed, one failed and 17 existing feature-disabled skips. Standalone
+steps were skipped, not accepted.
+
+- Windows failed the final Explore selection after refreshing a removed goal: Playwright reported
+  the selected item detached during its click. A controlled check at the existing fake-host seam
+  held summaries, opened Explore, retained its element, released summaries and awaited Refresh
+  completion. The retained element was detached. The test waits for the refreshed card goal to be
+  hidden before opening the menu.
+- macOS failed waiting for New chat after requesting a 20px host font and pressing Enter. The test
+  waits for the iframe root's applied 20px font before checking overflow and keyboard activation.
+  This establishes the intended test state; it does not prove that delayed typography caused the
+  historical timeout.
+- Test-only commit `3e88a854d9cfb1812a20899cee562646750814d3` adds those two observable state waits,
+  without sleeps, retries, product guards, bundle changes or weakened assertions. Focused Linux
+  Chromium checks for both failures, both stale-menu surfaces and labels passed 5/5; Prettier
+  passed. Independent `openai/gpt-6.1-terra` review found the two-line fix sound, with no
+  correctness or coverage-weakening concerns.
+
+Passing tested candidate: `3e88a854d9cfb1812a20899cee562646750814d3`. Run:
+https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46786097884. Both jobs and
+every installation/test step succeeded:
+
+- macOS:
+  https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46786097884/job/143136318412.
+- Windows:
+  https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46786097884/job/143136318505.
+- Installed npm launcher: 1/1 on each platform, through `runOpenSpec`, asserting global npm
+  installation, version/context, exact LF/CRLF Goal metadata with quotes, Unicode and
+  metacharacters, and no injected sentinel file in a project path containing spaces and an
+  ampersand.
+- Full `npm test`: 310 passed, zero failures, zero cancellations and 17 existing feature-disabled
+  skips on each platform. Both recognised npm templates, qualification/selection, secure unsupported
+  rejection, resolution deadlines, optional-goal cases and the synchronised stale-menu cases passed.
+  Both local/shared integrations and all five fixture/harness cases passed, satisfying task 3.2.
+- Cleanup: the product-runner output-bound/timeout test passed on both platforms and asserted the
+  SIGTERM-ignoring process was absent by PID after supervision. The stalled fixture was force-killed
+  and its disposable root removed; missing-Chromium setup released servers. Installed-launcher tests
+  also completed disposable-root removal for both npm and standalone. The termination fixture is not
+  a claim of killing a real installed OpenSpec during an active mutation.
+- Standalone install and launcher: SHA-256-verified pinned archives installed successfully; exact
+  `Get-Command` path verification prevented npm fallback. The product test asserted standalone scope
+  and passed the same LF/CRLF metadata/injection/context coverage, 1/1 per platform.
+
+Workflow environment: Node 24.22.3, npm 11.19.1, OpenSpec npm/standalone 2.1.0, default Chromium.
+`npm ci` used the unchanged lockfile: cross-spawn 7.1.0, Playwright 1.63.0 and SDK 2.7.3. Commands
+used: `gh run list`, `gh run watch --exit-status`,
+`gh run view --json jobs,headSha,url,status,conclusion`, `gh run view --log-failed` and
+`gh run view --log` for both exact revisions. Full logs, job JSON and the controlled Explore check
+are retained under `/tmp/opencode/native-ci-<run-id>*` and
+`/tmp/opencode/native-explore-controlled-red.log` in the verification environment.
+
+Workflow-only commit `69ca349` restores permanent dev/main triggers byte-for-byte against the
+integration base. It was not branch-CI-tested: the passing SHA above includes the temporary push
+filter, and the restoration changes only that filter. Product source and tracked bundles remain
+identical to the integrated base; the only tested implementation follow-up is the two-line test fix.
+
+Task 1.1 retains its historical stale-menu iteration/request and causal-evidence limit: synchronised
+native cases pass, but the original extra dispatch was not retrospectively identified. Tasks 2.1 and
+2.3 have passing native post-fix evidence; their requested pre-fix native Windows product-launcher
+rejection was not captured by these runs (the earlier recorded native rejection was in fixture
+setup). They remain unchecked rather than treating fixture-only or simulated pre-fix proof as native
+product proof.
+
+Task 4.1 remains unchecked. These two-change native candidates do not include the queued feature
+flags work and do not replace the full local/browser matrix, CLI 2.0 floor, isolated-host acceptance
+or resulting dev-run checks. No dev/main push, tag, release, archive/spec sync, dependency install
+in the shared worktree, real host session or real worktree acceptance action was performed.
