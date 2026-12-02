@@ -7,7 +7,7 @@ import { addButtonIcon } from "./button-icon.js";
 import { mountAreaBadges } from "./area-badges.js";
 import { mountLayout } from "./layout.js";
 import { tooltip } from "./tooltips.js";
-import { SHOW_BOARD_FILTER } from "./release-features.js";
+import releaseFeatures from "../release-features.json";
 import type { CollapseState } from "./collapse.js";
 import type { PrimaryIntent } from "./primary-action.js";
 import { mountActivity, type Activity } from "./activity.js";
@@ -122,27 +122,29 @@ export function mountBoardView(
   addButtonIcon(settingsRoot, "settings");
   settingsRoot.querySelector("button")!.setAttribute("aria-label", "Settings");
   tooltip(settingsRoot.querySelector("button")!, "Settings");
-  const controls = ["Collapse all", "Expand all", ...(SHOW_BOARD_FILTER ? ["Filter"] : [])].map(
-    (label, index) => {
-      const target = document.createElement("span");
-      const handle = mountButton(target, {
-        label: "",
-        variant: "ghost",
-        size: "sm",
-        onClick: () => {
-          if (index !== 2) callbacks.collapse?.(undefined, index === 0);
-        },
-      });
-      addButtonIcon(target, (["collapse", "expand", "filter"] as const)[index]!);
-      target.querySelector("button")!.setAttribute("aria-label", label);
-      tooltip(
-        target.querySelector("button")!,
-        label === "Filter" ? "Filter (coming in a later change)" : label,
-      );
-      headingActions.append(target);
-      return handle;
-    },
-  );
+  const controls = [
+    "Collapse all",
+    "Expand all",
+    ...(releaseFeatures.boardFiltering ? ["Filter"] : []),
+  ].map((label, index) => {
+    const target = document.createElement("span");
+    const handle = mountButton(target, {
+      label: "",
+      variant: "ghost",
+      size: "sm",
+      onClick: () => {
+        if (index !== 2) callbacks.collapse?.(undefined, index === 0);
+      },
+    });
+    addButtonIcon(target, (["collapse", "expand", "filter"] as const)[index]!);
+    target.querySelector("button")!.setAttribute("aria-label", label);
+    tooltip(
+      target.querySelector("button")!,
+      label === "Filter" ? "Filter (coming in a later change)" : label,
+    );
+    headingActions.append(target);
+    return handle;
+  });
   layout.utilities.append(settingsRoot, helpRoot, refreshRoot);
   const refreshTime = mountRefreshTime(layout.utilities);
   layout.actions.append(archiveRoot, newChangeRoot);

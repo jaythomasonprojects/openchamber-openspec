@@ -11,39 +11,39 @@ create an all-on build profile to verify this release.
 
 ## 1. Shared release selection and existing panel gates
 
-- [ ] 1.1 Introduce the three false booleans in `src/release-features.json`, adopt them in Board and
+- [x] 1.1 Introduce the three false booleans in `src/release-features.json`, adopt them in Board and
       Project, and remove the superseded panel-local constant file. At the existing fake-host seam
       in `test/panel.test.mjs`, adapt the hidden-entry-point regression to the shared flags and
       verify absent Filter/authoring UI, retained search/collapse controls and read-only
       Config/Specs, and no authoring-presence reads. Rebuild the panel, run the focused regression
       and typecheck; confirm there is only one source of release decisions.
-- [ ] 1.2 In the same panel test file, replace fixed authoring skips with named conditions derived
+- [x] 1.2 In the same panel test file, replace fixed authoring skips with named conditions derived
       from the shared authoring flag. Keep test bodies and independent read-only Project/reference
       restoration cases. Separate mixed hidden-state and shared assertions where necessary so future
       activation does not skip read-only coverage. Run focused Project/release tests and inspect
       their results: disabled authoring cases are skipped, shared and hidden-state cases pass, and
       each conditional skip becomes false when its feature is enabled.
-- [ ] 1.3 Add a short README maintainer note pointing to the shared flags, true/false semantics,
+- [x] 1.3 Add a short README maintainer note pointing to the shared flags, true/false semantics,
       rebuild requirements and review-before-re-enable policy. Verify it describes source-controlled
       release selection rather than runtime preferences or automatic version activation, and that no
       dependency, runtime loader, back-end gate or unrelated planning change was introduced.
 
 ## 2. Static Work Status omission and retained test coverage
 
-- [ ] 2.1 At the existing manifest test in `test/service.test.mjs`, import the shared flags and
+- [x] 2.1 At the existing manifest test in `test/service.test.mjs`, import the shared flags and
       check Work Status contribution absence when false and the valid object form when true, in both
       raw and SDK-parsed manifests. Confirm the false flag plus current contribution fails for the
       expected mismatch, then remove only that contribution from `package.json` and confirm the
       focused test passes. Keep this check unconditional. Update the README workflow/tour to stop
       advertising Work Status in this release and explain the manual contribution restore step;
       inspect the diff for unchanged grants, other contributions and retained status files.
-- [ ] 2.2 At the existing panel fake-host seam, retain Work Status-dependent tests with named skips
+- [x] 2.2 At the existing panel fake-host seam, retain Work Status-dependent tests with named skips
       derived from its shared flag, including status-to-board and rail-only mailbox handoff cases.
       Classify cases by their dependency, not a broad name regex. Run focused status, handoff,
       activity and workflow cases; confirm UI-dependent cases report skips while shared activity,
       session links, normal workflows and disabled-state checks remain active. Leave retained
       service/contract safety tests, dispatch, mailbox work and status implementation unchanged.
-- [ ] 2.3 In `test/integration.test.mjs`, place only each local/shared case's status iframe and
+- [x] 2.3 In `test/integration.test.mjs`, place only each local/shared case's status iframe and
       handoff portion in a named flag-conditioned subtest. Keep board, creation, deletion,
       archived-document and read-only Project coverage active; keep request counts appropriate to
       executed portions. Rebuild all bundles and run this existing integration suite. Verify both
@@ -52,7 +52,7 @@ create an all-on build profile to verify this release.
 
 ## 3. Integrated acceptance and release evidence
 
-- [ ] 3.1 Rebuild the tracked installable bundles and run lint, format checking, typecheck and the
+- [x] 3.1 Rebuild the tracked installable bundles and run lint, format checking, typecheck and the
       affected manifest/panel/integration cases. Inspect the final source, documentation, test and
       bundle diff for the agreed UI-only scope and all three false flags. Record commands, pass/
       skip counts and any unavailable evidence. Confirm no deferred-feature redesign, OpenSpec
@@ -76,3 +76,42 @@ create an all-on build profile to verify this release.
 - Keep later activation in the owning feature changes. Reconcile their old constant/skip references
   and preserve this release gate when applying the tracking delta; require fresh enabled tests and
   explicit visible acceptance. No target version alone authorises enabling a feature.
+
+## Implementation verification
+
+Verified on Node 22.22.1, OpenSpec CLI 2.1.0 and Chromium, from base
+`e63a9d88b01c4e6ba5613a2476b58ae80ba9f8f1` on `release/1.3.0-feature-flags`.
+
+- `npm run build:service && node --test --test-name-pattern='manifest declares' test/service.test.mjs`
+  failed as expected with `Work Status is disabled; omit its host contribution` while the original
+  contribution remained. After removing only that contribution, the same focused manifest test
+  passed (1 pass, no skips). It checks raw and SDK-parsed manifests unconditionally.
+- `npm run build:panel && node --test --test-name-pattern='release flags retain' test/panel.test.mjs && npm run typecheck`
+  passed (4 test/subtest passes, no skips).
+- `npm run build` rebuilt all three tracked installable bundles.
+- `node --test --test-name-pattern='release flags retain|[Pp]roject|workflow outcomes reject|shared bars|^status |^compact status|handoff|mailbox request|activity|session icons|workflows retain|Apply native menu|one board load|panel harness rejects' test/panel.test.mjs`
+  passed: 26 passes, 51 named skips, no failures. Skips name `Project authoring is disabled` (17
+  cases) or `Work Status is disabled` (34 cases, including both rail-only handoffs). Read-only
+  Project/reference restoration, hidden-state checks, shared harness safety, activity, session
+  links, normal workflows and change-context replacement still run. The skip expressions use the
+  imported flags directly; enabling the corresponding flag makes its disabled reason false.
+- `node --test test/integration.test.mjs` passed: 4 parent/subtest passes, 2 named Work Status
+  skips, no failures. Both local/shared parents ran board, metadata, read-only Project, creation,
+  deletion and archived-document coverage. Neither created a status iframe. Each executed 84 CLI
+  calls and retained one initial mailbox claim, without disabling the mailbox implementation.
+- `npm run lint && npm run format:check && npm run typecheck` passed.
+- `git diff --check` and
+  `openspec validate standardise-release-feature-flags --strict --no-interactive` passed.
+- Independent `general` review using `openai/gpt-6.1-terra`: approved, no material findings. Review
+  inspected source, manifest and retained coverage without duplicating test runs.
+
+The source diff is UI-only: all three flags are false; service operations, dispatch, mailbox,
+contracts, permissions, dependencies, CLI calls and other changes remain untouched. Prettier
+reindents retained status test bodies around their added options. The rebuilt status and service
+bundles are identical to the base after normalising shared-node_modules attribution paths; the lead
+will regenerate integrated bundles.
+
+Tasks 3.2 and 3.3 remain pending for integrated acceptance: no live-host check, full
+`npm run check`, three-browser matrix, CLI 2.0 floor or new native CI run was performed here. Strict
+validation alone does not complete 3.3. Disabled-feature skips do not accept their retained
+implementations.

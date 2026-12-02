@@ -3,6 +3,11 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { chromium, firefox, webkit } from "playwright";
 import test from "node:test";
+import releaseFeatures from "../src/release-features.json" with { type: "json" };
+
+const projectAuthoringDisabled =
+  !releaseFeatures.projectAuthoring && "Project authoring is disabled";
+const workStatusDisabled = !releaseFeatures.workStatus && "Work Status is disabled";
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
 const browsers = { chromium, firefox, webkit };
@@ -1779,27 +1784,35 @@ test("approved archived long Goal stays uncapped with reachable documents and a 
   });
 });
 
-test("hides unfinished entry points while retaining read-only Config and Specs", async () => {
+test("release flags retain search, collapse controls and read-only Config and Specs", async (t) => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    assert.equal(await panel.getByRole("button", { name: /Filter/i }).count(), 0);
-    assert.equal(await panel.locator('button[aria-label="Filter"]').count(), 0);
+    await t.test(
+      "disabled Board filtering omits its entry point",
+      {
+        skip: releaseFeatures.boardFiltering && "Board filtering is enabled",
+      },
+      async () => {
+        assert.equal(await panel.getByRole("button", { name: /Filter/i }).count(), 0);
+        assert.equal(await panel.locator('button[aria-label="Filter"]').count(), 0);
+      },
+    );
     for (const name of ["Collapse all", "Expand all"]) {
       await panel.getByRole("button", { name, exact: true }).click();
     }
     await panel.getByRole("searchbox").fill("first");
     assert.equal(await panel.locator(".change-card").count(), 1);
-    await page.evaluate(() => {
-      __configFailure();
+    await page.evaluate((authoring) => {
+      if (!authoring) __configFailure();
       __document("config.yaml", "schema: spec-driven\n" + "context: long config\n".repeat(100));
       __document(
         "search",
         "# search\n\n" + "Project requirements.\n\n".repeat(100) + "End of spec",
       );
-    });
+    }, releaseFeatures.projectAuthoring);
     await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
     await panel.getByRole("tab", { name: "Config", exact: true }).waitFor();
     assert.equal(
@@ -1828,20 +1841,30 @@ test("hides unfinished entry points while retaining read-only Config and Specs",
       }),
       { fieldGap: 8, tabsGap: 16, scrollingProperties: true, titleOnly: true, linked: true },
     );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/project/config").length),
-      0,
-      "hidden authoring must not inspect config presence",
-    );
-    assert.equal(
-      await panel.locator(".project-page .workflow-button, .project-page [role=menu]").count(),
-      0,
-    );
-    assert.equal(
-      await panel
-        .getByRole("button", { name: /^(Create config|Update config|Generate specs|Run .* in)$/ })
-        .count(),
-      0,
+    await t.test(
+      "disabled Project authoring omits controls and config-presence reads",
+      {
+        skip: releaseFeatures.projectAuthoring && "Project authoring is enabled",
+      },
+      async () => {
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/project/config").length),
+          0,
+          "hidden authoring must not inspect config presence",
+        );
+        assert.equal(
+          await panel.locator(".project-page .workflow-button, .project-page [role=menu]").count(),
+          0,
+        );
+        assert.equal(
+          await panel
+            .getByRole("button", {
+              name: /^(Create config|Update config|Generate specs|Run .* in)$/,
+            })
+            .count(),
+          0,
+        );
+      },
     );
     assert.equal(await page.evaluate(() => __requests.some((r) => r.path === "/spec")), false);
     const project = panel.locator(".project-page");
@@ -1969,10 +1992,18 @@ test("hides unfinished entry points while retaining read-only Config and Specs",
       (n) => __completed.filter((path) => path === "/project/config/document").length === n + 1,
       reads,
     );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/project/config").length),
-      0,
-      "reopening and refreshing read-only Project must not inspect config presence",
+    await t.test(
+      "disabled Project authoring keeps presence reads gated on reopen and Refresh",
+      {
+        skip: releaseFeatures.projectAuthoring && "Project authoring is enabled",
+      },
+      async () => {
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/project/config").length),
+          0,
+          "reopening and refreshing read-only Project must not inspect config presence",
+        );
+      },
     );
     assert.equal(await page.evaluate(() => __requests.some((r) => r.path === "toast")), false);
   });
@@ -2088,160 +2119,316 @@ test("Project tab changes pin the document start for pointer, touch and keyboard
   });
 });
 
-test("status entry themes before paint, sizes its frame and gates absent projects", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByRole("button", { name: "Refresh", exact: true }).waitFor();
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    assert.equal(
-      await section.locator("#root").evaluate((n) => getComputedStyle(n).visibility),
-      "visible",
-    );
-    await page.waitForFunction(() => __requests.some((r) => r.path === "resize"));
-    await page.evaluate(() => __directory(null));
-    await section.locator("#root[hidden]").waitFor({ state: "attached" });
-  });
-});
+test(
+  "status entry themes before paint, sizes its frame and gates absent projects",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByRole("button", { name: "Refresh", exact: true }).waitFor();
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      assert.equal(
+        await section.locator("#root").evaluate((n) => getComputedStyle(n).visibility),
+        "visible",
+      );
+      await page.waitForFunction(() => __requests.some((r) => r.path === "resize"));
+      await page.evaluate(() => __directory(null));
+      await section.locator("#root[hidden]").waitFor({ state: "attached" });
+    });
+  },
+);
 
-test("status automatic references ignore legacy saved choices without tracking writes", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    await page.evaluate(() => {
-      __seedTracking("fixture-session", ["second-change"]);
-      __storageFailure(true);
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: [
-            {
-              id: "first-change",
+test(
+  "status automatic references ignore legacy saved choices without tracking writes",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __seedTracking("fixture-session", ["second-change"]);
+        __storageFailure(true);
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: [
+              {
+                id: "first-change",
+                data: {
+                  directory,
+                  root,
+                  planning: "fixture-planning",
+                  change: "first-change",
+                  collection: "active",
+                },
+              },
+            ],
+          },
+        ]);
+      });
+      await section.locator('article[data-change="first-change"]').waitFor();
+      assert.equal(await section.locator("article").count(), 1);
+      assert.equal(
+        await section.getByRole("button", { name: /Track|Untrack|workflow/i }).count(),
+        0,
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some(
+            (r) =>
+              r.path === "storage" && r.body.op === "set" && r.body.key.startsWith("tracking:"),
+          ),
+        ),
+        false,
+      );
+      await page.evaluate(() => __sessions([]));
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      assert.equal(await section.locator("article").count(), 0);
+    });
+  },
+);
+
+test(
+  "status automatic tracking uses listing counts only and coalesces shown-session turns",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change", "second-change"].map((id) => ({
+              id,
               data: {
                 directory,
                 root,
                 planning: "fixture-planning",
-                change: "first-change",
+                change: id,
                 collection: "active",
               },
-            },
-          ],
-        },
-      ]);
-    });
-    await section.locator('article[data-change="first-change"]').waitFor();
-    assert.equal(await section.locator("article").count(), 1);
-    assert.equal(await section.getByRole("button", { name: /Track|Untrack|workflow/i }).count(), 0);
-    assert.equal(
-      await page.evaluate(() =>
-        __requests.some(
-          (r) => r.path === "storage" && r.body.op === "set" && r.body.key.startsWith("tracking:"),
-        ),
-      ),
-      false,
-    );
-    await page.evaluate(() => __sessions([]));
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    assert.equal(await section.locator("article").count(), 0);
-  });
-});
-
-test("status automatic tracking uses listing counts only and coalesces shown-session turns", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: ["first-change", "second-change"].map((id) => ({
-            id,
-            data: {
-              directory,
-              root,
-              planning: "fixture-planning",
-              change: id,
-              collection: "active",
-            },
-          })),
-        },
-      ]),
-    );
-    const row = section.locator('article[data-change="first-change"]');
-    await row.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(await section.locator("article").count(), 1, "the first valid reference wins");
-    const reads = await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length);
-    await page.evaluate(() => {
-      __edit("changed");
-      __lifecycle("completed");
-      __lifecycle("started", "other");
-      __lifecycle("completed", "other");
-      __lifecycle("started");
-      __lifecycle("completed");
-      __lifecycle("started");
-      __lifecycle("completed");
-    });
-    await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      reads + 1,
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        __requests.some((r) =>
-          ["/tasks", "/summaries", "/section/summary", "/document"].includes(r.path),
-        ),
-      ),
-      false,
-    );
-    await page.evaluate(() => {
-      __holdListing();
-      __lifecycle("started");
-      __lifecycle("completed");
-    });
-    await page.waitForFunction(
-      (n) => __requests.filter((r) => r.path === "/changes").length === n + 2,
-      reads,
-    );
-    await page.evaluate(() => {
-      __session("replacement");
-      __releaseListing();
-    });
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-  });
-});
-
-test("status compact rows retain Open focus across activity renders and native touch sizing across refresh", async () => {
-  await withPanel(async (browser, url) => {
-    for (const hasTouch of [false, true]) {
-      const page = await browser.newPage({
-        viewport: { width: 320, height: 700 },
-        hasTouch,
+            })),
+          },
+        ]),
+      );
+      const row = section.locator('article[data-change="first-change"]');
+      await row.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(await section.locator("article").count(), 1, "the first valid reference wins");
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      await page.evaluate(() => {
+        __edit("changed");
+        __lifecycle("completed");
+        __lifecycle("started", "other");
+        __lifecycle("completed", "other");
+        __lifecycle("started");
+        __lifecycle("completed");
+        __lifecycle("started");
+        __lifecycle("completed");
       });
+      await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        reads + 1,
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some((r) =>
+            ["/tasks", "/summaries", "/section/summary", "/document"].includes(r.path),
+          ),
+        ),
+        false,
+      );
+      await page.evaluate(() => {
+        __holdListing();
+        __lifecycle("started");
+        __lifecycle("completed");
+      });
+      await page.waitForFunction(
+        (n) => __requests.filter((r) => r.path === "/changes").length === n + 2,
+        reads,
+      );
+      await page.evaluate(() => {
+        __session("replacement");
+        __releaseListing();
+      });
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+    });
+  },
+);
+
+test(
+  "status compact rows retain Open focus across activity renders and native touch sizing across refresh",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      for (const hasTouch of [false, true]) {
+        const page = await browser.newPage({
+          viewport: { width: 320, height: 700 },
+          hasTouch,
+        });
+        await page.goto(`${url}?status`);
+        await page.evaluate(() =>
+          __sessions([
+            {
+              id: "fixture-session",
+              title: "Fixture",
+              projectId: "origin-project",
+              directory,
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 1,
+              archivedAt: null,
+              worktree: { name: "first-change", directory, branch: "first-change" },
+              activity: "running",
+              outcome: null,
+              items: [],
+            },
+          ]),
+        );
+        const section = page.frameLocator("#status");
+        const row = section.locator("article");
+        const open = row.getByRole("button", { name: "Open", exact: true });
+        await open.focus();
+        const original = await open.elementHandle();
+        assert.deepEqual(
+          await section
+            .getByRole("button")
+            .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height)),
+          Array(4).fill(hasTouch ? 36 : 28),
+        );
+        assert.equal(
+          await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
+          hasTouch ? 44 : 28,
+        );
+        assert.equal(
+          await section.locator("#root").evaluate((root) => {
+            const controls = root.querySelector(".status-utilities").getBoundingClientRect();
+            const open = root.querySelector("article button").getBoundingClientRect();
+            const progress = root.querySelector(".status-progress").getBoundingClientRect();
+            const header = root.querySelector("header").getBoundingClientRect();
+            return (
+              controls.right === open.right &&
+              open.right === progress.right &&
+              header.height >= controls.height &&
+              Math.abs((controls.top + controls.bottom) / 2 - (header.top + header.bottom) / 2) < 1
+            );
+          }),
+          true,
+        );
+        await page.waitForFunction(() => {
+          const frame = document.querySelector("#status");
+          return (
+            frame.clientHeight >=
+            frame.contentDocument.querySelector("#root").getBoundingClientRect().height
+          );
+        });
+        await row.getByRole("img", { name: "Running", exact: true }).waitFor();
+        await page.evaluate(() => {
+          __edit("new");
+          __lifecycle("started");
+          __lifecycle("completed");
+        });
+        await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+        assert.equal(await original.evaluate((n) => n.isConnected), true);
+        await open.focus();
+        await page.evaluate(() => __theme("light"));
+        assert.equal(
+          await original.evaluate((n) => n.isConnected && document.activeElement === n),
+          true,
+        );
+        const listings = await page.evaluate(
+          () => __requests.filter((r) => r.path === "/changes").length,
+        );
+        await page.evaluate(() =>
+          __sessions([
+            {
+              id: "fixture-session",
+              title: "Fixture",
+              projectId: "origin-project",
+              directory,
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 2,
+              archivedAt: null,
+              worktree: { name: "first-change", directory, branch: "first-change" },
+              activity: "waiting-question",
+              outcome: null,
+              items: [],
+            },
+          ]),
+        );
+        await row.getByRole("img", { name: "Waiting", exact: true }).waitFor();
+        assert.equal(
+          await original.evaluate((n) => n.isConnected && document.activeElement === n),
+          true,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          listings,
+        );
+        assert.equal(await row.getByRole("button").count(), 1);
+        assert.equal(
+          await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
+          true,
+        );
+        await page.screenshot({
+          path: `/tmp/opencode/minor-fixes-${browserName}-status-${hasTouch ? "touch" : "desktop"}.png`,
+        });
+        await page.evaluate(() => __fontSize("20px"));
+        assert.equal(
+          await section
+            .getByRole("button")
+            .evaluateAll((buttons) =>
+              buttons.every(
+                (n) =>
+                  Math.abs(
+                    n.getBoundingClientRect().height -
+                      ((matchMedia("(pointer: coarse)").matches ? 36 : 28) * 20) / 14,
+                  ) < 0.05,
+              ),
+            ),
+          true,
+        );
+        await page.close();
+      }
+    });
+  },
+);
+
+test(
+  "status offers only scoped Open at every stage and hides all progress for zero tasks",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
       await page.goto(`${url}?status`);
       await page.evaluate(() =>
         __sessions([
@@ -2255,7 +2442,7 @@ test("status compact rows retain Open focus across activity renders and native t
             updatedAt: 1,
             archivedAt: null,
             worktree: { name: "first-change", directory, branch: "first-change" },
-            activity: "running",
+            activity: "idle",
             outcome: null,
             items: [],
           },
@@ -2263,58 +2450,54 @@ test("status compact rows retain Open focus across activity renders and native t
       );
       const section = page.frameLocator("#status");
       const row = section.locator("article");
-      const open = row.getByRole("button", { name: "Open", exact: true });
-      await open.focus();
-      const original = await open.elementHandle();
-      assert.deepEqual(
-        await section
-          .getByRole("button")
-          .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height)),
-        Array(4).fill(hasTouch ? 36 : 28),
-      );
-      assert.equal(
-        await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
-        hasTouch ? 44 : 28,
-      );
-      assert.equal(
-        await section.locator("#root").evaluate((root) => {
-          const controls = root.querySelector(".status-utilities").getBoundingClientRect();
-          const open = root.querySelector("article button").getBoundingClientRect();
-          const progress = root.querySelector(".status-progress").getBoundingClientRect();
-          const header = root.querySelector("header").getBoundingClientRect();
-          return (
-            controls.right === open.right &&
-            open.right === progress.right &&
-            header.height >= controls.height &&
-            Math.abs((controls.top + controls.bottom) / 2 - (header.top + header.bottom) / 2) < 1
-          );
-        }),
-        true,
-      );
-      await page.waitForFunction(() => {
-        const frame = document.querySelector("#status");
-        return (
-          frame.clientHeight >=
-          frame.contentDocument.querySelector("#root").getBoundingClientRect().height
+      await row.waitFor();
+      for (const [stage, count] of [
+        ["planning", null],
+        ["ready", "0 of 2 tasks complete"],
+        ["progress", "1 of 2 tasks complete"],
+        ["complete", "2 of 2 tasks complete"],
+      ]) {
+        await page.evaluate((stage) => __stage("first-change", stage), stage);
+        const before = await page.evaluate(
+          () => __completed.filter((path) => path === "/changes").length,
         );
-      });
-      await row.getByRole("img", { name: "Running", exact: true }).waitFor();
-      await page.evaluate(() => {
-        __edit("new");
-        __lifecycle("started");
-        __lifecycle("completed");
-      });
-      await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
-      assert.equal(await original.evaluate((n) => n.isConnected), true);
-      await open.focus();
-      await page.evaluate(() => __theme("light"));
+        await section.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.waitForFunction(
+          (n) => __completed.filter((path) => path === "/changes").length === n + 1,
+          before,
+        );
+        await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+        assert.equal(await row.locator(".status-progress").isVisible(), count !== null);
+        if (count) await row.getByText(count, { exact: true }).waitFor();
+        assert.deepEqual(
+          await row
+            .getByRole("button")
+            .evaluateAll((ns) => ns.map((n) => n.getAttribute("aria-label"))),
+          ["Open"],
+        );
+      }
+      await row.getByRole("button", { name: "Open", exact: true }).click();
+      const board = page.frameLocator("#board");
+      await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
       assert.equal(
-        await original.evaluate((n) => n.isConnected && document.activeElement === n),
-        true,
+        await page.evaluate(() =>
+          __requests.some((r) =>
+            ["compose", "attach", "start-session", "/validate"].includes(r.path),
+          ),
+        ),
+        false,
       );
-      const listings = await page.evaluate(
-        () => __requests.filter((r) => r.path === "/changes").length,
-      );
+    });
+  },
+);
+
+test(
+  "status failed listings retain last-known counts and disable Open until recovery",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
       await page.evaluate(() =>
         __sessions([
           {
@@ -2324,225 +2507,64 @@ test("status compact rows retain Open focus across activity renders and native t
             directory,
             parentId: null,
             createdAt: 1,
-            updatedAt: 2,
+            updatedAt: 1,
             archivedAt: null,
-            worktree: { name: "first-change", directory, branch: "first-change" },
-            activity: "waiting-question",
+            worktree: null,
+            activity: "idle",
             outcome: null,
-            items: [],
+            items: [
+              {
+                id: "first-change",
+                data: {
+                  directory,
+                  root,
+                  planning: "fixture-planning",
+                  change: "first-change",
+                  collection: "active",
+                },
+              },
+            ],
           },
         ]),
       );
-      await row.getByRole("img", { name: "Waiting", exact: true }).waitFor();
-      assert.equal(
-        await original.evaluate((n) => n.isConnected && document.activeElement === n),
-        true,
-      );
-      assert.equal(
-        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-        listings,
-      );
-      assert.equal(await row.getByRole("button").count(), 1);
-      assert.equal(
-        await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
-        true,
-      );
-      await page.screenshot({
-        path: `/tmp/opencode/minor-fixes-${browserName}-status-${hasTouch ? "touch" : "desktop"}.png`,
+      const section = page.frameLocator("#status");
+      const row = section.locator("article");
+      await row.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __edit("changed");
+        __failNextListing();
       });
-      await page.evaluate(() => __fontSize("20px"));
-      assert.equal(
-        await section
-          .getByRole("button")
-          .evaluateAll((buttons) =>
-            buttons.every(
-              (n) =>
-                Math.abs(
-                  n.getBoundingClientRect().height -
-                    ((matchMedia("(pointer: coarse)").matches ? 36 : 28) * 20) / 14,
-                ) < 0.05,
-            ),
-          ),
-        true,
-      );
-      await page.close();
-    }
-  });
-});
-
-test("status offers only scoped Open at every stage and hides all progress for zero tasks", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]),
-    );
-    const section = page.frameLocator("#status");
-    const row = section.locator("article");
-    await row.waitFor();
-    for (const [stage, count] of [
-      ["planning", null],
-      ["ready", "0 of 2 tasks complete"],
-      ["progress", "1 of 2 tasks complete"],
-      ["complete", "2 of 2 tasks complete"],
-    ]) {
-      await page.evaluate((stage) => __stage("first-change", stage), stage);
-      const before = await page.evaluate(
-        () => __completed.filter((path) => path === "/changes").length,
-      );
       await section.getByRole("button", { name: "Refresh", exact: true }).click();
-      await page.waitForFunction(
-        (n) => __completed.filter((path) => path === "/changes").length === n + 1,
-        before,
-      );
-      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
-      assert.equal(await row.locator(".status-progress").isVisible(), count !== null);
-      if (count) await row.getByText(count, { exact: true }).waitFor();
-      assert.deepEqual(
-        await row
-          .getByRole("button")
-          .evaluateAll((ns) => ns.map((n) => n.getAttribute("aria-label"))),
-        ["Open"],
-      );
-    }
-    await row.getByRole("button", { name: "Open", exact: true }).click();
-    const board = page.frameLocator("#board");
-    await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
-    assert.equal(
-      await page.evaluate(() =>
-        __requests.some((r) =>
-          ["compose", "attach", "start-session", "/validate"].includes(r.path),
+      await row.getByText("Last known: 1 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(await row.getAttribute("data-stale"), "true");
+      assert.equal(await row.getByRole("button", { name: "Open" }).isDisabled(), true);
+      await page.waitForFunction(() =>
+        __requests.some(
+          (r) => r.path === "toast" && r.body.message.includes("Cannot check listing"),
         ),
-      ),
-      false,
-    );
-  });
-});
-
-test("status failed listings retain last-known counts and disable Open until recovery", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: [
-            {
-              id: "first-change",
-              data: {
-                directory,
-                root,
-                planning: "fixture-planning",
-                change: "first-change",
-                collection: "active",
-              },
-            },
-          ],
-        },
-      ]),
-    );
-    const section = page.frameLocator("#status");
-    const row = section.locator("article");
-    await row.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
-    await page.evaluate(() => {
-      __edit("changed");
-      __failNextListing();
+      );
+      assert.equal(await section.getByRole("alert").count(), 0);
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(await row.getByRole("button", { name: "Open" }).isEnabled(), true);
+      await page.evaluate(() => __planning("replacement-target"));
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
     });
-    await section.getByRole("button", { name: "Refresh", exact: true }).click();
-    await row.getByText("Last known: 1 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(await row.getAttribute("data-stale"), "true");
-    assert.equal(await row.getByRole("button", { name: "Open" }).isDisabled(), true);
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
-    );
-    assert.equal(await section.getByRole("alert").count(), 0);
-    await section.getByRole("button", { name: "Refresh", exact: true }).click();
-    await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(await row.getByRole("button", { name: "Open" }).isEnabled(), true);
-    await page.evaluate(() => __planning("replacement-target"));
-    await section.getByRole("button", { name: "Refresh", exact: true }).click();
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-  });
-});
+  },
+);
 
-test("status inference waits for coverage and accepts only matching active item identities before exact worktree fallback", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    await page.evaluate(() => {
-      __coverage("loading");
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "second-change",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "idle",
-          outcome: null,
-          items: [
-            {
-              id: "second-change",
-              data: {
-                directory,
-                root,
-                planning: "fixture-planning",
-                change: "second-change",
-                collection: "active",
-              },
-            },
-          ],
-        },
-      ]);
-    });
-    await page.waitForFunction(() =>
-      __requests.some(
-        (r) => r.path === "toast" && r.body.message.includes("Waiting for session metadata"),
-      ),
-    );
-    assert.equal(await section.locator("article").count(), 0);
-    await page.evaluate(() => __coverage("ready"));
-    await section.locator('article[data-change="second-change"]').waitFor();
-    for (const invalid of [
-      { directory: "/other" },
-      { root: "/other" },
-      { planning: "other" },
-      { change: "wrong" },
-      { collection: "all" },
-    ]) {
-      await page.evaluate((invalid) => {
+test(
+  "status inference waits for coverage and accepts only matching active item identities before exact worktree fallback",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __coverage("loading");
         __sessions([
           {
             id: "fixture-session",
@@ -2553,11 +2575,7 @@ test("status inference waits for coverage and accepts only matching active item 
             createdAt: 1,
             updatedAt: 1,
             archivedAt: null,
-            worktree: {
-              name: "first-change",
-              directory,
-              branch: "first-change",
-            },
+            worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "idle",
             outcome: null,
             items: [
@@ -2569,740 +2587,858 @@ test("status inference waits for coverage and accepts only matching active item 
                   planning: "fixture-planning",
                   change: "second-change",
                   collection: "active",
-                  ...invalid,
                 },
               },
             ],
           },
         ]);
-      }, invalid);
-      await section.locator('article[data-change="first-change"]').waitFor();
-      assert.equal(await section.locator("article").count(), 1);
-    }
-  });
-});
-
-test("status handoff selects on a mounted or closed rail and reuses its scaffold dialogue without board refresh", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory: ready.directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: ["first-change"].map((id) => ({
-            id,
-            data: {
-              directory: ready.directory,
-              root: currentRoot,
-              planning: currentPlanning,
-              change: id,
-              collection: "active",
-            },
-          })),
-        },
-      ]),
-    );
-    await page.reload();
-    const section = page.frameLocator("#status");
-    const row = section.locator("article");
-    await row.getByRole("button", { name: "Open", exact: true }).click();
-    const board = page.frameLocator("#board");
-    await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
-    const batches = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/summaries").length,
-    );
-    await section.getByRole("button", { name: "New change", exact: true }).click();
-    await board.getByLabel("Change name", { exact: true }).waitFor();
-    await board.getByRole("button", { name: "Cancel", exact: true }).click();
-    await section.getByRole("button", { name: "Open board", exact: true }).click();
-    await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/summaries").length),
-      batches,
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        __requests.some((r) => ["/create", "start-session", "compose"].includes(r.path)),
-      ),
-      false,
-    );
-  });
-});
-
-test("status handoff cancels unsupported openers and ignores page frames and stale sessions", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByRole("button", { name: "New change", exact: true }).waitFor();
-    await page.evaluate(() => __openerFailure(true));
-    await section.getByRole("button", { name: "New change", exact: true }).click();
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot open board")),
-    );
-    assert.equal(
-      await page.evaluate(
-        () => __requests.filter((r) => r.path === "/board-request/cancel").length,
-      ),
-      1,
-    );
-    await page.evaluate(() => {
-      __openerFailure(false);
-      __mountBoard();
-    });
-    const board = page.frameLocator("#board");
-    await board.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
-    await page.evaluate(() => __surface("page"));
-    await section.getByRole("button", { name: "New change", exact: true }).click();
-    await page.waitForFunction(
-      () => __requests.filter((r) => r.path === "/board-request").length === 2,
-    );
-    assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
-    await page.evaluate(() => __session("replacement"));
-    assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
-  });
-});
-
-test("status tooltip preference follows saved board settings without status reads", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() => __mountBoard());
-    const board = page.frameLocator("#board");
-    const section = page.frameLocator("#status");
-    await board.getByRole("button", { name: "Settings", exact: true }).click();
-    const reads = await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length);
-    await board.getByRole("switch", { name: "Tooltips", exact: true }).click();
-    await section.locator('button[title="Refresh"]').waitFor({ state: "detached" });
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      reads,
-    );
-  });
-});
-
-test("status held listing cannot restore a previous session's automatic reference", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    await page.evaluate(() => {
-      __holdListing();
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]);
-    });
-    await page.waitForFunction(() => __requests.filter((r) => r.path === "/changes").length >= 2);
-    await page.evaluate(() => {
-      __session("replacement");
-      __releaseListing();
-    });
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    assert.equal(await section.locator("article").count(), 0);
-    assert.equal(
-      await page.evaluate(() =>
+      });
+      await page.waitForFunction(() =>
         __requests.some(
-          (r) => r.path === "storage" && r.body.key?.startsWith("tracking:") && r.body.op === "set",
+          (r) => r.path === "toast" && r.body.message.includes("Waiting for session metadata"),
         ),
-      ),
-      false,
-    );
-  });
-});
-
-test("status exact worktree fallback excludes bulk items and archived names", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "second-change",
-          projectId: "origin-project",
-          directory: "/tmp/fixture-project",
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          activity: "idle",
-          outcome: null,
-          items: [{ id: "archive-all", data: { collection: "all" } }],
-          worktree: {
-            name: "first-change",
-            branch: "first-change",
-            directory: "/tmp/fixture-project",
-          },
-        },
-      ]),
-    );
-    await section.locator('article[data-change="first-change"]').waitFor();
-    await page.evaluate(() => __remove("first-change"));
-    await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    assert.equal(await section.locator("article").count(), 0);
-  });
-});
-
-test("status queues one listing refresh without summary workers or visibility revalidation", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    const before = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/changes").length,
-    );
-    await page.evaluate(() => __holdListing());
-    await section.getByRole("button", { name: "Refresh", exact: true }).click();
-    await page.waitForFunction(
-      (n) => __requests.filter((r) => r.path === "/changes").length === n + 1,
-      before,
-    );
-    await page.evaluate(() => {
-      __lifecycle("started");
-      __lifecycle("completed");
-      __lifecycle("started");
-      __lifecycle("completed");
-    });
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      before + 1,
-    );
-    await page.evaluate(() => __releaseListing());
-    await page.waitForFunction(
-      (n) => __requests.filter((r) => r.path === "/changes").length === n + 2,
-      before,
-    );
-    await section
-      .getByRole("button", { name: "Refresh", exact: true })
-      .locator(":scope:enabled")
-      .waitFor();
-    await section
-      .locator("body")
-      .evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      before + 2,
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        __requests.some((r) =>
-          ["/summaries", "/section/summary", "/tasks", "/document"].includes(r.path),
-        ),
-      ),
-      false,
-    );
-  });
-});
-
-test("status cache keeps fifty contexts, restores device snapshots and gates device support", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    for (let i = 0; i < 52; i++) {
-      await page.evaluate((i) => {
-        __sessions([
-          {
-            id: "cache-" + i,
-            title: "Fixture",
-            projectId: "origin-project",
-            directory: ready.directory,
-            parentId: null,
-            createdAt: 1,
-            updatedAt: 1,
-            archivedAt: null,
-            worktree: null,
-            activity: "idle",
-            outcome: null,
-            items: ["first-change"].map((id) => ({
-              id,
-              data: {
-                directory: ready.directory,
-                root: currentRoot,
-                planning: currentPlanning,
-                change: id,
-                collection: "active",
-              },
-            })),
-          },
-        ]);
-        __session("cache-" + i);
-      }, i);
-      await section
-        .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
-        .waitFor();
-      await page.waitForFunction(
-        (id) => __deviceStored()["work-status:rows"]?.some((s) => s.identity.sessionId === id),
-        "cache-" + i,
       );
-    }
-    const snapshots = await page.evaluate(() => __deviceStored()["work-status:rows"]);
-    assert.equal(snapshots.length, 50);
-    assert.equal(
-      snapshots.some((s) => s.identity.sessionId === "cache-0"),
-      false,
-    );
-    await page.reload();
-    await page.evaluate(() => {
-      __edit("Latest listing");
-      __session("cache-51");
-    });
-    await section.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(await section.locator("button[aria-label='Open']").isEnabled(), true);
-    await page.evaluate(() => {
-      __features({});
-    });
-    const start = await page.evaluate(() => __requests.length);
-    await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
-    await page.waitForFunction(
-      (n) => __requests.slice(n).some((r) => r.path === "/changes"),
-      start,
-    );
-    assert.equal(
-      await page.evaluate(
-        (n) => __requests.slice(n).some((r) => r.path === "storage" && r.body.scope === "device"),
-        start,
-      ),
-      false,
-    );
-    await page.evaluate(() => {
-      __features({ deviceStorage: true });
-      __root("/" + "segment/".repeat(300));
-    });
-    for (let i = 0; i < 30; i++) {
-      await page.evaluate((i) => {
-        __sessions([
-          {
-            id: "large-" + i,
-            title: "Fixture",
-            projectId: "origin-project",
-            directory: ready.directory,
-            parentId: null,
-            createdAt: 1,
-            updatedAt: 1,
-            archivedAt: null,
-            worktree: null,
-            activity: "idle",
-            outcome: null,
-            items: ["first-change"].map((id) => ({
-              id,
-              data: {
-                directory: ready.directory,
-                root: currentRoot,
-                planning: currentPlanning,
-                change: id,
-                collection: "active",
+      assert.equal(await section.locator("article").count(), 0);
+      await page.evaluate(() => __coverage("ready"));
+      await section.locator('article[data-change="second-change"]').waitFor();
+      for (const invalid of [
+        { directory: "/other" },
+        { root: "/other" },
+        { planning: "other" },
+        { change: "wrong" },
+        { collection: "all" },
+      ]) {
+        await page.evaluate((invalid) => {
+          __sessions([
+            {
+              id: "fixture-session",
+              title: "second-change",
+              projectId: "origin-project",
+              directory,
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 1,
+              archivedAt: null,
+              worktree: {
+                name: "first-change",
+                directory,
+                branch: "first-change",
               },
-            })),
-          },
-        ]);
-        __session("large-" + i);
-      }, i);
-      await page.waitForFunction(
-        (id) => __deviceStored()["work-status:rows"]?.some((s) => s.identity.sessionId === id),
-        "large-" + i,
-      );
-    }
-    const persisted = await page.evaluate(() => __deviceStored()["work-status:rows"]);
-    assert.ok(persisted.length < 50);
-    assert.ok(Buffer.byteLength(JSON.stringify(persisted)) <= 65536);
-  });
-});
-
-test("status handoff lost replies cancel once, duplicate events do not replay and phone disposal preserves request", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByRole("button", { name: "New change", exact: true }).waitFor();
-    await page.evaluate(() => __lostHandoff(true));
-    await section.getByRole("button", { name: "New change", exact: true }).click();
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && /unknown/i.test(r.body.message)),
-    );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/board-request").length),
-      1,
-    );
-    assert.equal(
-      await page.evaluate(
-        () => __requests.filter((r) => r.path === "/board-request/cancel").length,
-      ),
-      1,
-    );
-    await page.evaluate(() => {
-      __lostHandoff(false);
-      __unmountOnOpen();
-    });
-    await section.getByRole("button", { name: "New change", exact: true }).click();
-    await page.locator("#status").waitFor({ state: "detached" });
-    await page.waitForFunction(
-      () =>
-        __disposedUnsubscribes > 0 &&
-        Array.from(subscriptions.values()).every((source) => !disposedGuests.has(source)),
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        Array.from(subscriptions.values()).every((source) => !disposedGuests.has(source)),
-      ),
-      true,
-    );
-    const board = page.frameLocator("#board");
-    await board.getByLabel("Change name", { exact: true }).waitFor();
-    await board.getByRole("button", { name: "Cancel", exact: true }).click();
-    const claims = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/board-request/claim").length,
-    );
-    await page.evaluate(() => {
-      const request = __requests.filter((r) => r.path === "/board-request").at(-1).body;
-      __serviceEvent("board-request", {
-        ...request,
-        root: request.expectedRoot,
-        planning: request.expectedPlanning,
-      });
-      __serviceEvent("board-request", {
-        ...request,
-        root: request.expectedRoot,
-        planning: request.expectedPlanning,
-      });
-    });
-    assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
-    assert.ok(
-      (await page.evaluate(
-        () => __requests.filter((r) => r.path === "/board-request/claim").length,
-      )) <=
-        claims + 1,
-    );
-  });
-});
-
-test("status pending Open cancels without navigation after session replacement", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]),
-    );
-    const section = page.frameLocator("#status");
-    await section.locator("article").waitFor();
-    await page.evaluate(() => __holdBoardSets());
-    await section.locator("article").getByRole("button", { name: "Open", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
-    await page.evaluate(() => {
-      __session("replacement");
-      __releaseBoardSets();
-    });
-    await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request/cancel"));
-    assert.equal(
-      await page.evaluate(() =>
-        __requests.some((r) => ["compose", "attach", "open-surface"].includes(r.path)),
-      ),
-      false,
-    );
-  });
-});
-
-test("status handoff rejects stale loaded changes and late claims after context replacement", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory: ready.directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: ["first-change"].map((id) => ({
-            id,
-            data: {
-              directory: ready.directory,
-              root: currentRoot,
-              planning: currentPlanning,
-              change: id,
-              collection: "active",
+              activity: "idle",
+              outcome: null,
+              items: [
+                {
+                  id: "second-change",
+                  data: {
+                    directory,
+                    root,
+                    planning: "fixture-planning",
+                    change: "second-change",
+                    collection: "active",
+                    ...invalid,
+                  },
+                },
+              ],
             },
-          })),
-        },
-      ]),
-    );
-    await page.reload();
-    const section = page.frameLocator("#status");
-    await section.locator("article").waitFor();
-    await page.evaluate(() => __mountBoard());
-    const board = page.frameLocator("#board");
-    await board.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    await page.evaluate(() => __failSummary());
-    await board.getByRole("button", { name: "Refresh", exact: true }).click();
-    await board
-      .getByText(/is stale; latest summary unavailable/)
-      .first()
-      .waitFor();
-    const batches = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/summaries").length,
-    );
-    await section.getByRole("button", { name: "Open", exact: true }).click();
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && /stale/.test(r.body.message)),
-    );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/summaries").length),
-      batches,
-    );
-    await page.evaluate(() => __holdClaims());
-    await section.getByRole("button", { name: "New change", exact: true }).click();
-    await page.waitForFunction(
-      () => __requests.filter((r) => r.path === "/board-request/claim").length >= 3,
-    );
-    await page.evaluate(() => {
-      __session("other-session");
-      __releaseClaims();
+          ]);
+        }, invalid);
+        await section.locator('article[data-change="first-change"]').waitFor();
+        assert.equal(await section.locator("article").count(), 1);
+      }
     });
-    assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
-  });
-});
+  },
+);
 
-test("status tooltip notification failure retains saved preference until explicit reread", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() => {
-      __mountBoard();
-      __notificationFailure(true);
+test(
+  "status handoff selects on a mounted or closed rail and reuses its scaffold dialogue without board refresh",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory: ready.directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change"].map((id) => ({
+              id,
+              data: {
+                directory: ready.directory,
+                root: currentRoot,
+                planning: currentPlanning,
+                change: id,
+                collection: "active",
+              },
+            })),
+          },
+        ]),
+      );
+      await page.reload();
+      const section = page.frameLocator("#status");
+      const row = section.locator("article");
+      await row.getByRole("button", { name: "Open", exact: true }).click();
+      const board = page.frameLocator("#board");
+      await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
+      const batches = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/summaries").length,
+      );
+      await section.getByRole("button", { name: "New change", exact: true }).click();
+      await board.getByLabel("Change name", { exact: true }).waitFor();
+      await board.getByRole("button", { name: "Cancel", exact: true }).click();
+      await section.getByRole("button", { name: "Open board", exact: true }).click();
+      await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/summaries").length),
+        batches,
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some((r) => ["/create", "start-session", "compose"].includes(r.path)),
+        ),
+        false,
+      );
     });
-    const board = page.frameLocator("#board");
-    const section = page.frameLocator("#status");
-    await board.getByRole("button", { name: "Settings", exact: true }).click();
-    await board.getByRole("switch", { name: "Tooltips", exact: true }).click();
-    await page.waitForFunction(() =>
-      __requests.some(
-        (r) =>
-          r.path === "toast" && /Tooltips saved, but synchronisation failed/.test(r.body.message),
-      ),
-    );
-    assert.equal(await page.evaluate(() => __stored()["settings:tooltips"]), false);
-    await section.getByRole("button", { name: "Refresh", exact: true }).click();
-    await section.locator('button[title="Refresh"]').waitFor({ state: "detached" });
-  });
-});
+  },
+);
 
-test("status taskless long names truncate before Open without a goal or progress block", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage({
-      viewport: { width: 320, height: 700 },
+test(
+  "status handoff cancels unsupported openers and ignores page frames and stale sessions",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByRole("button", { name: "New change", exact: true }).waitFor();
+      await page.evaluate(() => __openerFailure(true));
+      await section.getByRole("button", { name: "New change", exact: true }).click();
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot open board")),
+      );
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/board-request/cancel").length,
+        ),
+        1,
+      );
+      await page.evaluate(() => {
+        __openerFailure(false);
+        __mountBoard();
+      });
+      const board = page.frameLocator("#board");
+      await board.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
+      await page.evaluate(() => __surface("page"));
+      await section.getByRole("button", { name: "New change", exact: true }).click();
+      await page.waitForFunction(
+        () => __requests.filter((r) => r.path === "/board-request").length === 2,
+      );
+      assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
+      await page.evaluate(() => __session("replacement"));
+      assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
     });
-    await page.goto(`${url}?status`);
-    await page.evaluate(() => {
-      __rename("first-change", "a-very-long-change-name-that-must-truncate-at-phone-width");
-      __stage("a-very-long-change-name-that-must-truncate-at-phone-width", "planning");
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: {
-            name: "a-very-long-change-name-that-must-truncate-at-phone-width",
+  },
+);
+
+test(
+  "status tooltip preference follows saved board settings without status reads",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() => __mountBoard());
+      const board = page.frameLocator("#board");
+      const section = page.frameLocator("#status");
+      await board.getByRole("button", { name: "Settings", exact: true }).click();
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      await board.getByRole("switch", { name: "Tooltips", exact: true }).click();
+      await section.locator('button[title="Refresh"]').waitFor({ state: "detached" });
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        reads,
+      );
+    });
+  },
+);
+
+test(
+  "status held listing cannot restore a previous session's automatic reference",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        __holdListing();
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
             directory,
-            branch: "fixture",
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "idle",
+            outcome: null,
+            items: [],
           },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]);
+        ]);
+      });
+      await page.waitForFunction(() => __requests.filter((r) => r.path === "/changes").length >= 2);
+      await page.evaluate(() => {
+        __session("replacement");
+        __releaseListing();
+      });
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      assert.equal(await section.locator("article").count(), 0);
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some(
+            (r) =>
+              r.path === "storage" && r.body.key?.startsWith("tracking:") && r.body.op === "set",
+          ),
+        ),
+        false,
+      );
     });
-    const section = page.frameLocator("#status");
-    await section.getByRole("button", { name: "Refresh" }).click();
-    const row = section.locator("article");
-    await row.waitFor();
-    assert.equal(await row.locator(".status-progress").isVisible(), false);
-    assert.equal(
-      await row.locator(".status-name").evaluate((n) => getComputedStyle(n).textOverflow),
-      "ellipsis",
-    );
-    assert.equal(await row.getByRole("button", { name: "Open" }).isVisible(), true);
-    assert.equal(await row.locator(".status-goal, .status-strip").count(), 0);
-    assert.equal(
-      await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
-      true,
-    );
-  });
-});
+  },
+);
 
-test("status device cache failure stays optional and listing failures disable stale actions", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() => {
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory: ready.directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: ["first-change"].map((id) => ({
-            id,
-            data: {
-              directory: ready.directory,
-              root: currentRoot,
-              planning: currentPlanning,
-              change: id,
-              collection: "active",
-            },
-          })),
-        },
-      ]);
-      __deviceFailure(true);
-    });
-    await page.reload();
-    await page.evaluate(() => __deviceFailure(true));
-    const section = page.frameLocator("#status");
-    await section.locator("button[aria-label='Open']:enabled").waitFor();
-    assert.equal(
+test(
+  "status exact worktree fallback excludes bulk items and archived names",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
       await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "second-change",
+            projectId: "origin-project",
+            directory: "/tmp/fixture-project",
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            activity: "idle",
+            outcome: null,
+            items: [{ id: "archive-all", data: { collection: "all" } }],
+            worktree: {
+              name: "first-change",
+              branch: "first-change",
+              directory: "/tmp/fixture-project",
+            },
+          },
+        ]),
+      );
+      await section.locator('article[data-change="first-change"]').waitFor();
+      await page.evaluate(() => __remove("first-change"));
+      await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      assert.equal(await section.locator("article").count(), 0);
+    });
+  },
+);
+
+test(
+  "status queues one listing refresh without summary workers or visibility revalidation",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      const before = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      await page.evaluate(() => __holdListing());
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await page.waitForFunction(
+        (n) => __requests.filter((r) => r.path === "/changes").length === n + 1,
+        before,
+      );
+      await page.evaluate(() => {
+        __lifecycle("started");
+        __lifecycle("completed");
+        __lifecycle("started");
+        __lifecycle("completed");
+      });
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        before + 1,
+      );
+      await page.evaluate(() => __releaseListing());
+      await page.waitForFunction(
+        (n) => __requests.filter((r) => r.path === "/changes").length === n + 2,
+        before,
+      );
+      await section
+        .getByRole("button", { name: "Refresh", exact: true })
+        .locator(":scope:enabled")
+        .waitFor();
+      await section
+        .locator("body")
+        .evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        before + 2,
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some((r) =>
+            ["/summaries", "/section/summary", "/tasks", "/document"].includes(r.path),
+          ),
+        ),
+        false,
+      );
+    });
+  },
+);
+
+test(
+  "status cache keeps fifty contexts, restores device snapshots and gates device support",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      for (let i = 0; i < 52; i++) {
+        await page.evaluate((i) => {
+          __sessions([
+            {
+              id: "cache-" + i,
+              title: "Fixture",
+              projectId: "origin-project",
+              directory: ready.directory,
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 1,
+              archivedAt: null,
+              worktree: null,
+              activity: "idle",
+              outcome: null,
+              items: ["first-change"].map((id) => ({
+                id,
+                data: {
+                  directory: ready.directory,
+                  root: currentRoot,
+                  planning: currentPlanning,
+                  change: id,
+                  collection: "active",
+                },
+              })),
+            },
+          ]);
+          __session("cache-" + i);
+        }, i);
+        await section
+          .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
+          .waitFor();
+        await page.waitForFunction(
+          (id) => __deviceStored()["work-status:rows"]?.some((s) => s.identity.sessionId === id),
+          "cache-" + i,
+        );
+      }
+      const snapshots = await page.evaluate(() => __deviceStored()["work-status:rows"]);
+      assert.equal(snapshots.length, 50);
+      assert.equal(
+        snapshots.some((s) => s.identity.sessionId === "cache-0"),
+        false,
+      );
+      await page.reload();
+      await page.evaluate(() => {
+        __edit("Latest listing");
+        __session("cache-51");
+      });
+      await section.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(await section.locator("button[aria-label='Open']").isEnabled(), true);
+      await page.evaluate(() => {
+        __features({});
+      });
+      const start = await page.evaluate(() => __requests.length);
+      await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
+      await page.waitForFunction(
+        (n) => __requests.slice(n).some((r) => r.path === "/changes"),
+        start,
+      );
+      assert.equal(
+        await page.evaluate(
+          (n) => __requests.slice(n).some((r) => r.path === "storage" && r.body.scope === "device"),
+          start,
+        ),
+        false,
+      );
+      await page.evaluate(() => {
+        __features({ deviceStorage: true });
+        __root("/" + "segment/".repeat(300));
+      });
+      for (let i = 0; i < 30; i++) {
+        await page.evaluate((i) => {
+          __sessions([
+            {
+              id: "large-" + i,
+              title: "Fixture",
+              projectId: "origin-project",
+              directory: ready.directory,
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 1,
+              archivedAt: null,
+              worktree: null,
+              activity: "idle",
+              outcome: null,
+              items: ["first-change"].map((id) => ({
+                id,
+                data: {
+                  directory: ready.directory,
+                  root: currentRoot,
+                  planning: currentPlanning,
+                  change: id,
+                  collection: "active",
+                },
+              })),
+            },
+          ]);
+          __session("large-" + i);
+        }, i);
+        await page.waitForFunction(
+          (id) => __deviceStored()["work-status:rows"]?.some((s) => s.identity.sessionId === id),
+          "large-" + i,
+        );
+      }
+      const persisted = await page.evaluate(() => __deviceStored()["work-status:rows"]);
+      assert.ok(persisted.length < 50);
+      assert.ok(Buffer.byteLength(JSON.stringify(persisted)) <= 65536);
+    });
+  },
+);
+
+test(
+  "status handoff lost replies cancel once, duplicate events do not replay and phone disposal preserves request",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByRole("button", { name: "New change", exact: true }).waitFor();
+      await page.evaluate(() => __lostHandoff(true));
+      await section.getByRole("button", { name: "New change", exact: true }).click();
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "toast" && /unknown/i.test(r.body.message)),
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/board-request").length),
+        1,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/board-request/cancel").length,
+        ),
+        1,
+      );
+      await page.evaluate(() => {
+        __lostHandoff(false);
+        __unmountOnOpen();
+      });
+      await section.getByRole("button", { name: "New change", exact: true }).click();
+      await page.locator("#status").waitFor({ state: "detached" });
+      await page.waitForFunction(
+        () =>
+          __disposedUnsubscribes > 0 &&
+          Array.from(subscriptions.values()).every((source) => !disposedGuests.has(source)),
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          Array.from(subscriptions.values()).every((source) => !disposedGuests.has(source)),
+        ),
+        true,
+      );
+      const board = page.frameLocator("#board");
+      await board.getByLabel("Change name", { exact: true }).waitFor();
+      await board.getByRole("button", { name: "Cancel", exact: true }).click();
+      const claims = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/board-request/claim").length,
+      );
+      await page.evaluate(() => {
+        const request = __requests.filter((r) => r.path === "/board-request").at(-1).body;
+        __serviceEvent("board-request", {
+          ...request,
+          root: request.expectedRoot,
+          planning: request.expectedPlanning,
+        });
+        __serviceEvent("board-request", {
+          ...request,
+          root: request.expectedRoot,
+          planning: request.expectedPlanning,
+        });
+      });
+      assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
+      assert.ok(
+        (await page.evaluate(
+          () => __requests.filter((r) => r.path === "/board-request/claim").length,
+        )) <=
+          claims + 1,
+      );
+    });
+  },
+);
+
+test(
+  "status pending Open cancels without navigation after session replacement",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "idle",
+            outcome: null,
+            items: [],
+          },
+        ]),
+      );
+      const section = page.frameLocator("#status");
+      await section.locator("article").waitFor();
+      await page.evaluate(() => __holdBoardSets());
+      await section.locator("article").getByRole("button", { name: "Open", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
+      await page.evaluate(() => {
+        __session("replacement");
+        __releaseBoardSets();
+      });
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request/cancel"));
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some((r) => ["compose", "attach", "open-surface"].includes(r.path)),
+        ),
+        false,
+      );
+    });
+  },
+);
+
+test(
+  "status handoff rejects stale loaded changes and late claims after context replacement",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory: ready.directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change"].map((id) => ({
+              id,
+              data: {
+                directory: ready.directory,
+                root: currentRoot,
+                planning: currentPlanning,
+                change: id,
+                collection: "active",
+              },
+            })),
+          },
+        ]),
+      );
+      await page.reload();
+      const section = page.frameLocator("#status");
+      await section.locator("article").waitFor();
+      await page.evaluate(() => __mountBoard());
+      const board = page.frameLocator("#board");
+      await board.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(() => __failSummary());
+      await board.getByRole("button", { name: "Refresh", exact: true }).click();
+      await board
+        .getByText(/is stale; latest summary unavailable/)
+        .first()
+        .waitFor();
+      const batches = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/summaries").length,
+      );
+      await section.getByRole("button", { name: "Open", exact: true }).click();
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "toast" && /stale/.test(r.body.message)),
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/summaries").length),
+        batches,
+      );
+      await page.evaluate(() => __holdClaims());
+      await section.getByRole("button", { name: "New change", exact: true }).click();
+      await page.waitForFunction(
+        () => __requests.filter((r) => r.path === "/board-request/claim").length >= 3,
+      );
+      await page.evaluate(() => {
+        __session("other-session");
+        __releaseClaims();
+      });
+      assert.equal(await board.getByLabel("Change name", { exact: true }).isVisible(), false);
+    });
+  },
+);
+
+test(
+  "status tooltip notification failure retains saved preference until explicit reread",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() => {
+        __mountBoard();
+        __notificationFailure(true);
+      });
+      const board = page.frameLocator("#board");
+      const section = page.frameLocator("#status");
+      await board.getByRole("button", { name: "Settings", exact: true }).click();
+      await board.getByRole("switch", { name: "Tooltips", exact: true }).click();
+      await page.waitForFunction(() =>
         __requests.some(
           (r) =>
-            r.path === "storage" && r.body.key === "work-status:rows" && r.body.scope !== "device",
+            r.path === "toast" && /Tooltips saved, but synchronisation failed/.test(r.body.message),
         ),
-      ),
-      false,
-    );
-    await page.evaluate(() => __failNextListing());
-    await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
-    );
-    assert.equal(await section.locator("button[aria-label='Open']").isDisabled(), true);
-  });
-});
-
-test("status held refresh retains the compact row and guards Open until listing completion", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]),
-    );
-    const section = page.frameLocator("#status");
-    const open = section.locator("article").getByRole("button", { name: "Open", exact: true });
-    await open.waitFor();
-    const original = await open.elementHandle();
-    await page.evaluate(() => __holdListing());
-    await section.getByRole("button", { name: "Refresh", exact: true }).click();
-    await open.locator(":scope:disabled").waitFor();
-    assert.equal(await open.isDisabled(), true);
-    assert.equal(await original.evaluate((n) => n.isConnected), true);
-    await page.evaluate(() => __releaseListing());
-    await open.locator(":scope:enabled").waitFor();
-    assert.equal(await original.evaluate((n) => n.isConnected), true);
-  });
-});
-
-test("status delayed ownership cannot replace the new project's request identity", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status&hold-projects`);
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "workspace-read" && r.body.kind === "projects"),
-    );
-    await page.evaluate(() => {
-      __projects([
-        { id: "origin-project", name: "Origin", directory: "/tmp/fixture-project" },
-        { id: "other-project", name: "Other", directory: "/tmp/other-project" },
-      ]);
-      __directory("/tmp/other-project");
-      __releaseProjectReads();
+      );
+      assert.equal(await page.evaluate(() => __stored()["settings:tooltips"]), false);
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await section.locator('button[title="Refresh"]').waitFor({ state: "detached" });
     });
-    const section = page.frameLocator("#status");
-    await section.getByRole("button", { name: "New change", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
-    assert.equal(
-      await page.evaluate(() => __requests.find((r) => r.path === "/board-request").body.projectId),
-      "other-project",
-    );
-  });
-});
+  },
+);
 
-test("project page closes on an established same-root planning replacement and re-reads read-only Config", async () => {
+test(
+  "status taskless long names truncate before Open without a goal or progress block",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage({
+        viewport: { width: 320, height: 700 },
+      });
+      await page.goto(`${url}?status`);
+      await page.evaluate(() => {
+        __rename("first-change", "a-very-long-change-name-that-must-truncate-at-phone-width");
+        __stage("a-very-long-change-name-that-must-truncate-at-phone-width", "planning");
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: {
+              name: "a-very-long-change-name-that-must-truncate-at-phone-width",
+              directory,
+              branch: "fixture",
+            },
+            activity: "idle",
+            outcome: null,
+            items: [],
+          },
+        ]);
+      });
+      const section = page.frameLocator("#status");
+      await section.getByRole("button", { name: "Refresh" }).click();
+      const row = section.locator("article");
+      await row.waitFor();
+      assert.equal(await row.locator(".status-progress").isVisible(), false);
+      assert.equal(
+        await row.locator(".status-name").evaluate((n) => getComputedStyle(n).textOverflow),
+        "ellipsis",
+      );
+      assert.equal(await row.getByRole("button", { name: "Open" }).isVisible(), true);
+      assert.equal(await row.locator(".status-goal, .status-strip").count(), 0);
+      assert.equal(
+        await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
+        true,
+      );
+    });
+  },
+);
+
+test(
+  "status device cache failure stays optional and listing failures disable stale actions",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() => {
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory: ready.directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change"].map((id) => ({
+              id,
+              data: {
+                directory: ready.directory,
+                root: currentRoot,
+                planning: currentPlanning,
+                change: id,
+                collection: "active",
+              },
+            })),
+          },
+        ]);
+        __deviceFailure(true);
+      });
+      await page.reload();
+      await page.evaluate(() => __deviceFailure(true));
+      const section = page.frameLocator("#status");
+      await section.locator("button[aria-label='Open']:enabled").waitFor();
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some(
+            (r) =>
+              r.path === "storage" &&
+              r.body.key === "work-status:rows" &&
+              r.body.scope !== "device",
+          ),
+        ),
+        false,
+      );
+      await page.evaluate(() => __failNextListing());
+      await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
+      await page.waitForFunction(() =>
+        __requests.some(
+          (r) => r.path === "toast" && r.body.message.includes("Cannot check listing"),
+        ),
+      );
+      assert.equal(await section.locator("button[aria-label='Open']").isDisabled(), true);
+    });
+  },
+);
+
+test(
+  "status held refresh retains the compact row and guards Open until listing completion",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "idle",
+            outcome: null,
+            items: [],
+          },
+        ]),
+      );
+      const section = page.frameLocator("#status");
+      const open = section.locator("article").getByRole("button", { name: "Open", exact: true });
+      await open.waitFor();
+      const original = await open.elementHandle();
+      await page.evaluate(() => __holdListing());
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await open.locator(":scope:disabled").waitFor();
+      assert.equal(await open.isDisabled(), true);
+      assert.equal(await original.evaluate((n) => n.isConnected), true);
+      await page.evaluate(() => __releaseListing());
+      await open.locator(":scope:enabled").waitFor();
+      assert.equal(await original.evaluate((n) => n.isConnected), true);
+    });
+  },
+);
+
+test(
+  "status delayed ownership cannot replace the new project's request identity",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status&hold-projects`);
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "workspace-read" && r.body.kind === "projects"),
+      );
+      await page.evaluate(() => {
+        __projects([
+          { id: "origin-project", name: "Origin", directory: "/tmp/fixture-project" },
+          { id: "other-project", name: "Other", directory: "/tmp/other-project" },
+        ]);
+        __directory("/tmp/other-project");
+        __releaseProjectReads();
+      });
+      const section = page.frameLocator("#status");
+      await section.getByRole("button", { name: "New change", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
+      assert.equal(
+        await page.evaluate(
+          () => __requests.find((r) => r.path === "/board-request").body.projectId,
+        ),
+        "other-project",
+      );
+    });
+  },
+);
+
+test("project page closes on an established same-root planning replacement and re-reads read-only Config", async (t) => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -3393,7 +3529,15 @@ test("project page closes on an established same-root planning replacement and r
     );
     assert.equal(configRead.body.expectedRoot, root);
     assert.equal(configRead.body.expectedPlanning, "replacement-planning");
-    assert.equal(after.filter((r) => r.path === "/project/config").length, 0);
+    await t.test(
+      "disabled Project authoring does not inspect config presence",
+      {
+        skip: releaseFeatures.projectAuthoring && "Project authoring is enabled",
+      },
+      async () => {
+        assert.equal(after.filter((r) => r.path === "/project/config").length, 0);
+      },
+    );
     await page.close();
   });
 });
@@ -3401,7 +3545,7 @@ test("project page closes on an established same-root planning replacement and r
 test(
   "project config presence is retained, retryable, refreshable and rejects late context",
   {
-    skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false; config-presence reads are gated off with authoring, so no held /project/config completion can occur.",
+    skip: projectAuthoringDisabled,
   },
   async () => {
     await withPanel(async (browser, url) => {
@@ -3488,7 +3632,7 @@ test(
 
 test(
   "project config prompt selects grounded config skills and stays unsent in fresh chats",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3550,7 +3694,7 @@ test(
 
 test(
   "project specs prompt explores evidence then hands off agreed baseline authoring and strict validation",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3598,7 +3742,7 @@ test(
 
 test(
   "project authoring skills warn honestly for custom skills without changing core installation advice",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3656,7 +3800,7 @@ test(
 
 test(
   "project workflow identity launches without changes, restores only its scope and never marks change activity",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3733,7 +3877,7 @@ test(
 
 test(
   "project workflow identity rejects over-bound snapshot data before dispatch",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3767,7 +3911,7 @@ test(
 
 test(
   "project workflow destinations submit ordinary prompts with selected-worktree routing and host defaults",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3851,7 +3995,7 @@ test(
 
 test(
   "project workflow outcomes preserve partial resources, reject collisions and suppress duplicate or late launches",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -3982,7 +4126,7 @@ test(
 
 test(
   "project workflow outcomes discard feedback after leaving and reopening the project view",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -4012,7 +4156,7 @@ test(
 
 test(
   "project workflow outcomes distinguish explicit permission refusal from malformed or inconsistent creation results",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -4080,7 +4224,7 @@ test(
 
 test(
   "project workflow outcomes reject stale menus, session replacement during inspection and planning replacement before dispatch",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -4166,7 +4310,7 @@ test("project workflow identity restores initial and repeated explicit reference
 
 test(
   "project workflow identity retains a pending launch across same-session ready and retained-item theme replays",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
@@ -4219,7 +4363,7 @@ for (const phase of ["inspection", "submission", "composition"])
   for (const target of ["project", "change"]) {
     test(
       `workflow outcomes reject A-B-A session replacement during held ${phase} for ${target} actions`,
-      { skip: target === "project" ? "SHOW_PROJECT_AUTHORING_ACTIONS is false." : false },
+      { skip: target === "project" && projectAuthoringDisabled },
       async () => {
         await withPanel(async (browser, url) => {
           const page = await browser.newPage();
@@ -4467,163 +4611,187 @@ test("settings unresolved unknown telemetry writes stay unavailable until fresh 
   });
 });
 
-test("status fresh listing removes an unlisted reference and selects the next valid reference", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: ["first-change", "second-change"].map((id) => ({
-            id,
-            data: {
-              directory,
-              root,
-              planning: "fixture-planning",
-              change: id,
-              collection: "active",
-            },
-          })),
-        },
-      ]),
-    );
-    const section = page.frameLocator("#status");
-    const removed = section.locator('article[data-change="first-change"]');
-    await removed.waitFor();
-    const stale = await removed.getByRole("button", { name: "Open" }).elementHandle();
-    await page.evaluate(() => __remove("first-change"));
-    await section.getByRole("button", { name: "Refresh" }).click();
-    await section.locator('article[data-change="second-change"]').waitFor();
-    assert.equal(await removed.count(), 0);
-    await stale.evaluate((n) => n.click());
-    assert.equal(
-      await page.evaluate(() => __requests.some((r) => r.path === "/board-request")),
-      false,
-    );
-    await section.locator("article").getByRole("button", { name: "Open" }).click();
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "/board-request" && r.body.change === "second-change"),
-    );
-  });
-});
-
-test("status unlisted target cancels a pending handoff before opening the rail", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory: ready.directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: ["first-change", "second-change"].map((id) => ({
-            id,
-            data: {
-              directory: ready.directory,
-              root: currentRoot,
-              planning: currentPlanning,
-              change: id,
-              collection: "active",
-            },
-          })),
-        },
-      ]),
-    );
-    await page.reload();
-    const section = page.frameLocator("#status");
-    const removed = section.locator('article[data-change="first-change"]');
-    await page.evaluate(() => __holdBoardSets());
-    await removed.getByRole("button", { name: "Open", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
-    await page.evaluate(() => {
-      __remove("first-change");
+test(
+  "status fresh listing removes an unlisted reference and selects the next valid reference",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change", "second-change"].map((id) => ({
+              id,
+              data: {
+                directory,
+                root,
+                planning: "fixture-planning",
+                change: id,
+                collection: "active",
+              },
+            })),
+          },
+        ]),
+      );
+      const section = page.frameLocator("#status");
+      const removed = section.locator('article[data-change="first-change"]');
+      await removed.waitFor();
+      const stale = await removed.getByRole("button", { name: "Open" }).elementHandle();
+      await page.evaluate(() => __remove("first-change"));
+      await section.getByRole("button", { name: "Refresh" }).click();
+      await section.locator('article[data-change="second-change"]').waitFor();
+      assert.equal(await removed.count(), 0);
+      await stale.evaluate((n) => n.click());
+      assert.equal(
+        await page.evaluate(() => __requests.some((r) => r.path === "/board-request")),
+        false,
+      );
+      await section.locator("article").getByRole("button", { name: "Open" }).click();
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "/board-request" && r.body.change === "second-change"),
+      );
     });
-    await section
-      .locator(".status-top")
-      .getByRole("button", { name: "Refresh", exact: true })
-      .evaluate((node) => node.click());
-    await section.locator('article[data-change="second-change"]').waitFor();
-    await page.evaluate(() => __releaseBoardSets());
-    await section
-      .locator("body")
-      .evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-      );
-    assert.equal(
-      await page.evaluate(() => __requests.some((r) => r.path === "open-surface")),
-      false,
-    );
-    assert.equal(
-      await page.evaluate(
-        () => __requests.filter((r) => r.path === "/board-request/cancel").length,
-      ),
-      1,
-    );
-  });
-});
+  },
+);
 
-test("status pending coverage ignores spaced unrelated snapshots and wakes once when shown coverage resolves", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const section = page.frameLocator("#status");
-    await section.getByText("Nothing tracked", { exact: true }).waitFor();
-    await page.evaluate(() => __coverage("loading"));
-    await section
-      .locator(".status-top")
-      .getByRole("button", { name: "Refresh", exact: true })
-      .click();
-    await page.waitForFunction(() =>
-      __requests.some(
-        (r) => r.path === "toast" && r.body.message.includes("Waiting for session metadata"),
-      ),
-    );
-    await page.waitForFunction(() => __requests.filter((r) => r.path === "/changes").length >= 2);
-    await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
-    const listings = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/changes").length,
-    );
-    for (let i = 0; i < 3; i++) {
-      await page.evaluate(
-        (i) =>
-          __sessions([
-            {
-              id: "unrelated",
-              title: "Other",
-              projectId: "origin-project",
-              directory: "/tmp/fixture-project",
-              parentId: null,
-              createdAt: 1,
-              updatedAt: i + 2,
-              archivedAt: null,
-              worktree: null,
-              activity: "running",
-              outcome: null,
-              items: [],
-            },
-          ]),
-        i,
+test(
+  "status unlisted target cancels a pending handoff before opening the rail",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory: ready.directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change", "second-change"].map((id) => ({
+              id,
+              data: {
+                directory: ready.directory,
+                root: currentRoot,
+                planning: currentPlanning,
+                change: id,
+                collection: "active",
+              },
+            })),
+          },
+        ]),
       );
+      await page.reload();
+      const section = page.frameLocator("#status");
+      const removed = section.locator('article[data-change="first-change"]');
+      await page.evaluate(() => __holdBoardSets());
+      await removed.getByRole("button", { name: "Open", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
+      await page.evaluate(() => {
+        __remove("first-change");
+      });
+      await section
+        .locator(".status-top")
+        .getByRole("button", { name: "Refresh", exact: true })
+        .evaluate((node) => node.click());
+      await section.locator('article[data-change="second-change"]').waitFor();
+      await page.evaluate(() => __releaseBoardSets());
+      await section
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      assert.equal(
+        await page.evaluate(() => __requests.some((r) => r.path === "open-surface")),
+        false,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/board-request/cancel").length,
+        ),
+        1,
+      );
+    });
+  },
+);
+
+test(
+  "status pending coverage ignores spaced unrelated snapshots and wakes once when shown coverage resolves",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => __coverage("loading"));
+      await section
+        .locator(".status-top")
+        .getByRole("button", { name: "Refresh", exact: true })
+        .click();
+      await page.waitForFunction(() =>
+        __requests.some(
+          (r) => r.path === "toast" && r.body.message.includes("Waiting for session metadata"),
+        ),
+      );
+      await page.waitForFunction(() => __requests.filter((r) => r.path === "/changes").length >= 2);
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      const listings = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      for (let i = 0; i < 3; i++) {
+        await page.evaluate(
+          (i) =>
+            __sessions([
+              {
+                id: "unrelated",
+                title: "Other",
+                projectId: "origin-project",
+                directory: "/tmp/fixture-project",
+                parentId: null,
+                createdAt: 1,
+                updatedAt: i + 2,
+                archivedAt: null,
+                worktree: null,
+                activity: "running",
+                outcome: null,
+                items: [],
+              },
+            ]),
+          i,
+        );
+        await section
+          .locator("body")
+          .evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          listings,
+        );
+      }
+      await page.evaluate(() => __coverage("error"));
       await section
         .locator("body")
         .evaluate(
@@ -4634,73 +4802,66 @@ test("status pending coverage ignores spaced unrelated snapshots and wakes once 
         await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
         listings,
       );
-    }
-    await page.evaluate(() => __coverage("error"));
-    await section
-      .locator("body")
-      .evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      await page.waitForFunction(() =>
+        __requests.some(
+          (r) =>
+            r.path === "toast" && r.body.message.includes("Session metadata could not be read"),
+        ),
       );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      listings,
-    );
-    await page.waitForFunction(() =>
-      __requests.some(
-        (r) => r.path === "toast" && r.body.message.includes("Session metadata could not be read"),
-      ),
-    );
-    assert.equal(await section.locator("article").count(), 0);
-    assert.equal(await section.getByRole("button", { name: "New change" }).isDisabled(), true);
-    await page.evaluate(() => {
-      __holdSummaries();
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Shown",
-          projectId: "origin-project",
-          directory: "/tmp/fixture-project",
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: {
-            name: "first-change",
-            branch: "first-change",
+      assert.equal(await section.locator("article").count(), 0);
+      assert.equal(await section.getByRole("button", { name: "New change" }).isDisabled(), true);
+      await page.evaluate(() => {
+        __holdSummaries();
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Shown",
+            projectId: "origin-project",
             directory: "/tmp/fixture-project",
-            status: "ready",
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: {
+              name: "first-change",
+              branch: "first-change",
+              directory: "/tmp/fixture-project",
+              status: "ready",
+            },
+            activity: "idle",
+            outcome: null,
+            items: [],
           },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]);
-      __coverage("ready");
+        ]);
+        __coverage("ready");
+      });
+      await section
+        .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
+        .waitFor();
+      await page.evaluate(() => __coverage("ready"));
+      await section
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      await page.evaluate(() => __releaseSummaries());
+      await section
+        .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
+        .waitFor();
+      await section
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        listings + 1,
+      );
     });
-    await section
-      .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
-      .waitFor();
-    await page.evaluate(() => __coverage("ready"));
-    await section
-      .locator("body")
-      .evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-      );
-    await page.evaluate(() => __releaseSummaries());
-    await section
-      .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
-      .waitFor();
-    await section
-      .locator("body")
-      .evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-      );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      listings + 1,
-    );
-  });
-});
+  },
+);
 
 test("SDK host interface size scales native board controls and keeps busy icons width-stable on fine and coarse pointers", async () => {
   await withPanel(async (browser, url) => {
@@ -4742,61 +4903,65 @@ test("SDK host interface size scales native board controls and keeps busy icons 
   });
 });
 
-test("status rail handoff replaces the project page only for explicit change selection", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() =>
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory: ready.directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: null,
-          activity: "idle",
-          outcome: null,
-          items: ["first-change"].map((id) => ({
-            id,
-            data: {
-              directory: ready.directory,
-              root: currentRoot,
-              planning: currentPlanning,
-              change: id,
-              collection: "active",
-            },
-          })),
-        },
-      ]),
-    );
-    await page.reload();
-    const section = page.frameLocator("#status");
-    await section.getByRole("button", { name: "Open board", exact: true }).click();
-    const board = page.frameLocator("#board");
-    await board.getByRole("button", { name: "Project and specs", exact: true }).click();
-    await board.getByRole("tab", { name: "Config", exact: true }).waitFor();
-    const batches = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/summaries").length,
-    );
-    await section.getByRole("button", { name: "Open board", exact: true }).click();
-    assert.equal(await board.locator(".project-page").isVisible(), true);
-    await section.locator("article").waitFor();
-    await section.getByRole("button", { name: "Open", exact: true }).click();
-    await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
-    assert.equal(await board.locator(".project-page").isVisible(), false);
-    assert.equal(await board.locator(".detail").isVisible(), true);
-    assert.equal(await board.getByRole("main").count(), 1);
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/summaries").length),
-      batches,
-    );
-    await page.close();
-  });
-});
+test(
+  "status rail handoff replaces the project page only for explicit change selection",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory: ready.directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change"].map((id) => ({
+              id,
+              data: {
+                directory: ready.directory,
+                root: currentRoot,
+                planning: currentPlanning,
+                change: id,
+                collection: "active",
+              },
+            })),
+          },
+        ]),
+      );
+      await page.reload();
+      const section = page.frameLocator("#status");
+      await section.getByRole("button", { name: "Open board", exact: true }).click();
+      const board = page.frameLocator("#board");
+      await board.getByRole("button", { name: "Project and specs", exact: true }).click();
+      await board.getByRole("tab", { name: "Config", exact: true }).waitFor();
+      const batches = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/summaries").length,
+      );
+      await section.getByRole("button", { name: "Open board", exact: true }).click();
+      assert.equal(await board.locator(".project-page").isVisible(), true);
+      await section.locator("article").waitFor();
+      await section.getByRole("button", { name: "Open", exact: true }).click();
+      await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
+      assert.equal(await board.locator(".project-page").isVisible(), false);
+      assert.equal(await board.locator(".detail").isVisible(), true);
+      assert.equal(await board.getByRole("main").count(), 1);
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/summaries").length),
+        batches,
+      );
+      await page.close();
+    });
+  },
+);
 
 test("presentation modal backdrops dim every dialog without changing keyboard cancellation", async () => {
   await withPanel(async (browser, url) => {
@@ -6356,7 +6521,7 @@ test("panel harness rejects null-source SDK messages for unknown or live subscri
     await assert.rejects(
       withPanel(async (browser, url) => {
         const page = await browser.newPage();
-        await page.goto(`${url}?status`);
+        await page.goto(url);
         await page.waitForFunction(() => __subscriptionIds().length > 0);
         await page.evaluate((subscription) => {
           dispatchEvent(
@@ -9804,7 +9969,7 @@ test("Back restores the board scroll and theme updates preserve detail navigatio
   });
 });
 
-test("shared bars keep utilities and actions outside the scrolling board and detail", async () => {
+test("shared bars keep utilities and actions outside the scrolling board and detail", async (t) => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 600 } });
     await page.goto(url);
@@ -9823,7 +9988,15 @@ test("shared bars keep utilities and actions outside the scrolling board and det
       "Archive all",
       "New change",
     ]);
-    assert.equal(await panel.getByRole("button", { name: "Filter", exact: true }).count(), 0);
+    await t.test(
+      "disabled Board filtering has no control in the shared bars",
+      {
+        skip: releaseFeatures.boardFiltering && "Board filtering is enabled",
+      },
+      async () => {
+        assert.equal(await panel.getByRole("button", { name: "Filter", exact: true }).count(), 0);
+      },
+    );
     assert.equal(await panel.locator('[role="menu"]').count(), 0);
     assert.equal(
       await panel
@@ -10214,7 +10387,7 @@ test("archived cards isolate failures and open documents without editable or wor
 test(
   "project actions supersede the inert footer while retaining lazy specs and isolated errors",
   {
-    skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false; read-only tabs run in release and integration tests.",
+    skip: projectAuthoringDisabled,
   },
   async () => {
     await withPanel(async (browser, url) => {
@@ -11280,7 +11453,7 @@ test("metadata draft and caret survive theme changes and an ordinary refresh of 
 
 test(
   "review project launch outcomes survive page navigation after dispatch",
-  { skip: "SHOW_PROJECT_AUTHORING_ACTIONS is false." },
+  { skip: projectAuthoringDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       for (const outcome of ["no-model", "sent", "unknown"]) {
@@ -11449,41 +11622,47 @@ test("review metadata save context errors disable obsolete change actions", asyn
   });
 });
 
-test("review board handoff reports a differing planning context without navigating or refreshing", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
-    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    const reads = await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length);
-    await page.evaluate(() =>
-      __serviceEvent("board-request", {
-        directory: "/tmp/fixture-project",
-        root: "/tmp/fixture-project/openspec",
-        planning: "replacement-planning",
-        projectId: "origin-project",
-        sessionId: "fixture-session",
-        requestId: "review-different-context",
-        action: "change",
-        change: "first-change",
-      }),
-    );
-    await page.waitForFunction(
-      () => __requests.some((r) => r.path === "toast" && /context differs/i.test(r.body.message)),
-      null,
-      { timeout: 3000 },
-    );
-    assert.equal(
-      await panel.getByRole("button", { name: "Delete change", exact: true }).isVisible(),
-      false,
-    );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      reads,
-    );
-    await page.close();
-  });
-});
+test(
+  "review board handoff reports a differing planning context without navigating or refreshing",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      await page.evaluate(() =>
+        __serviceEvent("board-request", {
+          directory: "/tmp/fixture-project",
+          root: "/tmp/fixture-project/openspec",
+          planning: "replacement-planning",
+          projectId: "origin-project",
+          sessionId: "fixture-session",
+          requestId: "review-different-context",
+          action: "change",
+          change: "first-change",
+        }),
+      );
+      await page.waitForFunction(
+        () => __requests.some((r) => r.path === "toast" && /context differs/i.test(r.body.message)),
+        null,
+        { timeout: 3000 },
+      );
+      assert.equal(
+        await panel.getByRole("button", { name: "Delete change", exact: true }).isVisible(),
+        false,
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        reads,
+      );
+      await page.close();
+    });
+  },
+);
 
 test("review archived detail moves keyboard focus to Back", async () => {
   await withPanel(async (browser, url) => {
@@ -11510,70 +11689,76 @@ test("review archived detail moves keyboard focus to Back", async () => {
   });
 });
 
-test("review board claim accepts the newer mailbox request before its notification arrives", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
-    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    await page.waitForFunction(() => __completed.includes("/board-request/claim"));
-    const reads = await page.evaluate(
-      () => __requests.filter((r) => r.path === "workspace-read").length,
-    );
-    await page.evaluate(() => {
-      __holdWorkspaceReads();
-      __serviceEvent("board-request", {
-        directory: "/tmp/fixture-project",
-        root: "/tmp/fixture-project/openspec",
-        planning: "fixture-planning",
-        projectId: "origin-project",
-        sessionId: "fixture-session",
-        requestId: "review-first-request",
-        action: "change",
-        change: "first-change",
+test(
+  "review board claim accepts the newer mailbox request before its notification arrives",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.waitForFunction(() => __completed.includes("/board-request/claim"));
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path === "workspace-read").length,
+      );
+      await page.evaluate(() => {
+        __holdWorkspaceReads();
+        __serviceEvent("board-request", {
+          directory: "/tmp/fixture-project",
+          root: "/tmp/fixture-project/openspec",
+          planning: "fixture-planning",
+          projectId: "origin-project",
+          sessionId: "fixture-session",
+          requestId: "review-first-request",
+          action: "change",
+          change: "first-change",
+        });
       });
-    });
-    await page.waitForFunction(
-      (before) => __requests.filter((r) => r.path === "workspace-read").length > before,
-      reads,
-    );
-    await page.evaluate(() => {
-      __replaceBoardRequest({
-        directory: "/tmp/fixture-project",
-        root: "/tmp/fixture-project/openspec",
-        planning: "fixture-planning",
-        projectId: "origin-project",
-        sessionId: "fixture-session",
-        requestId: "review-newer-request",
-        action: "create",
+      await page.waitForFunction(
+        (before) => __requests.filter((r) => r.path === "workspace-read").length > before,
+        reads,
+      );
+      await page.evaluate(() => {
+        __replaceBoardRequest({
+          directory: "/tmp/fixture-project",
+          root: "/tmp/fixture-project/openspec",
+          planning: "fixture-planning",
+          projectId: "origin-project",
+          sessionId: "fixture-session",
+          requestId: "review-newer-request",
+          action: "create",
+        });
+        __releaseWorkspaceReads();
       });
-      __releaseWorkspaceReads();
+      await panel.getByLabel("Change name", { exact: true }).waitFor();
+      await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      const claims = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/board-request/claim").length,
+      );
+      await page.evaluate(() =>
+        __serviceEvent("board-request", {
+          directory: "/tmp/fixture-project",
+          root: "/tmp/fixture-project/openspec",
+          planning: "fixture-planning",
+          projectId: "origin-project",
+          sessionId: "fixture-session",
+          requestId: "review-newer-request",
+          action: "create",
+        }),
+      );
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/board-request/claim").length,
+        ),
+        claims,
+      );
+      assert.equal(await panel.getByLabel("Change name", { exact: true }).isVisible(), false);
+      await page.close();
     });
-    await panel.getByLabel("Change name", { exact: true }).waitFor();
-    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
-    const claims = await page.evaluate(
-      () => __requests.filter((r) => r.path === "/board-request/claim").length,
-    );
-    await page.evaluate(() =>
-      __serviceEvent("board-request", {
-        directory: "/tmp/fixture-project",
-        root: "/tmp/fixture-project/openspec",
-        planning: "fixture-planning",
-        projectId: "origin-project",
-        sessionId: "fixture-session",
-        requestId: "review-newer-request",
-        action: "create",
-      }),
-    );
-    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/board-request/claim").length),
-      claims,
-    );
-    assert.equal(await panel.getByLabel("Change name", { exact: true }).isVisible(), false);
-    await page.close();
-  });
-});
+  },
+);
 
 test("review-ui metadata no-op blur avoids writes and keyboard dismissal restores focus", async () => {
   await withPanel(async (browser, url) => {
@@ -11671,7 +11856,7 @@ test("review-ui metadata label pointer actions survive non-focusing buttons and 
   });
 });
 
-test("Project alone shows native skills guidance without per-button warnings", async () => {
+test("Project alone shows native skills guidance without per-button warnings", async (t) => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -11703,7 +11888,15 @@ test("Project alone shows native skills guidance without per-button warnings", a
     assert.equal(await page.evaluate(() => __requests.length), reads);
     assert.match(await alert.innerText(), /openspec config profile.*openspec update/s);
     assert.equal(await alert.locator("code").count(), 2);
-    assert.equal(await panel.locator(".project-page .workflow-button").count(), 0);
+    await t.test(
+      "disabled Project authoring has no per-button warnings",
+      {
+        skip: releaseFeatures.projectAuthoring && "Project authoring is enabled",
+      },
+      async () => {
+        assert.equal(await panel.locator(".project-page .workflow-button").count(), 0);
+      },
+    );
     await page.evaluate(() =>
       __skills([
         "openspec-propose",
@@ -11992,57 +12185,61 @@ test("native operational toasts leave no local error shell and recover through R
   });
 });
 
-test("compact status fills guest bounds with automatic tracking and sessionless navigation", async () => {
-  await withPanel(async (browser, url) => {
-    for (const hasTouch of [false, true]) {
-      const page = await browser.newPage({
-        viewport: { width: 390, height: 844 },
-        hasTouch,
-      });
-      await page.goto(`${url}?status`);
-      const status = page.frameLocator("#status");
-      await status.getByText("Nothing tracked", { exact: true }).waitFor();
-      assert.equal(
-        await status.locator("html").evaluate((n) => getComputedStyle(n).scrollbarGutter),
-        "auto",
-      );
-      assert.equal(
+test(
+  "compact status fills guest bounds with automatic tracking and sessionless navigation",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      for (const hasTouch of [false, true]) {
+        const page = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+          hasTouch,
+        });
+        await page.goto(`${url}?status`);
+        const status = page.frameLocator("#status");
+        await status.getByText("Nothing tracked", { exact: true }).waitFor();
+        assert.equal(
+          await status.locator("html").evaluate((n) => getComputedStyle(n).scrollbarGutter),
+          "auto",
+        );
+        assert.equal(
+          await status
+            .locator("#root")
+            .evaluate(
+              (n) =>
+                n.getBoundingClientRect().width === document.documentElement.clientWidth &&
+                n.scrollWidth <= n.clientWidth,
+            ),
+          true,
+        );
+        assert.equal(
+          await status.locator("#root").evaluate((n) => getComputedStyle(n).paddingLeft),
+          hasTouch ? "6px" : "0px",
+        );
+        await page.evaluate(() => __session(null));
         await status
-          .locator("#root")
-          .evaluate(
-            (n) =>
-              n.getBoundingClientRect().width === document.documentElement.clientWidth &&
-              n.scrollWidth <= n.clientWidth,
+          .getByRole("button", { name: "New change", exact: true })
+          .locator(":scope:enabled")
+          .waitFor();
+        assert.equal(
+          await status.getByRole("button", { name: /Track|Untrack|workflow/i }).count(),
+          0,
+        );
+        assert.equal(
+          await status.getByText("Start a session to track a change.", { exact: true }).count(),
+          0,
+        );
+        assert.equal(
+          await page.evaluate(() =>
+            __requests.some((r) => ["/create", "start-session", "compose"].includes(r.path)),
           ),
-        true,
-      );
-      assert.equal(
-        await status.locator("#root").evaluate((n) => getComputedStyle(n).paddingLeft),
-        hasTouch ? "6px" : "0px",
-      );
-      await page.evaluate(() => __session(null));
-      await status
-        .getByRole("button", { name: "New change", exact: true })
-        .locator(":scope:enabled")
-        .waitFor();
-      assert.equal(
-        await status.getByRole("button", { name: /Track|Untrack|workflow/i }).count(),
-        0,
-      );
-      assert.equal(
-        await status.getByText("Start a session to track a change.", { exact: true }).count(),
-        0,
-      );
-      assert.equal(
-        await page.evaluate(() =>
-          __requests.some((r) => ["/create", "start-session", "compose"].includes(r.path)),
-        ),
-        false,
-      );
-      await page.close();
-    }
-  });
-});
+          false,
+        );
+        await page.close();
+      }
+    });
+  },
+);
 
 test("review-ui activity transitions retain the focused button and update its icon and destination", async () => {
   await withPanel(async (browser, url) => {
@@ -12103,248 +12300,276 @@ test("review-ui activity transitions retain the focused button and update its ic
   });
 });
 
-test("status review refresh recovers subscription and initial snapshot failures without replacing context", async () => {
-  await withPanel(async (browser, url) => {
-    for (const failure of ["subscription", "snapshot", "coverage"]) {
-      const page = await browser.newPage();
-      await page.addInitScript((failure) => {
-        let failed = false;
-        window.__reviewSubscriptions = 0;
-        window.__reviewSnapshots = 0;
-        addEventListener("message", (event) => {
-          const request = event.data;
-          if (request?.channel !== "openchamber.sdk") return;
-          if (request.type === "workspace-subscribe") window.__reviewSubscriptions++;
-          const snapshot = request.type === "workspace-read" && request.payload.kind === "sessions";
-          if (snapshot) window.__reviewSnapshots++;
-          if (
-            failed ||
-            !(failure === "subscription" ? request.type === "workspace-subscribe" : snapshot)
-          )
-            return;
-          failed = true;
-          event.stopImmediatePropagation();
-          event.source.postMessage(
-            {
-              channel: "openchamber.sdk",
-              v: 1,
-              type: "result",
-              id: request.id,
-              ...(failure === "coverage"
-                ? {
-                    ok: true,
-                    payload: {
-                      kind: "sessions",
-                      projectId: "origin-project",
-                      state: "ready",
-                      coverage: [{ directory: "/tmp/fixture-project", state: "error" }],
-                      sessions: [],
-                    },
-                  }
-                : { ok: false, code: "HOST_REJECTED", error: "Review metadata failure" }),
-            },
-            "*",
-          );
-        });
-      }, failure);
-      await page.goto(`${url}?status`);
-      const section = page.frameLocator("#status");
-      await page.waitForFunction(
-        (message) => __requests.some((r) => r.path === "toast" && r.body.message.includes(message)),
-        failure === "coverage" ? "Session metadata could not be read" : "Review metadata failure",
-      );
-      await section.getByRole("button", { name: "Refresh", exact: true }).click();
-      await section.getByText("Nothing tracked", { exact: true }).waitFor();
-      assert.equal(await section.getByRole("button", { name: "New change" }).isEnabled(), true);
-      assert.equal(
-        await page.evaluate(() => __reviewSubscriptions),
-        failure === "subscription" ? 2 : 1,
-      );
-      assert.equal(
-        await page.evaluate(() => __reviewSnapshots),
-        failure === "subscription" ? 1 : 2,
-      );
-      await page.close();
-    }
-  });
-});
-
-test("status treats an absent OpenSpec root as empty without hiding real read failures", async () => {
-  await withPanel(async (browser, url) => {
-    for (const tracked of [false, true]) {
-      const page = await browser.newPage();
-      if (!tracked)
-        await page.addInitScript(() => {
-          let first = true;
+test(
+  "status review refresh recovers subscription and initial snapshot failures without replacing context",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      for (const failure of ["subscription", "snapshot", "coverage"]) {
+        const page = await browser.newPage();
+        await page.addInitScript((failure) => {
+          let failed = false;
+          window.__reviewSubscriptions = 0;
+          window.__reviewSnapshots = 0;
           addEventListener("message", (event) => {
-            if (first && event.data?.payload?.path === "/changes") {
-              first = false;
-              __noRoot();
-            }
+            const request = event.data;
+            if (request?.channel !== "openchamber.sdk") return;
+            if (request.type === "workspace-subscribe") window.__reviewSubscriptions++;
+            const snapshot =
+              request.type === "workspace-read" && request.payload.kind === "sessions";
+            if (snapshot) window.__reviewSnapshots++;
+            if (
+              failed ||
+              !(failure === "subscription" ? request.type === "workspace-subscribe" : snapshot)
+            )
+              return;
+            failed = true;
+            event.stopImmediatePropagation();
+            event.source.postMessage(
+              {
+                channel: "openchamber.sdk",
+                v: 1,
+                type: "result",
+                id: request.id,
+                ...(failure === "coverage"
+                  ? {
+                      ok: true,
+                      payload: {
+                        kind: "sessions",
+                        projectId: "origin-project",
+                        state: "ready",
+                        coverage: [{ directory: "/tmp/fixture-project", state: "error" }],
+                        sessions: [],
+                      },
+                    }
+                  : { ok: false, code: "HOST_REJECTED", error: "Review metadata failure" }),
+              },
+              "*",
+            );
           });
-        });
-      await page.goto(`${url}?status`);
-      const status = page.frameLocator("#status");
-      if (tracked) {
-        await page.evaluate(() =>
-          __sessions([
-            {
-              id: "fixture-session",
-              title: "Fixture",
-              projectId: "origin-project",
-              directory,
-              parentId: null,
-              createdAt: 1,
-              updatedAt: 1,
-              archivedAt: null,
-              worktree: { name: "first-change", directory, branch: "first-change" },
-              activity: "idle",
-              outcome: null,
-              items: [],
-            },
-          ]),
+        }, failure);
+        await page.goto(`${url}?status`);
+        const section = page.frameLocator("#status");
+        await page.waitForFunction(
+          (message) =>
+            __requests.some((r) => r.path === "toast" && r.body.message.includes(message)),
+          failure === "coverage" ? "Session metadata could not be read" : "Review metadata failure",
         );
-        await status.locator("article").waitFor();
-        await page.evaluate(() => __noRoot());
-        await status.getByRole("button", { name: "Refresh", exact: true }).click();
+        await section.getByRole("button", { name: "Refresh", exact: true }).click();
+        await section.getByText("Nothing tracked", { exact: true }).waitFor();
+        assert.equal(await section.getByRole("button", { name: "New change" }).isEnabled(), true);
+        assert.equal(
+          await page.evaluate(() => __reviewSubscriptions),
+          failure === "subscription" ? 2 : 1,
+        );
+        assert.equal(
+          await page.evaluate(() => __reviewSnapshots),
+          failure === "subscription" ? 1 : 2,
+        );
+        await page.close();
       }
-      await page.waitForFunction(() => __completed.includes("/changes"));
-      await status.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
-      assert.deepEqual(await page.evaluate(() => __requests.filter((r) => r.path === "toast")), []);
-      await status.getByText("Nothing tracked", { exact: true }).waitFor();
-      await status.getByText("No changes tracked in this session.", { exact: true }).waitFor();
-      assert.equal(await status.locator("article").count(), 0);
-      assert.equal(await status.getByRole("button", { name: "New change" }).isDisabled(), true);
-      assert.equal(await status.getByRole("button", { name: "Open board" }).isEnabled(), true);
-      await page.evaluate(() => __noRoot(true));
-      await status.getByRole("button", { name: "Refresh", exact: true }).click();
+    });
+  },
+);
+
+test(
+  "status treats an absent OpenSpec root as empty without hiding real read failures",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      for (const tracked of [false, true]) {
+        const page = await browser.newPage();
+        if (!tracked)
+          await page.addInitScript(() => {
+            let first = true;
+            addEventListener("message", (event) => {
+              if (first && event.data?.payload?.path === "/changes") {
+                first = false;
+                __noRoot();
+              }
+            });
+          });
+        await page.goto(`${url}?status`);
+        const status = page.frameLocator("#status");
+        if (tracked) {
+          await page.evaluate(() =>
+            __sessions([
+              {
+                id: "fixture-session",
+                title: "Fixture",
+                projectId: "origin-project",
+                directory,
+                parentId: null,
+                createdAt: 1,
+                updatedAt: 1,
+                archivedAt: null,
+                worktree: { name: "first-change", directory, branch: "first-change" },
+                activity: "idle",
+                outcome: null,
+                items: [],
+              },
+            ]),
+          );
+          await status.locator("article").waitFor();
+          await page.evaluate(() => __noRoot());
+          await status.getByRole("button", { name: "Refresh", exact: true }).click();
+        }
+        await page.waitForFunction(() => __completed.includes("/changes"));
+        await status.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+        assert.deepEqual(
+          await page.evaluate(() => __requests.filter((r) => r.path === "toast")),
+          [],
+        );
+        await status.getByText("Nothing tracked", { exact: true }).waitFor();
+        await status.getByText("No changes tracked in this session.", { exact: true }).waitFor();
+        assert.equal(await status.locator("article").count(), 0);
+        assert.equal(await status.getByRole("button", { name: "New change" }).isDisabled(), true);
+        assert.equal(await status.getByRole("button", { name: "Open board" }).isEnabled(), true);
+        await page.evaluate(() => __noRoot(true));
+        await status.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.waitForFunction(() =>
+          __requests.some(
+            (r) => r.path === "toast" && r.body.message.includes("No usable OpenSpec root"),
+          ),
+        );
+        assert.equal(await status.getByText("Nothing tracked", { exact: true }).isVisible(), false);
+        await page.close();
+      }
+    });
+  },
+);
+
+test(
+  "status empty state requires resolved automatic references and a successful listing",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status&hold-projects`);
+      const status = page.frameLocator("#status");
+      const empty = status.getByText("No changes tracked in this session.", {
+        exact: true,
+      });
+      await status.getByText("Loading tracked changes…", { exact: true }).waitFor();
+      assert.equal(await empty.isVisible(), false);
+      await page.evaluate(() => __releaseProjectReads());
+      await empty.waitFor();
+      await page.evaluate(() => __coverage("loading"));
       await page.waitForFunction(() =>
         __requests.some(
-          (r) => r.path === "toast" && r.body.message.includes("No usable OpenSpec root"),
+          (r) => r.path === "toast" && r.body.message.includes("Waiting for session metadata"),
         ),
       );
-      assert.equal(await status.getByText("Nothing tracked", { exact: true }).isVisible(), false);
-      await page.close();
-    }
-  });
-});
-
-test("status empty state requires resolved automatic references and a successful listing", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status&hold-projects`);
-    const status = page.frameLocator("#status");
-    const empty = status.getByText("No changes tracked in this session.", {
-      exact: true,
-    });
-    await status.getByText("Loading tracked changes…", { exact: true }).waitFor();
-    assert.equal(await empty.isVisible(), false);
-    await page.evaluate(() => __releaseProjectReads());
-    await empty.waitFor();
-    await page.evaluate(() => __coverage("loading"));
-    await page.waitForFunction(() =>
-      __requests.some(
-        (r) => r.path === "toast" && r.body.message.includes("Waiting for session metadata"),
-      ),
-    );
-    assert.equal(await empty.isVisible(), false);
-    await page.evaluate(() => __coverage("ready"));
-    await empty.waitFor();
-    await page.evaluate(() => __failNextListing());
-    await status.getByRole("button", { name: "Refresh" }).click();
-    await page.waitForFunction(() =>
-      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
-    );
-    assert.equal(await empty.isVisible(), false);
-    await page.evaluate(() => __holdListing());
-    await status.getByRole("button", { name: "Refresh" }).click();
-    await status.getByText("Loading tracked changes…", { exact: true }).waitFor();
-    assert.equal(await empty.isVisible(), false);
-    await page.evaluate(() => __releaseListing());
-    await empty.waitFor();
-  });
-});
-
-test("status Open identifies its change without tooltips and stale counts use text rather than alerts", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    await page.evaluate(() => {
-      __storage("settings:tooltips", false);
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]);
-    });
-    await page.reload();
-    const status = page.frameLocator("#status");
-    const open = status.locator("article").getByRole("button", { name: "Open", exact: true });
-    await open.waitFor();
-    assert.equal(await open.getAttribute("aria-description"), "first-change");
-    assert.equal(await open.getAttribute("title"), null);
-    await page.evaluate(() => __failNextListing());
-    await status.getByRole("button", { name: "Refresh", exact: true }).click();
-    await status.getByText("Last known: 1 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(await status.getByRole("alert").count(), 0);
-    assert.equal(await open.isDisabled(), true);
-    await status.getByRole("button", { name: "Refresh", exact: true }).click();
-    await status.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
-    assert.equal(await open.isEnabled(), true);
-  });
-});
-
-test("status ignores legacy tracking storage quota while retaining automatic references and tooltip updates", async () => {
-  await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(`${url}?status`);
-    const status = page.frameLocator("#status");
-    await status.getByText("Nothing tracked", { exact: true }).waitFor();
-    await page.evaluate(() => {
-      for (let i = 0; i < 1999; i++) __stored()[`tracking:retained-${i}`] = [];
-      __storage("settings:tooltips", false);
-      __sessions([
-        {
-          id: "fixture-session",
-          title: "Fixture",
-          projectId: "origin-project",
-          directory,
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          worktree: { name: "first-change", directory, branch: "first-change" },
-          activity: "idle",
-          outcome: null,
-          items: [],
-        },
-      ]);
-      __mountBoard();
-    });
-    await status.locator("article").waitFor();
-    const board = page.frameLocator("#board");
-    await board.getByRole("button", { name: "Settings", exact: true }).click();
-    await board.getByRole("switch", { name: "Tooltips", exact: true }).click();
-    await page.waitForFunction(() => __stored()["settings:tooltips"] === true);
-    assert.equal(
-      await page.evaluate(() =>
+      assert.equal(await empty.isVisible(), false);
+      await page.evaluate(() => __coverage("ready"));
+      await empty.waitFor();
+      await page.evaluate(() => __failNextListing());
+      await status.getByRole("button", { name: "Refresh" }).click();
+      await page.waitForFunction(() =>
         __requests.some(
-          (r) => r.path === "storage" && r.body.op === "set" && r.body.key.startsWith("tracking:"),
+          (r) => r.path === "toast" && r.body.message.includes("Cannot check listing"),
         ),
-      ),
-      false,
-    );
-    assert.equal(await status.locator("article").count(), 1);
-  });
-});
+      );
+      assert.equal(await empty.isVisible(), false);
+      await page.evaluate(() => __holdListing());
+      await status.getByRole("button", { name: "Refresh" }).click();
+      await status.getByText("Loading tracked changes…", { exact: true }).waitFor();
+      assert.equal(await empty.isVisible(), false);
+      await page.evaluate(() => __releaseListing());
+      await empty.waitFor();
+    });
+  },
+);
+
+test(
+  "status Open identifies its change without tooltips and stale counts use text rather than alerts",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      await page.evaluate(() => {
+        __storage("settings:tooltips", false);
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "idle",
+            outcome: null,
+            items: [],
+          },
+        ]);
+      });
+      await page.reload();
+      const status = page.frameLocator("#status");
+      const open = status.locator("article").getByRole("button", { name: "Open", exact: true });
+      await open.waitFor();
+      assert.equal(await open.getAttribute("aria-description"), "first-change");
+      assert.equal(await open.getAttribute("title"), null);
+      await page.evaluate(() => __failNextListing());
+      await status.getByRole("button", { name: "Refresh", exact: true }).click();
+      await status.getByText("Last known: 1 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(await status.getByRole("alert").count(), 0);
+      assert.equal(await open.isDisabled(), true);
+      await status.getByRole("button", { name: "Refresh", exact: true }).click();
+      await status.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+      assert.equal(await open.isEnabled(), true);
+    });
+  },
+);
+
+test(
+  "status ignores legacy tracking storage quota while retaining automatic references and tooltip updates",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const status = page.frameLocator("#status");
+      await status.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        for (let i = 0; i < 1999; i++) __stored()[`tracking:retained-${i}`] = [];
+        __storage("settings:tooltips", false);
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "idle",
+            outcome: null,
+            items: [],
+          },
+        ]);
+        __mountBoard();
+      });
+      await status.locator("article").waitFor();
+      const board = page.frameLocator("#board");
+      await board.getByRole("button", { name: "Settings", exact: true }).click();
+      await board.getByRole("switch", { name: "Tooltips", exact: true }).click();
+      await page.waitForFunction(() => __stored()["settings:tooltips"] === true);
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some(
+            (r) =>
+              r.path === "storage" && r.body.op === "set" && r.body.key.startsWith("tracking:"),
+          ),
+        ),
+        false,
+      );
+      assert.equal(await status.locator("article").count(), 1);
+    });
+  },
+);

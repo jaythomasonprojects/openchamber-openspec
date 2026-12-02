@@ -9,7 +9,7 @@ import { addButtonIcon } from "./button-icon.js";
 import { tooltip } from "./tooltips.js";
 import { type ProjectAction, type Destination } from "./workflow.js";
 import { mountAlert, mountBackButton, skillGuidance, type Notify } from "./presentation.js";
-import { SHOW_PROJECT_AUTHORING_ACTIONS } from "./release-features.js";
+import releaseFeatures from "../release-features.json";
 
 export function skillsText(value: Skills | null, error: string | null) {
   if (error) return "Unavailable";
@@ -109,11 +109,13 @@ export function mountProjectView(
   layout.utilities.append(refreshRoot);
   const configActionRoot = document.createElement("span");
   const specsActionRoot = document.createElement("span");
-  if (SHOW_PROJECT_AUTHORING_ACTIONS) layout.actions.append(configActionRoot, specsActionRoot);
-  const configAction = SHOW_PROJECT_AUTHORING_ACTIONS
+  if (releaseFeatures.projectAuthoring) layout.actions.append(configActionRoot, specsActionRoot);
+  const configAction = releaseFeatures.projectAuthoring
     ? mountWorkflowButton(configActionRoot)
     : null;
-  const specsAction = SHOW_PROJECT_AUTHORING_ACTIONS ? mountWorkflowButton(specsActionRoot) : null;
+  const specsAction = releaseFeatures.projectAuthoring
+    ? mountWorkflowButton(specsActionRoot)
+    : null;
   let scope: Scope | null = null;
   let generation = 0;
   let visible = false;
@@ -194,7 +196,7 @@ export function mountProjectView(
   }
   function paintAlert() {
     const custom =
-      SHOW_PROJECT_AUTHORING_ACTIONS && config?.value
+      releaseFeatures.projectAuthoring && config?.value
         ? config.value.config === null
           ? "openspec-create-config"
           : "openspec-update-config"
@@ -250,7 +252,7 @@ export function mountProjectView(
     }
   }
   function readConfig(retry = false) {
-    if (!SHOW_PROJECT_AUTHORING_ACTIONS || !scope) return;
+    if (!releaseFeatures.projectAuthoring || !scope) return;
     const captured = scope;
     const started = generation;
     const read = resources.retained(

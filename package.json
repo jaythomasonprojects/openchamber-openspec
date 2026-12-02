@@ -35,12 +35,6 @@
         "mobile": true
       },
       "page": true,
-      "statusSection": {
-        "entry": "panel/status.html",
-        "title": "OpenSpec",
-        "height": 160,
-        "requiresProject": true
-      },
       "capabilities": [
         "prompt",
         "sessions",

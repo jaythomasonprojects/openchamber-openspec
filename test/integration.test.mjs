@@ -7,6 +7,7 @@ import { parse as parseYaml } from "yaml";
 import test from "node:test";
 import { createOpenSpecService, runOpenSpec } from "../service/main.js";
 import { fixtureChange, withProjects } from "./helpers/openspec.mjs";
+import releaseFeatures from "../src/release-features.json" with { type: "json" };
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
 const browserType = { chromium, firefox, webkit }[browserName];
@@ -18,7 +19,7 @@ async function listen(server) {
 }
 
 for (const shared of [false, true])
-  test(`compiled panel reads and creates through the real ${shared ? "shared" : "local"} service and temporary OpenSpec project, including project authoring and section integration`, async (t) => {
+  test(`compiled panel reads and creates through the real ${shared ? "shared" : "local"} service and temporary OpenSpec project, including read-only Project and release-gated Work Status integration`, async (t) => {
     await withProjects(async (directory, main) => {
       if (shared) {
         await rm(join(directory, "openspec"), { recursive: true });
@@ -502,7 +503,15 @@ for (const shared of [false, true])
           await realpath(join(directory, "openspec")),
         );
         await panelFrame.locator(".project-page pre").filter({ hasText: fallbackConfig }).waitFor();
-        assert.equal(await panelFrame.locator(".project-page .workflow-button").count(), 0);
+        await t.test(
+          "disabled Project authoring leaves read-only documents without controls",
+          {
+            skip: releaseFeatures.projectAuthoring && "Project authoring is enabled",
+          },
+          async () => {
+            assert.equal(await panelFrame.locator(".project-page .workflow-button").count(), 0);
+          },
+        );
         await panelFrame.getByRole("tab", { name: /^Specs/ }).click();
         await panelFrame.locator("details summary").filter({ hasText: "existing" }).click();
         await panelFrame.getByRole("heading", { name: "Existing main spec" }).waitFor();
@@ -622,46 +631,58 @@ for (const shared of [false, true])
           0,
         );
         await panelFrame.getByRole("button", { name: "Back to changes" }).click();
-        const beforeSection = await page.evaluate(() => window.__requests.length);
-        await page.evaluate(
-          ({ change, directory, root, planning }) => {
-            window.__items = [
-              { id: change, data: { directory, root, planning, change, collection: "active" } },
-            ];
-            const frame = document.createElement("iframe");
-            frame.src = "/panel/status.html";
-            frame.title = "OpenSpec integration status";
-            document.body.append(frame);
+        await t.test(
+          "Work Status section and scoped board handoff",
+          {
+            skip: !releaseFeatures.workStatus && "Work Status is disabled",
           },
-          await page.evaluate(
-            ({ change, directory }) => {
-              const listing = window.__requests.find((item) => item.path === "/summaries").body;
-              return {
-                change,
-                directory,
-                root: listing.expectedRoot,
-                planning: listing.expectedPlanning,
-              };
-            },
-            { change, directory },
-          ),
+          async () => {
+            const beforeSection = await page.evaluate(() => window.__requests.length);
+            await page.evaluate(
+              ({ change, directory, root, planning }) => {
+                window.__items = [
+                  { id: change, data: { directory, root, planning, change, collection: "active" } },
+                ];
+                const frame = document.createElement("iframe");
+                frame.src = "/panel/status.html";
+                frame.title = "OpenSpec integration status";
+                document.body.append(frame);
+              },
+              await page.evaluate(
+                ({ change, directory }) => {
+                  const listing = window.__requests.find((item) => item.path === "/summaries").body;
+                  return {
+                    change,
+                    directory,
+                    root: listing.expectedRoot,
+                    planning: listing.expectedPlanning,
+                  };
+                },
+                { change, directory },
+              ),
+            );
+            const section = page.frameLocator('iframe[title="OpenSpec integration status"]');
+            await section.locator(`article[data-change="${change}"]`).waitFor();
+            const sectionReads = await page.evaluate(
+              (start) => window.__requests.slice(start).map(({ path }) => path),
+              beforeSection,
+            );
+            assert.equal(sectionReads.includes("/tasks"), false);
+            assert.equal(sectionReads.includes("/summaries"), false);
+            assert.equal(sectionReads.includes("/section/summary"), false);
+            assert.equal(sectionReads.filter((path) => path === "/changes").length, 1);
+            await section.getByText("1 of 1 tasks complete", { exact: true }).waitFor();
+            await section.getByRole("button", { name: "Open", exact: true }).click();
+            await panelFrame.getByRole("button", { name: "Delete change", exact: true }).waitFor();
+            await section.getByRole("button", { name: "New change", exact: true }).click();
+            await panelFrame.getByLabel("Change name", { exact: true }).waitFor();
+            await panelFrame.getByRole("button", { name: "Cancel", exact: true }).click();
+            await page
+              .locator('iframe[title="OpenSpec integration status"]')
+              .evaluate((frame) => frame.remove());
+          },
         );
-        const section = page.frameLocator('iframe[title="OpenSpec integration status"]');
-        await section.locator(`article[data-change="${change}"]`).waitFor();
-        const sectionReads = await page.evaluate(
-          (start) => window.__requests.slice(start).map(({ path }) => path),
-          beforeSection,
-        );
-        assert.equal(sectionReads.includes("/tasks"), false);
-        assert.equal(sectionReads.includes("/summaries"), false);
-        assert.equal(sectionReads.includes("/section/summary"), false);
-        assert.equal(sectionReads.filter((path) => path === "/changes").length, 1);
-        await section.getByText("1 of 1 tasks complete", { exact: true }).waitFor();
-        await section.getByRole("button", { name: "Open", exact: true }).click();
-        await panelFrame.getByRole("button", { name: "Delete change", exact: true }).waitFor();
-        await section.getByRole("button", { name: "New change", exact: true }).click();
-        await panelFrame.getByLabel("Change name", { exact: true }).waitFor();
-        await panelFrame.getByRole("button", { name: "Cancel", exact: true }).click();
+        assert.equal(await page.locator('iframe[title="OpenSpec integration status"]').count(), 0);
         assert.equal(
           await page.evaluate(
             () => window.__requests.filter((item) => item.path === "/create").length,

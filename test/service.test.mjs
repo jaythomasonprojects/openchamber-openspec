@@ -27,6 +27,7 @@ import {
   resolveOpenSpecLaunch,
 } from "../service/main.js";
 import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
+import releaseFeatures from "../src/release-features.json" with { type: "json" };
 const tempDirectory = await realpath(tmpdir());
 
 test("project config presence honours primary fallback and safe linked planning scopes", async () => {
@@ -3971,16 +3972,22 @@ test("manifest declares the host-managed OpenSpec service", async () => {
   assert.equal(source.openchamber.engines.openchamber, ">=2.7.3");
   const parsed = parseManifestJson(manifest);
   assert.equal(parsed.ok, true);
-  assert.deepEqual(
-    parsed.manifest.contributes.statusSection,
-    source.openchamber.contributes.statusSection,
-  );
-  assert.deepEqual(source.openchamber.contributes.statusSection, {
-    entry: "panel/status.html",
-    title: "OpenSpec",
-    height: 160,
-    requiresProject: true,
-  });
+  for (const contributes of [source.openchamber.contributes, parsed.manifest.contributes]) {
+    if (releaseFeatures.workStatus) {
+      assert.deepEqual(contributes.statusSection, {
+        entry: "panel/status.html",
+        title: "OpenSpec",
+        height: 160,
+        requiresProject: true,
+      });
+    } else {
+      assert.equal(
+        Object.hasOwn(contributes, "statusSection"),
+        false,
+        "Work Status is disabled; omit its host contribution",
+      );
+    }
+  }
   assert.equal(source.openchamber.contributes.panel.mobile, true);
   assert.deepEqual(source.openchamber.contributes.capabilities, ["prompt", "sessions", "model"]);
 });
