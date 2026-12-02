@@ -104,6 +104,13 @@
 - The OpenChamber browser tool cannot inspect the extension iframe. Use Playwright in its own
   browser against the running host, for example `uv run --with playwright python <script>`.
 - Ask the user before a check creates real sessions or worktrees.
+- Before an activity-check prompt, verify a fresh SDK session snapshot contains the intended
+  session's exact change item: directory, root, planning, change and active collection. Stop before
+  Send if it does not match.
+- For composer-based linkage, retain the reference URL in submitted text; a visible chip alone is
+  not persisted-linkage proof. An independently authorised public `host.sessionLink` can link the
+  current existing session without a prompt. Verify the current session before that call and read
+  back the item before Send. Contract: `node_modules/@openchamber/sdk/API.md`, Actions.
 
 ## Releasing
 

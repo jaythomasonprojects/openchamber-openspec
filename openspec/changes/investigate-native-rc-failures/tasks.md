@@ -555,3 +555,11 @@ session completed successfully, bringing total usage to one session and two prom
 observed genuine SDK running/completed states, but no matching change item or visible activity
 control. Feature-flag task 3.2 records this remaining integration gap and teardown; gate 4.1 remains
 unchecked. No product fix or additional prompt was attempted.
+
+The separately authorised corrected fixture used one public SDK linkage write, verified the exact
+persisted scoped item before Send, then used one additional prompt in the same owned session. Both
+real views proved visible accessible activity, correct-session handoff and completion hiding the
+control without Refresh. Feature-flag task 3.2 is complete; total usage is one session and three
+prompts. The earlier missing candidate items were a composer-reference fixture error, not an
+established product regression. Product files are unchanged. Shared gate 4.1 remains unchecked
+pending the resulting dev run; accepted historical CI limits are unchanged.

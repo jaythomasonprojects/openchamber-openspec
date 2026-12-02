@@ -57,7 +57,7 @@ create an all-on build profile to verify this release.
       bundle diff for the agreed UI-only scope and all three false flags. Record commands, pass/
       skip counts and any unavailable evidence. Confirm no deferred-feature redesign, OpenSpec
       config, other change, archived evidence or workflow file was altered.
-- [ ] 3.2 Perform the loopback development-host check in `AGENTS.md` after updating/reinstalling and
+- [x] 3.2 Perform the loopback development-host check in `AGENTS.md` after updating/reinstalling and
       disabling/enabling the extension. Verify that the OpenSpec section is absent from both Work
       Status and its chooser, Filter/authoring UI is absent, and the board, normal workflows,
       session activity and read-only Project remain available. Use existing disposable context; ask
@@ -390,3 +390,64 @@ Independent Terra review qualified the linkage wording: no matching scoped item 
 than proving linkage was never persisted. That wording is corrected; no other material findings were
 raised. Affected formatting, diff checks and all three strict change validations passed. Product
 files remain identical to native-tested `1c9a48f`; this is not release approval.
+
+## Corrected persisted-link fixture and completed live acceptance
+
+The follow-up root finding corrected the fixture, not the product. Replacing the Propose draft with
+the harmless prompt removed its reference URL; pinned host 2.7.3 filters composer guest references
+by URL presence at Send. The earlier filtered item observations therefore did not establish a
+product regression or scope mismatch. No controller attachment behaviour was changed. I authorised
+one public SDK `sessionLink` write and one further prompt in the same owned session, with an exact
+persisted-item guard before Send.
+
+The installed SDK documents `attach` as a composer chip and `sessionLink` as a snapshot write on the
+current existing session without creating one (`node_modules/@openchamber/sdk/API.md`, Actions).
+Pinned host
+[linkGuestSession](https://github.com/openchamber/openchamber/blob/cf18602cc77146f35e26e103dbee1ab8e218b663/packages/ui/src/lib/guests/start-session.ts#L275-L292)
+uses normal session linkage. Its native key is `guest:openspec-board:whitespace-only`; the public
+[workspace projection](https://github.com/openchamber/openchamber/blob/cf18602cc77146f35e26e103dbee1ab8e218b663/packages/ui/src/lib/guests/workspace.ts#L101-L107)
+exposes item ID `whitespace-only` and its data to that guest.
+
+Independent Terra pre-flight review required stronger pre-write, context-invalidation and post-Send
+observation guards before approving execution. Read-only preparation created no session, linkage
+write or prompt. The temporary driver used the installed unmodified public SDK and actual extension
+`changeItem` / `createClient` functions. Only its registered guest frame's entrypoint was fulfilled
+inside the browser; the separately observed board and change-view pages loaded the unchanged product
+bundle. No private database or manual metadata write was used.
+
+One `host.sessionLink` call was acknowledged and freshly read back in the original scope. The
+unfiltered public item list contained exactly one matching ID and directory/root/planning/change/
+active-collection tuple, plus the expected quickstart URL and item title. Both ordinary product
+views independently passed fresh ready/coverage/current-session/model/item guards before Send.
+Missing, different or null session/context updates invalidated those guards rather than retaining an
+older match. The native provider remained `deepseek`, selected only the environment connection and
+used the official endpoint. No further authentication or account operation was performed.
+
+The one additional prompt in `ses_dcb2e1bd3ffetPhd651TnLm4LJ` used `deepseek/deepseek-flash`,
+forbade tools, browsing and file access/changes, and requested 24 short numbered lines. Submission
+returned HTTP 200; the new turn completed with native outcome `succeeded`, assistant finish `stop`,
+no assistant error and exactly the expected 24 lines. New-turn content contained only
+reasoning/text, with zero tool messages or tool content. Total real usage is **one session / three
+prompts**. Both exclusive action markers are retained; no further prompt, session or automatic
+linkage retry is authorised.
+
+In both visible product views, real SDK records retained the exact scoped item while running. Each
+actual icon became visible with accessible name **Running: Activity check**. Activating each real
+button issued an acknowledged open-session request for the same existing session, and the host's
+current session remained that ID. This proves correct-session handoff, not a visible switch from
+another session. Both views then observed `idle` / `completed` and the activity control became
+hidden. `/changes` counts stayed **1 → 1** in each view, without Refresh, polling or manufactured
+activity. All explicit live acceptance criteria passed. Combined with the earlier retained host
+checks, task 3.2 is complete. Shared gate 4.1 still awaits the resulting dev run.
+
+Sanitised proof is retained under `/tmp/opencode/` in `activity-linked-proof.json`,
+`activity-linked-content-metadata.json`, `activity-linked-run.log` and
+`activity-linked-teardown.json`. Own-host `docker compose down` removed its container and network
+without `-v`; the three named volumes, workspace and privately saved key remain. The other two
+acceptance containers remained stopped and untouched. The persisted-item guard and composer-URL
+gotcha are recorded in `AGENTS.md` under Live-host checks, with a pointer from the dev-host README.
+
+Separate final Terra review found no material issue in the proof or documentation and supported
+completing task 3.2. Pre-flight and final reviews are not release approval. Affected formatting,
+diff checks and all three strict change validations passed; product source, tests, bundles, package
+files and the verification workflow remain identical to native-tested `1c9a48f`.
