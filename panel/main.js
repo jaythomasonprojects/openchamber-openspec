@@ -11493,12 +11493,61 @@ Check archival prerequisites, including verification and spec synchronisation; d
     };
   }
 
+  // src/panel/device.ts
+  var SHRINK_TOLERANCE = 2;
+  function deviceLayout(device2, frame, closed) {
+    const keyboard = Math.max(0, device2?.keyboard ?? 0);
+    const sameWidth = (size) => size?.width === frame.width ? size : null;
+    const tallest = sameWidth(closed.tallest);
+    if (keyboard === 0) {
+      return {
+        keyboard: 0,
+        closed: {
+          tallest: tallest && tallest.height > frame.height ? tallest : frame,
+          latest: frame
+        }
+      };
+    }
+    const latest = sameWidth(closed.latest) ?? tallest;
+    const unexplained = tallest && latest ? tallest.height - latest.height : 0;
+    const reference = unexplained >= keyboard - SHRINK_TOLERANCE ? tallest : latest;
+    const shrunk = reference ? Math.max(0, reference.height - frame.height) : 0;
+    return {
+      keyboard: Math.max(0, keyboard - shrunk),
+      closed: { tallest: reference, latest: reference }
+    };
+  }
+  function mountDevice() {
+    let device2;
+    let layout = { keyboard: 0, closed: { tallest: null, latest: null } };
+    function apply3() {
+      layout = deviceLayout(
+        device2,
+        { width: window.innerWidth, height: window.innerHeight },
+        layout.closed
+      );
+      document.documentElement.style.setProperty("--oc-keyboard", `${layout.keyboard}px`);
+    }
+    window.addEventListener("resize", apply3);
+    return {
+      update(next) {
+        device2 = next;
+        apply3();
+      },
+      dispose() {
+        window.removeEventListener("resize", apply3);
+      }
+    };
+  }
+
   // src/panel.ts
   var root = document.querySelector("#root");
   if (!root) throw new Error("Panel root is missing");
   var host = connectHost();
+  var device = mountDevice();
   var offTheme = host.onReady((ready2) => {
     applyHostReady(ready2, document.documentElement);
+    device.update(ready2.device);
     document.documentElement.classList.add("oc-themed");
     root.style.visibility = "visible";
   });
@@ -11507,6 +11556,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     "pagehide",
     () => {
       offTheme();
+      device.dispose();
       unmount();
       host.dispose();
     },

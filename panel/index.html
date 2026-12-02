@@ -736,6 +736,12 @@
         background: var(--oc-bg, #15191c);
         color: inherit;
       }
+      /* Centre native modals in the frame region the keyboard does not cover. */
+      dialog[open]:not(.detail) {
+        inset-block-end: var(--oc-keyboard, 0px);
+        max-height: max(0px, calc(100dvh - var(--oc-keyboard, 0px) - 32px));
+        overflow-y: auto;
+      }
       .settings-about h3 {
         font-size: inherit;
         margin: 0;

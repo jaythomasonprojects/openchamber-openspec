@@ -345,6 +345,12 @@ function hostHtml(status = false) {
       ready.device = { formFactor, pointer, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: 0 };
       __surface(ready.surface);
     };
+    window.__keyboard = keyboard => {
+      if (keyboard === null) delete ready.device;
+      else ready.device = { formFactor: "phone", pointer: "coarse",
+        insets: { top: 47, right: 0, bottom: 34, left: 0 }, keyboard };
+      __surface(ready.surface);
+    };
     window.__fontSize = value => { ready.theme.tokens.fontSize = value; __surface(ready.surface); };
     addEventListener("message", (event) => {
       const message = event.data;
@@ -728,6 +734,259 @@ function hostHtml(status = false) {
     }
   </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : "panel"}" src="/panel/${status ? "status" : "index"}.html" title="OpenSpec test panel"></iframe>`;
 }
+
+const deviceBundle = await build({
+  entryPoints: ["src/panel/device.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  write: false,
+});
+const { deviceLayout } = await import(
+  `data:text/javascript;base64,${Buffer.from(deviceBundle.outputFiles[0].text).toString("base64")}`
+);
+
+for (const [name, steps, expected] of [
+  [
+    "full height",
+    [
+      [0, 390, 844],
+      [336, 390, 844],
+    ],
+    336,
+  ],
+  [
+    "report before resize",
+    [
+      [0, 390, 844],
+      [336, 390, 844],
+      [336, 390, 508],
+    ],
+    0,
+  ],
+  [
+    "resize before report",
+    [
+      [0, 390, 844],
+      [0, 390, 508],
+      [336, 390, 508],
+    ],
+    0,
+  ],
+  [
+    "partial shrink",
+    [
+      [0, 390, 844],
+      [336, 390, 744],
+    ],
+    236,
+  ],
+  [
+    "smaller closed frame",
+    [
+      [0, 390, 844],
+      [0, 390, 794],
+      [336, 390, 794],
+    ],
+    336,
+  ],
+  [
+    "width change",
+    [
+      [0, 390, 844],
+      [200, 844, 300],
+    ],
+    200,
+  ],
+  ["unknown closed size", [[336, 390, 508]], 336],
+  [
+    "absent report",
+    [
+      [0, 390, 844],
+      [undefined, 390, 508],
+    ],
+    0,
+  ],
+]) {
+  test(`keyboard layout: ${name}`, () => {
+    let closed = { tallest: null, latest: null };
+    let keyboard;
+    for (const [reported, width, height] of steps)
+      ({ closed, keyboard } = deviceLayout(
+        reported === undefined ? undefined : { keyboard: reported },
+        { width, height },
+        closed,
+      ));
+    assert.equal(keyboard, expected);
+  });
+}
+
+test("keyboard full-height dialogue keeps actions above the visible boundary", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => __keyboard(0));
+    await panel.getByRole("button", { name: "New change", exact: true }).click();
+    const dialog = panel.getByRole("dialog", { name: "New change" });
+    await dialog.getByLabel("Change name", { exact: true }).fill("keyboard-draft");
+    await page.evaluate(() => __keyboard(336));
+    await page.waitForFunction(
+      () => {
+        const frame = document.querySelector("iframe").contentDocument;
+        return frame.querySelector("dialog[open]").getBoundingClientRect().bottom <= 508;
+      },
+      undefined,
+      { timeout: 2000 },
+    );
+    for (const name of ["Create", "Cancel"]) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= 508);
+    }
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+      0,
+    );
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+  });
+});
+
+for (const order of ["report before resize", "resize before report", "partial shrink"]) {
+  test(`keyboard browser ordering: ${order}`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(() => __keyboard(0));
+      await panel.getByRole("button", { name: "New change", exact: true }).click();
+      const dialog = panel.getByRole("dialog");
+      const originalHeight = (await dialog.boundingBox()).height;
+      if (order !== "resize before report") {
+        await page.evaluate(() => __keyboard(336));
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector("iframe")
+              .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "336px",
+        );
+      }
+      const height = order === "partial shrink" ? 744 : 508;
+      await page.evaluate((height) => {
+        document.querySelector("iframe").style.height = `${height}px`;
+        const frame = document.querySelector("iframe").contentWindow;
+        return new Promise((done) =>
+          frame.requestAnimationFrame(() => frame.requestAnimationFrame(done)),
+        );
+      }, height);
+      if (order === "resize before report") await page.evaluate(() => __keyboard(336));
+      const expected = order === "partial shrink" ? "236px" : "0px";
+      await page.waitForFunction(
+        (expected) =>
+          document
+            .querySelector("iframe")
+            .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === expected,
+        expected,
+        { timeout: 2000 },
+      );
+      const box = await dialog.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= 508);
+      assert.ok(Math.abs(box.height - originalHeight) < 1);
+    });
+  });
+}
+
+test("keyboard lifecycle preserves drafts and ordinary layout without a report", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "New change", exact: true }).click();
+    const dialog = panel.getByRole("dialog");
+    const ordinary = await dialog.boundingBox();
+    await dialog.getByLabel("Change name", { exact: true }).fill("retained-draft");
+    await dialog.getByLabel("Goal", { exact: true }).fill("Retained goal");
+    await page.evaluate(() => __keyboard(336));
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector("iframe")
+          .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "336px",
+    );
+    for (const keyboard of [0, 336, null]) {
+      await page.evaluate((keyboard) => __keyboard(keyboard), keyboard);
+      await page.waitForFunction(
+        (expected) =>
+          document
+            .querySelector("iframe")
+            .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === expected,
+        `${keyboard ?? 0}px`,
+      );
+    }
+    assert.deepEqual(await dialog.boundingBox(), ordinary);
+    assert.equal(
+      await dialog.getByLabel("Change name", { exact: true }).inputValue(),
+      "retained-draft",
+    );
+    assert.equal(await dialog.getByLabel("Goal", { exact: true }).inputValue(), "Retained goal");
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+      0,
+    );
+    await dialog.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  });
+});
+
+test("keyboard unknown baseline scrolls and pagehide releases the layout listener", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 508 } });
+    await page.goto(url + "?hold-ready");
+    await page.waitForFunction(() => typeof __releaseReady === "function");
+    await page.evaluate(() => {
+      __keyboard(336);
+      __releaseReady();
+    });
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "New change", exact: true }).click();
+    const dialog = panel.getByRole("dialog");
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector("iframe")
+          .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "336px",
+    );
+    const geometry = await dialog.evaluate((node) => ({
+      bottom: node.getBoundingClientRect().bottom,
+      overflow: getComputedStyle(node).overflowY,
+      scrolls: node.scrollHeight > node.clientHeight,
+    }));
+    assert.ok(geometry.bottom <= 172);
+    assert.equal(geometry.overflow, "auto");
+    assert.equal(geometry.scrolls, true);
+    for (const name of ["Create", "Cancel"]) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= 172);
+    }
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      frame.dispatchEvent(new Event("pagehide"));
+      frame.document.documentElement.style.setProperty("--oc-keyboard", "17px");
+      frame.dispatchEvent(new Event("resize"));
+    });
+    assert.equal(
+      await panel.locator("html").evaluate((node) => node.style.getPropertyValue("--oc-keyboard")),
+      "17px",
+    );
+  });
+});
 
 async function withPanel(run) {
   const [html, js] = await Promise.all([
