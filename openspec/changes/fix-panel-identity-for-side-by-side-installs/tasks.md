@@ -5,12 +5,12 @@ unchecked until the named evidence exists on the integrated revision.
 
 ## 1. Manifest-derived identity
 
-- [ ] 1.1 At the existing `test/panel.test.mjs` seam, adapt PR #12's alternate-manifest build test
+- [x] 1.1 At the existing `test/panel.test.mjs` seam, adapt PR #12's alternate-manifest build test
       and confirm it fails because the current panel/status bundles still contain the release ID.
       Integrate the constant and all four reference/navigation consumers from the pinned PR, then
       confirm both alternate builds pass and the unchanged manifest retains the default identity.
       Keep the contributor's side-by-side README instructions consistent with the actual build.
-- [ ] 1.2 Rebuild with `npm run build` and run focused existing workflow, bulk-archive and identity
+- [x] 1.2 Rebuild with `npm run build` and run focused existing workflow, bulk-archive and identity
       panel cases. Inspect generated references and the diff to confirm unchanged scope data,
       prompts and destinations, no new permission and no enabled Work Status/authoring/filter flag.
       Verify with `npm run typecheck`, targeted lint/format checks and `git diff --check`.
