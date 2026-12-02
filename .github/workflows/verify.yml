@@ -2,7 +2,7 @@ name: Verify
 
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, main, ci/1.4.0-bugs-rc]
   pull_request:
     branches: [dev, main]
 
