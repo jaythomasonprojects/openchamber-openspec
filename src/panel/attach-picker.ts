@@ -59,9 +59,9 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
   let requested: Requested | null = null;
   let opening = false;
   let loadScheduled = false;
-  // The last click that failed or was dropped by a change of chat. The host delivers an item again
-  // with every context push (`ready`, then its own `item` message), so the same item is ignored
-  // until a different one arrives; a repeat click cannot be told from a replay.
+  // The last click that was handed off, failed or was dropped by a change of chat. The host
+  // delivers an item again with every context push (`ready`, then its own `item` message), so the
+  // same item is ignored until a different one arrives; a repeat click cannot be told from a replay.
   let ignoredKey: string | null = null;
   let handedBack: string | null = null;
 
@@ -291,6 +291,8 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
         return;
       }
       await host.close();
+      // A late duplicate of this item, delivered after the handoff, must not start another one.
+      ignoredKey = target.key;
       if (requested === target) requested = null;
     } catch (caught) {
       if (board) await client.cancelBoardRequest(board, requestId).catch(() => {});

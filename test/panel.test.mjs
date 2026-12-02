@@ -1755,6 +1755,9 @@ test("attach picker hands off once when the host delivers the item twice", async
     );
     await page.evaluate((item) => __item(item), item);
     await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+    // A replay that arrives after the handoff finished is a duplicate too.
+    await page.evaluate((item) => __item(item), item);
+    await page.waitForTimeout(300);
     const count = (path) =>
       page.evaluate((path) => __requests.filter((r) => r.path === path).length, path);
     assert.equal(await count("/changes"), 1);
