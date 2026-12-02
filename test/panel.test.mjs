@@ -7682,6 +7682,7 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
       __goal("first-change", null);
     });
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.locator(".card-goal").waitFor({ state: "hidden" });
     await card.getByRole("button", { name: "More", exact: true }).click();
     await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes('"first-change".\n\n'));
@@ -10107,6 +10108,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
         );
       }
       await page.evaluate(() => __fontSize("20px"));
+      await panel.locator('html[style*="font-size: 20px"]').waitFor();
       assert.equal(
         await panel.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
         true,
