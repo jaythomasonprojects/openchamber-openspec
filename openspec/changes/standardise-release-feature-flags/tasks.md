@@ -248,3 +248,51 @@ mechanism and key name. Valid-key authentication and live execution remain untes
 Independent Terra review found no material findings in the optional runtime mapping, secret
 boundaries and preparation-only record. No product or provider inference tests were run for this
 dev-host/documentation-only change.
+
+## Single authorised DeepSeek live attempt
+
+After private runtime-key startup by the release lead, the one authorised attempt created session
+`ses_dcb2e1bd3ffetPhd651TnLm4LJ` and submitted exactly one prompt through the normal composer:
+
+> Reply exactly "Activity check complete". Do not use tools, read or change files, or do other work.
+
+The normal current-chat Propose action issued its real `openspec-board` / `whitespace-only`
+attachment request, using the extension's actual directory/root/planning/change/active-collection
+data. Its generated draft was replaced with only the harmless prompt. Board and change-view
+observers were installed before Send, listening to real SDK workspace/session messages and DOM
+activity controls. No busy state or session item was fabricated. The UI selected DeepSeek V4.1 Flash
+1017; a bounded owned-session read after capture confirmed the actual model reference
+`deepseek/deepseek-flash`.
+
+One session-creation request and one prompt request both returned HTTP 200. That transport success
+did not establish model success: bounded owned-session message metadata reported provider status
+401, and no expected reply or completion was observed within the 180-second observation window. No
+credential value/source, raw provider error, environment or provider configuration was read or
+printed. The rejection does not establish which credential source was used or explain every missing
+UI observation. No retry, additional submission, alternative provider or extra session was
+attempted.
+
+Neither view observed a matching scoped SDK session item or visible eligible activity, so persisted
+linkage also remains unverified. No activity button activation/open-session handoff was captured.
+The board selected the newly created session normally after Send, but that is not proof of the
+activity button's activation. `/changes` stayed at one request in each view; without an observed
+activity transition, this is not acceptance of live transition/removal without Refresh. Task 3.2
+remains unchecked for all missing live criteria.
+
+Sanitised evidence is retained under `/tmp/opencode/live-activity-real-proof.json`,
+`live-activity-owned-session-status.log` and `live-activity-post-capture-summary.json`. The session
+API's legacy-shaped directory/title projection is not treated as a validated context mismatch; the
+accepted findings are the actual model reference, 401 metadata, exact request counts and absence of
+the required activity observations.
+
+The one-session/one-prompt permission has been used: counts are **1 / 1**, not an unused allowance.
+The owned failed session is retained in the isolated host's data volumes for review, not archived or
+resubmitted. Normal `docker compose down` with the key absent removed this project's containers and
+network without `-v`; no stopped container retains the runtime key configuration. The three named
+data volumes and workspace remain. No provider account or saved tool secret was changed or deleted.
+Further credential decisions or another live submission remain with the release lead.
+
+Independent Terra review found no material findings in this failed-attempt record. Affected
+formatting, diff checks and strict validation of all three release changes passed. Product source,
+tests, installable bundles, package files and the verification workflow remain identical to
+native-tested `1c9a48f`. This documentation-only record is not release approval.

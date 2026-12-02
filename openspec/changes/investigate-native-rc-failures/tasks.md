@@ -535,3 +535,10 @@ isolated host offers no `openai/gpt-6.1-terra`; its model picker search returned
 default/alternative model ran, and zero real sessions or prompts were created/submitted. The host is
 stopped. Feature-flag task 3.2 records the precise blocker; it and shared gate 4.1 remain unchecked.
 Accepted retrospective limits do not replace this still-required live evidence.
+
+The subsequent single authorised DeepSeek attempt created one owned session and submitted one
+harmless prompt, but its message metadata reported provider status 401. It did not establish the
+required board/change-view activity, activation or no-Refresh transition evidence. No retry or
+source fix was made. Feature-flag task 3.2 records the non-sensitive model/session/count evidence
+and approved container teardown with volumes retained. Shared gate 4.1 remains unchecked for live
+acceptance and the resulting dev run; the already accepted historical CI scope is unchanged.
