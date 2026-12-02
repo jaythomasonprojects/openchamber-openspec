@@ -2131,12 +2131,18 @@ test("Project tab changes pin the document start for pointer, touch and keyboard
         const scroll = project.locator(".view-scroll");
         assert.equal(await scroll.evaluate((node) => node.scrollTop), 0);
         const original = await project.locator('[role="tabpanel"]').elementHandle();
+        await page.waitForFunction(() =>
+          ["/specs", "/project/config/document"].every((path) =>
+            __requests.some((r) => r.path === path),
+          ),
+        );
         const reads = await page.evaluate(
           () =>
             __requests.filter((r) =>
               ["/project/config/document", "/specs", "/spec"].includes(r.path),
             ).length,
         );
+        assert.equal(reads, 2);
         for (const mode of ["dark", "light"]) {
           await page.evaluate((mode) => __theme(mode), mode);
           await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
