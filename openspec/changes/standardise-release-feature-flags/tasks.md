@@ -221,3 +221,30 @@ execution can proceed. No installed-user-host credentials or configuration were 
 Independent `openai/gpt-6.1-terra` review found no material findings in the blocked-attempt evidence
 or accepted historical-scope edits. It confirmed that live activity is not proved, no fallback is
 authorised and product/security contracts remain intact. This is not release approval.
+
+## Authorised optional DeepSeek environment setup
+
+I authorised `deepseek/deepseek-flash` as the alternative for the single harmless live fixture
+prompt, separate from the Sol/Terra implementation and independent-review models. Optional
+`DEEPSEEK_API_KEY` runtime forwarding in `dev-host/compose.yaml` uses OpenCode's native environment
+credential support without a new provider config or credential store. The existing dev-host README
+documents private environment use, recreation, saved-account precedence and secret boundaries. An
+unset key remains optional. The Dockerfile, pins, loopback/LAN boundaries and UID/GID/workspace
+behaviour are unchanged.
+
+This preparation does not run a provider or establish live activity evidence. No key was supplied,
+no real session or prompt was created/submitted, and the host remains stopped for private startup by
+the release lead. The one-session/one-prompt permission remains unused; task 3.2 is unchecked.
+
+Preparation checks used no secret: base Compose validation passed with `DEEPSEEK_API_KEY` unset and
+an empty environment file; affected formatting and diff checks passed. A network-disabled,
+fresh-home check of pinned OpenCode 2.3.0 with an empty key returned No authenticated integrations.
+Pinned OpenChamber 2.7.3's managed-server launcher inherits its process environment, and the pinned
+OpenCode binary recognises `DEEPSEEK_API_KEY`. The native
+[V2 environment authentication contract](https://opencode.ai/docs/cli/providers#environment) and the
+DeepSeek entry in [the provider catalogue](https://models.dev/api.json) establish the environment
+mechanism and key name. Valid-key authentication and live execution remain untested.
+
+Independent Terra review found no material findings in the optional runtime mapping, secret
+boundaries and preparation-only record. No product or provider inference tests were run for this
+dev-host/documentation-only change.

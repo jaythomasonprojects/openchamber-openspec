@@ -11,6 +11,22 @@ The host is loopback-only at <http://127.0.0.1:57124>. Install the extension fro
 rebuild its bundles in the checkout before updating the installation. Other review-host guidance is
 in the project's `AGENTS.md`.
 
+## Optional acceptance provider
+
+Pass `DEEPSEEK_API_KEY` privately in the startup command's environment to use the native DeepSeek
+provider. The loopback Compose file forwards it only at runtime, not as a build argument. An unset
+or empty value leaves the host usable without adding an authenticated provider. Select
+`deepseek/deepseek-flash` for an authorised lightweight acceptance prompt; setup does not run it or
+change the default model.
+
+Use `docker compose up --build -d` to apply a changed environment, not `docker compose start`. Do
+not put the key in a tracked `.env`, Dockerfile, project config, command arguments or logs, and do
+not dump Compose configuration or container environment/inspection output with a key set. OpenCode
+reads supported environment credentials without saving an account; an existing saved account takes
+precedence. See
+[OpenCode's environment authentication](https://opencode.ai/docs/cli/providers#environment). The LAN
+overlay retains its separate environment and password boundary.
+
 ## Fixtures owned by another user
 
 Matching the container UID does not change existing bind-mounted files. Git rejects repositories
@@ -28,6 +44,8 @@ env DEV_HOST_UID="$(id -u)" DEV_HOST_GID="$(id -g)" docker compose up --build -d
 The fixture subtree includes its linked worktrees and their shared Git directory. Do not change
 ownership on the whole checkout or add a wildcard `safe.directory` setting.
 
-`up --build -d` retains the `config`, `share` and `state` named volumes. DeepSeek credentials and
+`up --build -d` retains the `config`, `share` and `state` named volumes. Saved provider accounts and
 extension storage held there survive the rebuild when the Compose project name and UID/GID remain
-unchanged. Do not use `down -v`, remove volumes, or change the project name to apply this repair.
+unchanged. Environment-supplied keys are not saved as OpenCode accounts; supply them again when
+recreating the container. Do not use `down -v`, remove volumes, or change the project name to apply
+this repair.
