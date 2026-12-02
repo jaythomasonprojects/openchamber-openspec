@@ -195,3 +195,12 @@ preserved metadata, real CLI reads and host correction. The unchanged frontend r
 attributed prior Firefox/WebKit coverage; corrected backend/full-gate evidence and remaining release
 limits are recorded in `../investigate-native-rc-failures/tasks.md`. No historical native or live
 activity task was marked complete.
+
+The complete corrected source candidate `1c9a48f7f47169a30dd2d674a71873457a260286` also passed final
+Windows/macOS CI at exact tested SHA `c3a6ef87983cbb7e6ddcc95bafc91ee1acba5bfb` (temporary push
+trigger only): https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46796572947.
+Each complete suite passed 286 tests with 53 named feature-disabled skips, including both real-CLI
+cleared-Goal subtests and active optional-goal/context/uncertainty cases. Independent npm and
+standalone product-launcher steps each passed 1/1 on both platforms. Consolidated job URLs,
+coverage/cleanup, exact source correspondence and remaining release evidence gaps are recorded once
+in `../investigate-native-rc-failures/tasks.md`, under Final three-change native acceptance.

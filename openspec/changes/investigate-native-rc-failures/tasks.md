@@ -429,3 +429,76 @@ A repeated `npm run build` reproduced all three corrected-candidate bundle hashe
 three strict change validations and `git diff --check` passed after the evidence update. Terra's
 final eight-file source/bundle/planning-record review found no material findings and retained the
 release limits above; it is not release approval.
+
+## Final three-change native acceptance
+
+The complete corrected candidate source is `1c9a48f7f47169a30dd2d674a71873457a260286`, including
+optional Goals, all three false release flags and the authorised cleared-Goal serializer correction.
+The owned branch `ci/v1.3.0-final-checks` was absent from origin before publication. Workflow-only
+commit `c3a6ef87983cbb7e6ddcc95bafc91ee1acba5bfb` added only that exact branch to the push filter.
+Permanent dev/main push and pull-request rules, matrix, locked versions, coverage and assertions
+were retained.
+
+Exact tested SHA: `c3a6ef87983cbb7e6ddcc95bafc91ee1acba5bfb`. Run:
+https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46796572947. The run and
+both jobs succeeded, with every setup, installation, test and post-job step successful:
+
+- Windows:
+  https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46796572947/job/143172038248.
+- macOS:
+  https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46796572947/job/143172038677.
+- Each installed npm launcher step passed 1/1, with zero failures or skips.
+- Each full `npm test` reported 339 tests: 286 passed, 53 named feature-disabled skips, zero
+  failures, cancellations or todos. The skips are 17 Project authoring cases, 34 Work Status panel
+  cases and two Work Status integration subtests. They do not accept enabled implementations.
+- Each SHA-256-verified standalone installation and independently selected standalone product
+  launcher step passed. The launcher test passed 1/1, with zero failures or skips.
+
+The npm and standalone steps invoke `runOpenSpec`, assert the expected installation scope, create
+disposable changes in a path with spaces and an ampersand, compare exact LF/CRLF Goal metadata
+containing quotes, Unicode and shell metacharacters, reject injected sentinel-file execution, check
+context and complete disposable-root cleanup. Standalone's exact `Get-Command` application path is
+checked before the test, preventing npm fallback. These are installed product-launcher results, not
+fixture-only success.
+
+Both complete suites passed the recognised npm templates, global/local/linked qualification,
+interpreter/PATHEXT/command selection, secure unsupported fallback, trusted pre-spawn versus unknown
+mutation outcomes, deadline and no-late-spawn cases. Both passed product argument/operation-failure,
+stdout/stderr bounds and timeout supervision, including the absent PID assertion for the
+SIGTERM-ignoring process. All five harness cases passed, including stalled-fixture force-kill and
+root removal, fixture output bounds and missing-Chromium server cleanup. This is not a claim of
+terminating a real installed OpenSpec during an active mutation.
+
+Both synchronised stale-menu surfaces, More-before-Apply, optional-goal creation/context cases,
+empty and whitespace-only cleared-Goal real-CLI subtests, unconditional raw/SDK manifest guard,
+release hidden-state/read-only checks, active shared activity/session-link safety cases and both
+local/shared integration parents passed. Only their Work Status subtests were skipped. No feature
+was enabled for verification.
+
+Runner versions were Node 24.22.3 and npm 11.19.1, with pinned npm/standalone OpenSpec 2.1.0 and
+default Chromium. `npm ci` used the unchanged lockfile, including cross-spawn 7.1.0, Playwright
+1.63.0 and SDK 2.7.3. No shared local dependency install was performed. Commands used were
+`git ls-remote --heads`, `gh run list`, background `gh run watch --exit-status`,
+`gh run view --json jobs,headSha,url,status,conclusion`, `gh run view --log` and
+`gh run view --log-failed` (empty). Full logs and final job JSON are saved as
+`/tmp/opencode/final-native-ci-46796572947.log` and
+`/tmp/opencode/final-native-ci-46796572947-jobs.json`.
+
+No source, test, bundle or dependency correction was needed, so there is no new source-fix commit or
+additional source-review verdict. The existing independent Terra source/proof reviews remain
+attributed to their recorded candidates. Workflow-only commit `5248dd1` restored permanent dev/main
+triggers byte-for-byte. Before this evidence edit, `git diff 1c9a48f HEAD` was empty, including all
+source and tracked bundles. The restored revision was not branch-CI-tested, because its permanent
+triggers exclude the testing branch. Do not describe it as the tested SHA.
+
+After saving the successful proof, `git push origin --delete ci/v1.3.0-final-checks` succeeded and
+`git ls-remote --heads origin refs/heads/ci/v1.3.0-final-checks` returned no match. The local branch
+and worktree are retained for integration. Integrate the evidence commit only, excluding the two
+workflow-only commits; its resulting workflow has no diff from the source base.
+
+Tasks 1.1, 2.1 and 2.3 remain unchecked for their recorded historical causal/pre-fix evidence gaps,
+not for a failing final post-fix native run. Feature-flag task 3.2 remains distinct and unchecked
+for live eligible activity evidence. Task 4.1 remains unchecked for that live evidence and the
+resulting dev run; release versioning/publication and any required decisions on the historical gaps
+remain with the release lead. No dev/main push, version/tag/Release, spec sync/archive, real host
+session, submitted message or worktree acceptance action was performed.

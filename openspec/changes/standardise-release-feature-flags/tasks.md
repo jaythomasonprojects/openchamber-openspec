@@ -63,12 +63,14 @@ create an all-on build profile to verify this release.
       session activity and read-only Project remain available. Use existing disposable context; ask
       separately before any check creates real sessions or worktrees. Record observed behaviour and
       candidate identity, distinguishing host evidence from fake-host assertions.
-- [ ] 3.3 Before the 1.3.0 release, run `npm run check`, the existing panel/integration/document
+- [x] 3.3 Before the 1.3.0 release, run `npm run check`, the existing panel/integration/document
       suites in Chromium, Firefox and WebKit, and the local OpenSpec CLI 2.0 floor verification
       required by `AGENTS.md`. Retain the existing native CI requirements without changing its
       workflow. Report passes, feature skips, failures and unavailable coverage explicitly, then run
       `openspec validate standardise-release-feature-flags --strict --no-interactive`.
-      Disabled-feature skips are not acceptance of their implementations.
+      Disabled-feature skips are not acceptance of their implementations. The authorised
+      backend-only cleared-Goal correction retains the recorded Firefox/WebKit runs when frontend
+      source/bundles are byte-identical, with corrected Chromium and affected CLI floor reruns.
 
 ## Workflow follow-up
 
@@ -154,9 +156,31 @@ its data volumes or the disposable proof context. Scripts, logs and screenshots 
 Task 3.2 remains unchecked: the existing disposable sessions did not supply an observed eligible
 running/waiting/failed activity state, so live activity rendering/transitions are not proved. Shared
 activity/session-link safety cases remain active and pass in all three browser suites; this is
-distinct from live-host evidence. Task 3.3 remains unchecked pending final native CI. The separate
-Goal-clearing failure was corrected through the explicitly authorised serializer extension in
-`allow-changes-without-a-goal`, with both-version real-CLI and normal/narrow host proof. The
+distinct from live-host evidence. At this local checkpoint, task 3.3 awaited final native CI. The
+separate Goal-clearing failure was corrected through the explicitly authorised serializer extension
+in `allow-changes-without-a-goal`, with both-version real-CLI and normal/narrow host proof. The
 corrected full local gate passes 286 tests with 53 named skips; prior Firefox/WebKit results remain
 attributed to the pre-correction candidate and unchanged frontend bundles, as recorded in the native
 change. Disabled-feature skips do not accept retained implementations.
+
+## Final native acceptance
+
+Task 3.3 is complete with the authorised backend-only browser-coverage qualification above. The
+complete source candidate is `1c9a48f7f47169a30dd2d674a71873457a260286`; exact tested SHA
+`c3a6ef87983cbb7e6ddcc95bafc91ee1acba5bfb` adds only the temporary testing-branch push trigger. Both
+native jobs and every installation/test step succeeded in
+https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46796572947. Each full
+suite passed 286 tests with 53 named feature-disabled skips and no failures or cancellations; each
+independent npm and standalone product-launcher step passed 1/1.
+
+The unconditional raw/SDK manifest guard, hidden-state/read-only checks, active shared
+activity/session-link cases and both integration parents passed with all three flags false.
+Disabled-feature skips remain 17 Project authoring, 34 Work Status panel and two Work Status
+integration subtests, not enabled-feature acceptance. Exact job URLs, cleanup and product-launcher
+coverage, versions, logs, restored-trigger correspondence and owned remote-branch deletion are
+recorded in `../investigate-native-rc-failures/tasks.md`, under Final three-change native
+acceptance. Strict validation was repeated after this evidence update.
+
+Task 3.2 remains unchecked for the separate live eligible activity evidence gap. The shared release
+gate also remains unchecked for that gap and the resulting dev run. No real session, message or
+worktree was created to manufacture activity evidence, and no release publication was performed.
