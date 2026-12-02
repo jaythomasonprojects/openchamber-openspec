@@ -943,16 +943,31 @@ test("setup installs OpenCode skills and refuses physical paths including dangli
       name === "HOME" || name === "USERPROFILE" ? home : join(home, name.toLowerCase());
   try {
     await withService(async (url) => {
-      const post = async (path) =>
-        (
-          await fetch(`${url}${path}`, {
-            method: "POST",
-            headers: { authorization: "Bearer test-token" },
-            body: JSON.stringify({ directory: root }),
-          })
-        ).json();
+      let status;
+      const post = async (path) => {
+        const response = await fetch(`${url}${path}`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: root }),
+        });
+        status = response.status;
+        return response.json();
+      };
       assert.equal((await post("/changes")).error.openspec, "absent");
-      assert.equal((await post("/setup")).root, root);
+      const setup = await post("/setup");
+      assert.equal(
+        setup.root,
+        root,
+        JSON.stringify({
+          status,
+          root: setup.root,
+          error: {
+            code: setup.error?.code,
+            openspec: setup.error?.openspec,
+            outcome: setup.error?.outcome,
+          },
+        }),
+      );
       assert.ok((await readdir(root)).includes("openspec"));
       const skillRoots = [join(root, ".agents", "skills"), join(home, ".agents", "skills")];
       const installed = await Promise.all(
