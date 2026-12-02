@@ -40,3 +40,16 @@ Record any unavailable physical-device checks separately from browser emulation.
 - Review implementation and combined acceptance before spec sync/archive. Preserve profile-aware
   Project layout when reconciling this change's separate viewer-layout requirement blocks.
 - Leave retained Work Status sizing for its 1.6.0 reassessment; do not enable it for this release.
+
+## Focused proof
+
+The slice passed 47 focused Chromium checks after expected RED failures for 24×36px split arrows and
+12px footer padding instead of 46px. At `afe846c`, the integration owner rebuilt the panel and
+repeated the combined existing-panel selection: 69 passed, zero failed, one existing
+disabled-Project-authoring skip. Independent Sol review found no blockers.
+
+Exact slice commands and limits are in `/tmp/opencode/mobile-rc-touch/acceptance-notes.md`; combined
+commands, output and static checks are in `/tmp/opencode/mobile-rc-integration/`. These are
+fake-host results, not real-host or physical-device acceptance. The host may already reserve its
+reported bottom inset, causing cosmetic extra Android spacing; no platform heuristic is added. Full
+release acceptance remains open.

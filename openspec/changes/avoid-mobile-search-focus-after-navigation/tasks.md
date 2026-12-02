@@ -21,7 +21,7 @@ proposal.md; do not import its broader New change/metadata focus sweep.
       tests. Run targeted lint/format, `npm run typecheck`, `git diff --check` and
       `openspec validate avoid-mobile-search-focus-after-navigation --strict --no-interactive`.
       Record commands, activeElement observations and the physical-keyboard coverage limitation.
-- [ ] 2.2 Integrate with the other mobile slices and inspect the diff to confirm the keyboard change
+- [x] 2.2 Integrate with the other mobile slices and inspect the diff to confirm the keyboard change
       alone owns the layout module and this slice adds no service call or metric listener. Verify
       the combined narrow-panel focus cases after the touch sizing changes.
 
@@ -65,4 +65,15 @@ not claim physical-phone keyboard acceptance from headless focus assertions.
   `lint.log`, `format.log`, `typecheck.log`, `diff-check.log`, `validate.log`.
 - Limits: these are fake-host focus assertions, not live SDK or physical-device keyboard evidence.
   No loopback host, real session/worktree, Firefox/WebKit, native CI or full `npm run check` was run
-  for this slice. Task 2.2 and combined acceptance remain with the owner after the other slices.
+  for this slice. Combined release acceptance remains separate from the focused proof below.
+
+## Combined focused proof
+
+At `afe846c`, the integration owner rebuilt the panel with `--preserve-symlinks` and ran the
+combined existing-panel selection: 69 passed, zero failed, one existing disabled-Project-authoring
+skip. Narrow Delete/Back focus, intentional Search, retained caret, context replacement, keyboard
+ordering, safe-area updates and touch sizing passed together. Diff inspection confirms this slice
+adds no layout owner, metric listener or service call. Independent Sol review found no blockers.
+
+Exact commands, output and static checks are in `/tmp/opencode/mobile-rc-integration/`. Full-suite,
+cross-browser, native CI, loopback-host and physical-device acceptance remain open.

@@ -26,7 +26,7 @@ current dev rather than importing the donor's rc.2 source or bundles wholesale.
       dialogue tests. Run targeted lint/format, `npm run typecheck`, `git diff --check` and
       `openspec validate fix-mobile-dialog-keyboard-overlap --strict --no-interactive`. Record
       outcomes and the geometry heuristic/device-emulation limits.
-- [ ] 2.2 Integrate the safe-area slice into this same layout owner and verify both changes together
+- [x] 2.2 Integrate the safe-area slice into this same layout owner and verify both changes together
       using existing panel cases: no second keyboard calculation/listener, no extra closed-keyboard
       inset while typing, no inline-editor scrolling sweep and no service/permission/flag changes.
 
@@ -39,3 +39,18 @@ emulated host.
 
 - Review implementation, documented host cause and combined acceptance before spec sync/archive.
 - Share the device-layout owner with the safe-area change; do not import unrelated fork fixes.
+
+## Combined focused proof
+
+At `afe846c`, the integration owner rebuilt the panel with `--preserve-symlinks` and ran the
+combined existing-panel selection: 69 passed, zero failed, one existing disabled-Project-authoring
+skip. Keyboard ordering, modal scrolling/creation/cancellation, safe-area suppression and retained
+focus/caret/scroll passed together with navigation and coarse sizing. Diff inspection confirms one
+layout owner and resize listener, no inline-editor scrolling sweep, and unchanged service,
+permissions and release flags. Independent Sol review found no blockers.
+
+Exact commands, output and static checks are in `/tmp/opencode/mobile-rc-integration/`; slice
+RED/GREEN evidence is in `/tmp/opencode/mobile-rc-keyboard/evidence.md`. Full-suite, cross-browser,
+native CI, loopback-host and physical-device acceptance remain open. Keyboard-sized unrelated frame
+shrink can be misclassified by the bounded geometry heuristic; keyboard-close ordering can retain a
+stale offset until the next report or resize.
