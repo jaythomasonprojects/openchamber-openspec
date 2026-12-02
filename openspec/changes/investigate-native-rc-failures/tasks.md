@@ -548,3 +548,10 @@ runtime-key inheritance into managed OpenCode. Its native provider selects a sav
 before the environment connection; a credential-value read was refused with 403 and not bypassed. No
 unknown account was changed and no conditional retry was spent. Task 3.2 records the remaining
 approval boundary and own-host teardown. Gate 4.1 remains unchecked.
+
+The explicitly approved local DeepSeek disconnect succeeded through normal account management,
+leaving the native environment connection selected. The one authorised retry in the same owned
+session completed successfully, bringing total usage to one session and two prompts. Both views
+observed genuine SDK running/completed states, but no matching change item or visible activity
+control. Feature-flag task 3.2 records this remaining integration gap and teardown; gate 4.1 remains
+unchecked. No product fix or additional prompt was attempted.

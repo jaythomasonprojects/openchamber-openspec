@@ -27,6 +27,11 @@ precedence. See
 [OpenCode's environment authentication](https://opencode.ai/docs/cli/providers#environment). The LAN
 overlay retains its separate environment and password boundary.
 
+For an approved switch from a saved DeepSeek connection to the runtime key, use **Settings >
+Providers > DeepSeek > Accounts**, open that account's actions and choose **Remove**. This removes
+the local connection, not the upstream DeepSeek account. Confirm the environment connection remains
+selected. Do not remove unknown accounts, unrelated providers or data volumes to apply a new key.
+
 ## Fixtures owned by another user
 
 Matching the container UID does not change existing bind-mounted files. Git rejects repositories

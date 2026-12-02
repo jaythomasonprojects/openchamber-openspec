@@ -340,3 +340,53 @@ remain **one session / one prompt**; the conditionally authorised additional pro
 Independent Terra review found no material findings in this diagnosis record. Affected formatting,
 diff checks and all three strict change validations passed; product files remain identical to
 native-tested `1c9a48f`. No release approval is implied.
+
+## Authorised local disconnect and single retry
+
+After explicit approval to disconnect only the obsolete saved DeepSeek connection in this isolated
+host, the release lead privately restarted the same pinned host with the runtime key. Scoped mount
+metadata confirmed the three `openspec-dev-host` volumes and loopback-only port. The normal UI path
+**Settings > Providers > DeepSeek > Accounts > account actions > Remove** issued one local
+`DELETE /api/credential/{local-account}` with HTTP 204. No credential-value read, account export,
+direct database edit, permission bypass, upstream-account operation or other-provider change was
+performed.
+
+A fresh scoped integration read then listed only the `DEEPSEEK_API_KEY` environment connection.
+Provider ID `deepseek`, integration `deepseek`, native package `@opencode/ai/providers/deepseek` and
+the official `https://api.deepseek.com` endpoint were preserved. No alias, config override, version
+change or network workaround was added. The README records this approved native switch without
+credential details.
+
+Exactly one further harmless prompt was submitted in existing session
+`ses_dcb2e1bd3ffetPhd651TnLm4LJ`, using `deepseek/deepseek-flash`. The single submission returned
+HTTP 200 and the expected reply was visible. Post-run native metadata reported outcome `succeeded`,
+latest assistant finish `stop`, no latest assistant error and two user messages in total. The old
+401 remains historical evidence, not the retry's result. Total real usage is **one session / two
+prompts**. The extra prompt permission is consumed; no third prompt or new session is authorised.
+
+Before Send, real SDK observers and DOM observers were installed in separate visible board and
+change-view pages. A third normal page submitted the existing session's prompt without hiding those
+views. The extension's actual current-chat Propose action issued its normal scoped attachment; only
+its composer draft text was replaced. A request guard blocked new session creation and any
+additional prompt submission; neither guard needed to block a request.
+
+Both views captured the actual session's `running` state followed by `idle` / `completed`, with its
+title changing to Activity check. However, the captured SDK session items had no candidate matching
+`whitespace-only`, and neither view showed eligible activity. No activity-button accessible label,
+activation or open-session acknowledgement was captured. `/changes` remained one request in each
+view, but without a visible activity transition this does not prove icon removal without Refresh. No
+SDK state or session linkage was fabricated to fill this gap. Task 3.2 remains unchecked for the
+unverified persisted linkage, visible activity, accessibility and activation evidence. The
+integration gap is reported, not fixed or waived; shared gate 4.1 also remains unchecked.
+
+Sanitised proof is retained under `/tmp/opencode/` in
+`live-activity-deepseek-disconnect-proof.json`, `live-activity-retry-proof.json` and
+`live-activity-retry-post-status.json`. The exclusive retry marker prevents resubmission. Own-host
+`docker compose down` removed its container and network without `-v`, preserving the three named
+volumes and workspace. The other two acceptance containers remained stopped and untouched. The
+privately saved runtime key was not deleted or changed.
+
+Independent Terra review qualified the linkage wording: no matching scoped item was observed, rather
+than proving linkage was never persisted. That wording is corrected; no other material findings were
+raised. Affected formatting, diff checks and all three strict change validations passed. Product
+files remain identical to native-tested `1c9a48f`; this is not release approval.
