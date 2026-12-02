@@ -581,7 +581,6 @@ export function createOpenSpecAdapter(
       return failure(
         serviceError("BAD_CHANGE", "Use lowercase letters or digits separated by single hyphens."),
       );
-    if (!goal.trim()) return failure(serviceError("BAD_GOAL", "Goal is required."));
     const current = await context(directory, expectedRoot, expectedPlanning);
     if ("code" in current) return failure(current);
     const pinned = await context(dirname(current.planningRoot));
@@ -599,7 +598,7 @@ export function createOpenSpecAdapter(
     try {
       const result = await checked(
         pinned.root,
-        ["new", "change", name, "--goal", goal.trim()],
+        ["new", "change", name, ...(goal.trim() ? ["--goal", goal.trim()] : [])],
         pinned,
       );
       if (!result.ok)

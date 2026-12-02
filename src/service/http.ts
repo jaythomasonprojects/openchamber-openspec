@@ -310,7 +310,7 @@ export function createOpenSpecService(
                   ? adapter.createChange(
                       directory,
                       requiredString(body, "name"),
-                      requiredString(body, "goal"),
+                      typeof body.goal === "string" ? body.goal : requiredString(body, "goal"),
                       requiredString(body, "expectedRoot"),
                       expectedPlanning,
                     )

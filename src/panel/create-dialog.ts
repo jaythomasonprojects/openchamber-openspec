@@ -226,10 +226,6 @@ export function mountCreateDialog(
       nameField.update({ error: "Use lowercase letters or digits separated by single hyphens." });
       return;
     }
-    if (!submittedGoal) {
-      goalField.update({ error: "Goal is required." });
-      return;
-    }
     attempt = { scope: current, name: submittedName, goal: submittedGoal };
     const original = attempt;
     const currentGeneration = ++generation;

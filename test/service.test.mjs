@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { parse as parseYaml } from "yaml";
 import { parseManifestJson } from "@openchamber/sdk/schemas";
 import { createOpenSpecService, runOpenSpec } from "../service/main.js";
 import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
@@ -1364,7 +1365,7 @@ test("shared planning creation pins dispatch and reports retargeted outcomes as 
   });
 });
 
-test("shared creation rejects a planning link retarget before dispatch", async () => {
+test("shared name-only creation rejects a planning link retarget before dispatch", async () => {
   await withProjects(async (main, replacement) => {
     const checkout = await mkdtemp(join(tempDirectory, "openspec-prewrite-link-"));
     try {
@@ -1380,7 +1381,7 @@ test("shared creation rejects a planning link retarget before dispatch", async (
               directory: checkout,
               expectedRoot: checkout,
               name: "no-dispatch",
-              goal: "Never create",
+              goal: "",
             }),
           });
           assert.equal((await response.json()).error.code, "PLANNING_CHANGED");
@@ -2557,6 +2558,19 @@ test("scoped routes read and create changes in a disposable real OpenSpec projec
       });
       assert.equal(created.status, 200);
       assert.equal((await created.json()).change, "another-change");
+      for (const [name, goal] of [
+        ["name-only-change", ""],
+        ["whitespace-goal-change", " \n\t "],
+      ]) {
+        const scaffold = await post("/create", { expectedRoot: root, name, goal });
+        assert.equal(scaffold.status, 200);
+        assert.equal((await scaffold.json()).change, name);
+        const content = await readFile(
+          join(directory, "openspec", "changes", name, ".openspec.yaml"),
+          "utf8",
+        );
+        assert.equal(parseYaml(content).goal, undefined);
+      }
     });
   });
 });
@@ -3089,6 +3103,112 @@ test("creation stays in the validated registered store when its pointer changes"
     );
   } finally {
     await rm(base, { recursive: true, force: true });
+  }
+});
+
+test("creation accepts blank goals and preserves supplied inner text in exact CLI arguments", async (t) => {
+  const root = await mockProject("openspec-optional-goal-");
+  try {
+    for (const [label, goal, expected] of [
+      ["empty", "", ["new", "change", "optional-goal"]],
+      ["whitespace", " \n\t ", ["new", "change", "optional-goal"]],
+      [
+        "multiline",
+        ' \n Ship "A"  & 日本語\n  with B \n ',
+        ["new", "change", "optional-goal", "--goal", 'Ship "A"  & 日本語\n  with B'],
+      ],
+    ]) {
+      await t.test(label, async () => {
+        const calls = [];
+        await withService(
+          async (url) => {
+            const response = await fetch(`${url}/create`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({
+                directory: root,
+                expectedRoot: root,
+                name: "optional-goal",
+                goal,
+              }),
+            });
+            assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+            assert.deepEqual(await response.json(), { root, change: "optional-goal" });
+            assert.deepEqual(calls, [
+              { directory: root, args: ["context"] },
+              { directory: root, args: ["context"] },
+              { directory: root, args: ["context"] },
+              { directory: root, args: expected },
+              { directory: root, args: ["context"] },
+            ]);
+          },
+          async (directory, args) => {
+            calls.push({ directory, args });
+            return {
+              ok: true,
+              value: { root: { path: root }, change: { id: "optional-goal" } },
+            };
+          },
+        );
+      });
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("creation rejects missing or non-string goals without relaxing other required strings", async () => {
+  const root = await mockProject("openspec-goal-type-");
+  const calls = [];
+  try {
+    await withService(
+      async (url) => {
+        for (const goal of [undefined, null, 0, false, [], {}]) {
+          const response = await fetch(`${url}/create`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              name: "optional-goal",
+              goal,
+            }),
+          });
+          assert.equal(response.status, 400);
+          assert.equal((await response.json()).error.code, "BAD_REQUEST");
+        }
+        for (const [path, field] of [
+          ["/create", "name"],
+          ["/create", "expectedRoot"],
+          ["/changes", "directory"],
+          ["/tasks", "change"],
+          ["/document", "artifactId"],
+        ]) {
+          const response = await fetch(`${url}${path}`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              name: "optional-goal",
+              goal: "",
+              change: "optional-goal",
+              artifactId: "proposal",
+              [field]: "",
+            }),
+          });
+          assert.equal(response.status, 400, `${path} ${field}`);
+          assert.equal((await response.json()).error.code, "BAD_REQUEST");
+        }
+        assert.deepEqual(calls, []);
+      },
+      async (_directory, args) => {
+        calls.push(args);
+        throw new Error("Invalid input must not dispatch a command.");
+      },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 

@@ -7208,6 +7208,77 @@ test("numeric-prefixed names are created and shown on the board", async () => {
   });
 });
 
+for (const [label, goal, expectedGoal] of [
+  ["name-only", "", ""],
+  ["whitespace-only", " \n\t ", ""],
+  ["supplied multiline", ' \n Ship "A"  & 日本語\n  with B \n ', 'Ship "A"  & 日本語\n  with B'],
+])
+  test(`creation with ${label} goal sends one scoped string payload and refreshes its board`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      const listingsBefore = await page.evaluate(
+        () => __requests.filter(({ path }) => path === "/changes").length,
+      );
+      await panel.getByRole("button", { name: "New change" }).click();
+      const dialog = panel.getByRole("dialog");
+      await dialog.getByLabel("Change name", { exact: true }).fill(" optional-goal ");
+      await dialog.getByLabel("Goal", { exact: true }).fill(goal);
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      assert.equal(await dialog.getByText("Goal is required.", { exact: true }).count(), 0);
+      await dialog.waitFor({ state: "hidden", timeout: 5000 });
+      await panel.getByRole("button", { name: "optional-goal", exact: true }).waitFor();
+      assert.deepEqual(
+        await page.evaluate(() => __requests.filter(({ path }) => path === "/create")),
+        [
+          {
+            path: "/create",
+            body: {
+              directory,
+              root,
+              planning: "fixture-planning",
+              expectedRoot: root,
+              expectedPlanning: "fixture-planning",
+              name: "optional-goal",
+              goal: expectedGoal,
+            },
+          },
+        ],
+      );
+      const listings = await page.evaluate(() =>
+        __requests.filter(({ path }) => path === "/changes"),
+      );
+      assert.equal(listings.length, listingsBefore + 1);
+      assert.deepEqual(listings.at(-1).body, { directory });
+      await page.close();
+    });
+  });
+
+test("creation rejects invalid names with a blank goal without making a request", async () => {
+  await withPanel(async (browser, url) => {
+    for (const name of ["", "../escape", "a/b", "a--b", "Upper", "a b"]) {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "New change" }).click();
+      const dialog = panel.getByRole("dialog");
+      await dialog.getByLabel("Change name", { exact: true }).fill(name);
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      await dialog
+        .getByText("Use lowercase letters or digits separated by single hyphens.")
+        .waitFor();
+      assert.equal(await dialog.isVisible(), true);
+      assert.deepEqual(
+        await page.evaluate(() => __requests.filter(({ path }) => path === "/create")),
+        [],
+      );
+      await page.close();
+    }
+  });
+});
+
 test("safe creation refreshes the board and prompts stay unsent", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
@@ -9238,7 +9309,7 @@ test("theme precedes first paint and detail fills narrow and expanded widths", a
   });
 });
 
-test("uncertain creation reconciles in the original context and opens the observed change", async () => {
+test("uncertain name-only creation reconciles in the original context and opens the observed change", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -9247,7 +9318,7 @@ test("uncertain creation reconciles in the original context and opens the observ
     await page.evaluate(() => __unknownCreate());
     await panel.getByRole("button", { name: "New change" }).click();
     await panel.getByLabel("Change name", { exact: true }).fill("observed-change");
-    await panel.getByRole("dialog").getByLabel("Goal").fill("Observe before retry");
+    await panel.getByRole("dialog").getByLabel("Goal").fill(" \n\t ");
     await panel.getByRole("button", { name: "Create", exact: true }).click();
     await panel.getByRole("button", { name: "Inspect change" }).click();
     await panel.locator(".detail").getByRole("heading", { name: "observed-change" }).waitFor();
@@ -9439,14 +9510,13 @@ test("uncertain creation still inspects while board summaries are pending", asyn
   });
 });
 
-test("uncertain creation checks its original project after the selected project changes", async () => {
+test("uncertain name-only creation checks its original project after the selected project changes", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "New change" }).click();
     await panel.getByLabel("Change name", { exact: true }).fill("observed-after-switch");
-    await panel.getByRole("dialog").getByLabel("Goal").fill("Keep the original scope");
     await page.evaluate(() => {
       __unknownCreate();
       __holdCreate();
