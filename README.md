@@ -58,7 +58,7 @@ and **Specs**.
 **Linking a chat.** Workflows link their chat to the change. To link a chat yourself, choose
 **OpenSpec** in the composer's attach menu, pick the change and send your message. The board then
 shows the chat's activity on that change. Remove the link from the chat's context sources. The
-message carries the change as an `https://openspec.dev/?change=<name>` link; clicking it, the chip
+message carries the change as a link to this repository with `?change=<name>`; clicking it, the chip
 or its context sources row opens the change on the board. The extension asks once for permission to
 claim these links.
 

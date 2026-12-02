@@ -72,20 +72,41 @@ is not http or https (`packages/ui/src/lib/guests/host-bridge.ts:315-318`), the 
 at the caret on attach (`useComposerReferenceActions.ts:169-183`), and the send keeps only items
 whose url is still in the text (`useComposerSubmission.ts:469-483`). No attach option skips it.
 
-The url is `https://openspec.dev/?change=<id>`, and the manifest claims it with
-`contributes.links: { action: "open", urls: { origin: "https://openspec.dev", identifier:
-"short-code", item: ["/?change={id}"] } }`. A claim routes a click on a matching https link to the
-extension instead of the browser: in the user's and the agent's messages (`MarkdownLink.tsx`,
-`guestLinkClick.ts`) and in Work Status's Context sources (`useOpenTrackerItem`,
-`openTrackerItem.ts:136-151`). The host opens the attach dialog, the extension's attach mode, with a
-`GuestLinkItem` naming the change. Clicking the composer chip reopens the same dialog with the
-attached item itself (`reopenGuestItem`, `useComposerReferenceActions.ts:94-133`). In both cases the
-dialog hands the change to the board through the service's board-request mailbox, as Work Status
-does, opens the board's rail panel and closes. A change that is no longer active, or an item from
-another OpenSpec root or planning target, leaves the picker open with an error. The host's
+The url is `https://github.com/jaythomasonprojects/openchamber-openspec?change=<id>`, the
+extension's repository, and the manifest claims it with `contributes.links: { action: "open", urls:
+{ origin: "https://github.com", identifier: "short-code", item:
+["/jaythomasonprojects/openchamber-openspec?change={id}"] } }`. A claim routes a click on a
+matching https link to the extension instead of the browser: in the user's and the agent's messages
+(`MarkdownLink.tsx`, `guestLinkClick.ts`) and in Work Status's Context sources
+(`useOpenTrackerItem`, `openTrackerItem.ts:136-151`). The host's GitHub handling does not take it
+first: its built-in patterns need `/pull/<n>`, `/issues/<n>` or `/commit/<sha>`
+(`web/src/api/source-control-providers.ts:48-50`, `isBuiltInLink` in `guestLinkClick.ts:21-25`), so
+a repository root with a query is neither a repository chip nor a repository context source, and
+nothing reads GitHub for it. Outside OpenChamber the link opens the repository, which explains it;
+the change name reaches GitHub in the request, as it would reach any claimed site.
+
+A dialog-mode extension gets every claimed link and chip click in the attach window
+(`openGuestWithItem`, `lib/guests/dialog-store.ts:37-40`; `useComposerReferenceActions.ts:124-131`),
+which the host draws with its own title and description (`GuestAttachDialog.tsx:75-89`). The page
+then shows nothing (`#root[data-handoff]`), skips the picker's session read, lists the change once
+alongside the project lookup, and hands it to the board through the service's board-request
+mailbox with `precheck: false`: the board's claim checks the context and the change again, so the
+service skips its own `openspec` calls for the request. It then opens the board's rail panel and
+closes. Each skipped CLI call (about 0.4 s) is time the host's dialog stays on screen; removing the
+dialog itself needs a host route for links to the panel. The host delivers the item with the
+dialog's context and again on its own, with every context push (`PluginPane.tsx:445-453`), so the
+page handles an item once, and ignores a click that failed or was dropped until a different item
+arrives. A click belongs to the chat it was made in: a change of directory or session during the
+handoff drops it with a message, withdraws any board request it made, and shows the picker, since a
+link names only the change. The claim matches the repository path as a prefix
+(`extension-descriptor.ts:53-59`), so a repository subpage that carries `?change=` goes back to the
+browser (`openUrl`), once; the host has already removed its other query parameters and fragment
+(`ui/src/lib/guests/links.ts:98-111`). A change that is no
+longer active, or an item from another OpenSpec root or planning target, shows the picker with an
+error, as does a failed close. The host's
 `short-code` identifier is at most 64 characters (`extension-descriptor.ts:8-12`), so a link to a
-longer change name stays an ordinary link to the OpenSpec home page; its composer chip still opens
-the board.
+longer change name stays an ordinary link to the repository; its composer chip still opens the
+board.
 
 Other urls considered:
 
@@ -98,8 +119,12 @@ Other urls considered:
   sandboxed frame), the origin differs per client (`openchamber-ui://app` on the desktop,
   `http://127.0.0.1:<port>`, `capacitor:`, relayed browsers), and a claim cannot name http,
   `localhost` or an IP address (`isLinkOrigin`, SDK `parse.ts:119-123,654-655`).
-- A path such as `https://openspec.dev/changes/<id>`: claimable, but it answers 404 outside
-  OpenChamber. The query form lands on the OpenSpec home page there.
+- `https://openspec.dev/?change=<id>` (rc.2-dre.3): claimable, but it sends the change name to the
+  OpenSpec site, which this extension does not speak for, and lands on its home page.
+  `/changes/<id>` answers 404 there.
+- A fragment (`#change=<id>`), which a browser would not send: link templates name `{id}` only in
+  the path or the query (`sdk/src/manifest.ts:348-360`), and the claimed url keeps no fragment
+  (`ui/src/lib/guests/links.ts:98-112`).
 
 The item's title is `OpenSpec change`. Context sources draws an extension item as `<id> · <title>`
 and the composer chip as `<id> <title>` (`WorkStatusContextSection.tsx:381-390`,

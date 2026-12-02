@@ -3,9 +3,12 @@ import { workflowSkills, type Workflow, type ProjectAction } from "./workflow.js
 import type { Scope } from "./client.js";
 import { PANEL_ID } from "./panel-id.js";
 
-/** The link the manifest's `contributes.links` claims, so a click opens the change on the board. */
+/**
+ * The link the manifest's `contributes.links` claims, so a click opens the change on the board.
+ * Outside OpenChamber it opens the extension's repository, which explains the link.
+ */
 export const changeLink = (change: string) =>
-  `https://openspec.dev/?change=${encodeURIComponent(change)}`;
+  `https://github.com/jaythomasonprojects/openchamber-openspec?change=${encodeURIComponent(change)}`;
 
 // The host requires an http(s) url, copies it into the message as the inline mention, and matches
 // mentions to attachments by it, so it names the change. Without `text`, the host's model-facing
@@ -23,7 +26,7 @@ export function changeItem(scope: Scope, change: string) {
       `OpenSpec change \`${change}\`, attached from the OpenSpec board.`,
       `Change folder: openspec/changes/${change}/ under the OpenSpec root ${scope.root}`,
       `For its current stage, run \`openspec status --change ${change}\` from that root.`,
-      `The link ${url} in the message stands for this change in OpenChamber; it is not a web page about it.`,
+      `The link ${url} in the message opens this change on the OpenSpec board in OpenChamber; it is not a page about the change.`,
     ].join("\n"),
     data: {
       directory: scope.directory,

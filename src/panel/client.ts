@@ -155,10 +155,15 @@ export function createClient(host: HostClient) {
       scope: BoardScope,
       requestId: string,
       action: BoardAction,
+      options: { precheck?: false } = {},
     ): Promise<void> =>
-      mutation("/board-request", { ...boardScope(scope), requestId, ...action }, (value) => {
-        if (record(value).requestId !== requestId) throw invalid();
-      }),
+      mutation(
+        "/board-request",
+        { ...boardScope(scope), requestId, ...action, ...options },
+        (value) => {
+          if (record(value).requestId !== requestId) throw invalid();
+        },
+      ),
     claimBoardRequest: async (scope: BoardScope) =>
       mutation("/board-request/claim", boardScope(scope), (value) => {
         const item = record(value);

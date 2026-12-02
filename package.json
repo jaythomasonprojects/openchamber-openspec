@@ -44,10 +44,10 @@
       "links": {
         "action": "open",
         "urls": {
-          "origin": "https://openspec.dev",
+          "origin": "https://github.com",
           "identifier": "short-code",
           "item": [
-            "/?change={id}"
+            "/jaythomasonprojects/openchamber-openspec?change={id}"
           ]
         }
       },

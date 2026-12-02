@@ -315,6 +315,13 @@ test("board request mailbox is scoped consume-once latest-wins cancellable bound
         await set("became-inactive");
         listed = false;
         assert.equal((await post("/board-request/claim", scope)).error.code, "CHANGE_UNAVAILABLE");
+        // A sender that has just listed the change skips the pre-check; the claim still checks.
+        assert.equal(
+          (await set("prechecked-by-sender", { precheck: false })).requestId,
+          "prechecked-by-sender",
+        );
+        assert.equal((await post("/board-request/claim", scope)).error.code, "CHANGE_UNAVAILABLE");
+        assert.ok((await set("bad-precheck", { precheck: true })).error);
         listed = true;
         contextRoot = join(root, "openspec");
         assert.equal((await set("wrong-root")).error.code, "ROOT_CHANGED");
@@ -4034,7 +4041,11 @@ test("manifest declares the host-managed OpenSpec service", async () => {
   // The host routes a click on an attached change's link to the extension instead of the browser.
   assert.deepEqual(parsed.manifest.contributes.links, {
     action: "open",
-    urls: { origin: "https://openspec.dev", identifier: "short-code", item: ["/?change={id}"] },
+    urls: {
+      origin: "https://github.com",
+      identifier: "short-code",
+      item: ["/jaythomasonprojects/openchamber-openspec?change={id}"],
+    },
   });
   assert.deepEqual(source.openchamber.contributes.capabilities, ["prompt", "sessions", "model"]);
 });

@@ -23,6 +23,10 @@
       [hidden] {
         display: none !important;
       }
+      /* Opened for an attached change, the page hands it to the board and shows nothing. */
+      #root[data-handoff] {
+        visibility: hidden !important;
+      }
       #root {
         visibility: hidden;
         display: flex;

@@ -187,7 +187,11 @@ export function createOpenSpecService(
         if (path === "/board-request") {
           const action = validated(decodeBoardAction, body);
           const requestId = validated(decodeRequestId, body.requestId);
-          await adapter.assertBoardContext(scope, action);
+          if (body.precheck !== undefined && body.precheck !== false)
+            throw serviceError("BAD_REQUEST", "Request fields are invalid.");
+          // The claim checks the context and change again before the board navigates, so a sender
+          // that has just listed the change may skip this check (`precheck: false`).
+          if (body.precheck !== false) await adapter.assertBoardContext(scope, action);
           expire();
           if (!mailbox.has(key) && mailbox.size >= 32)
             throw serviceError("MAILBOX_FULL", "There are already 32 pending board requests.", 409);
