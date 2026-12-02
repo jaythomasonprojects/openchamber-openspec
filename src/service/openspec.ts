@@ -18,6 +18,7 @@ import {
 import { isChangeName } from "../model.js";
 import {
   runOpenSpec,
+  isUnsupportedPreSpawn,
   serviceError,
   type CliResult,
   type CommandRunner,
@@ -601,6 +602,7 @@ export function createOpenSpecAdapter(
         ["new", "change", name, ...(goal.trim() ? ["--goal", goal.trim()] : [])],
         pinned,
       );
+      if (!result.ok && isUnsupportedPreSpawn(result.error)) return result;
       if (!result.ok)
         return failure(
           serviceError(result.error.code, result.error.message, result.error.status, "unknown"),

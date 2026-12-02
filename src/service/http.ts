@@ -12,6 +12,7 @@ import {
 import {
   MAX_RESPONSE_BYTES,
   runOpenSpec,
+  isUnsupportedPreSpawn,
   ServiceFault,
   serviceError,
   type CommandRunner,
@@ -342,9 +343,10 @@ export function createOpenSpecService(
       ]).finally(() => clearTimeout(timer));
       if (result.ok) send(response, 200, result.value, mutationDispatched);
       else {
-        const issue = mutationDispatched
-          ? serviceError(result.error.code, result.error.message, result.error.status, "unknown")
-          : result.error;
+        const issue =
+          mutationDispatched && !isUnsupportedPreSpawn(result.error)
+            ? serviceError(result.error.code, result.error.message, result.error.status, "unknown")
+            : result.error;
         send(response, issue.status, { error: issue }, mutationDispatched);
       }
     } catch (caught) {
@@ -360,9 +362,10 @@ export function createOpenSpecService(
           : (caught as NodeJS.ErrnoException)?.code === "ENOENT"
             ? serviceError("DOCUMENT_UNAVAILABLE", "A reported file is no longer available.", 503)
             : serviceError("INTERNAL", "Service request failed.", 500);
-      const issue = mutationDispatched
-        ? serviceError(value.code, value.message, value.status, "unknown")
-        : value;
+      const issue =
+        mutationDispatched && !isUnsupportedPreSpawn(value)
+          ? serviceError(value.code, value.message, value.status, "unknown")
+          : value;
       if (!response.headersSent && !response.destroyed) {
         try {
           send(response, issue.status, { error: issue }, mutationDispatched);

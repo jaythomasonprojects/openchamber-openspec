@@ -34,9 +34,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/identity.js
+// node_modules/yaml/dist/nodes/identity.js
 var require_identity = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/identity.js"(exports2) {
+  "node_modules/yaml/dist/nodes/identity.js"(exports2) {
     "use strict";
     var ALIAS = /* @__PURE__ */ Symbol.for("yaml.alias");
     var DOC = /* @__PURE__ */ Symbol.for("yaml.document");
@@ -91,9 +91,9 @@ var require_identity = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/visit.js
+// node_modules/yaml/dist/visit.js
 var require_visit = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/visit.js"(exports2) {
+  "node_modules/yaml/dist/visit.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var BREAK = /* @__PURE__ */ Symbol("break visit");
@@ -249,9 +249,9 @@ var require_visit = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/directives.js
+// node_modules/yaml/dist/doc/directives.js
 var require_directives = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/directives.js"(exports2) {
+  "node_modules/yaml/dist/doc/directives.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var visit = require_visit();
@@ -326,13 +326,13 @@ var require_directives = __commonJS({
               onError(0, "%YAML directive should contain exactly one part");
               return false;
             }
-            const [version] = parts;
-            if (version === "1.1" || version === "1.2") {
-              this.yaml.version = version;
+            const [version2] = parts;
+            if (version2 === "1.1" || version2 === "1.2") {
+              this.yaml.version = version2;
               return true;
             } else {
-              const isValid = /^\d+\.\d+$/.test(version);
-              onError(6, `Unsupported YAML version ${version}`, isValid);
+              const isValid = /^\d+\.\d+$/.test(version2);
+              onError(6, `Unsupported YAML version ${version2}`, isValid);
               return false;
             }
           }
@@ -420,9 +420,9 @@ var require_directives = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/anchors.js
+// node_modules/yaml/dist/doc/anchors.js
 var require_anchors = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/anchors.js"(exports2) {
+  "node_modules/yaml/dist/doc/anchors.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var visit = require_visit();
@@ -490,9 +490,9 @@ var require_anchors = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/applyReviver.js
+// node_modules/yaml/dist/doc/applyReviver.js
 var require_applyReviver = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/applyReviver.js"(exports2) {
+  "node_modules/yaml/dist/doc/applyReviver.js"(exports2) {
     "use strict";
     function applyReviver(reviver, obj, key, val) {
       if (val && typeof val === "object") {
@@ -540,9 +540,9 @@ var require_applyReviver = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/toJS.js
+// node_modules/yaml/dist/nodes/toJS.js
 var require_toJS = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/toJS.js"(exports2) {
+  "node_modules/yaml/dist/nodes/toJS.js"(exports2) {
     "use strict";
     var identity = require_identity();
     function toJS(value, arg, ctx) {
@@ -570,9 +570,9 @@ var require_toJS = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Node.js
+// node_modules/yaml/dist/nodes/Node.js
 var require_Node = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Node.js"(exports2) {
+  "node_modules/yaml/dist/nodes/Node.js"(exports2) {
     "use strict";
     var applyReviver = require_applyReviver();
     var identity = require_identity();
@@ -611,9 +611,9 @@ var require_Node = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Alias.js
+// node_modules/yaml/dist/nodes/Alias.js
 var require_Alias = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Alias.js"(exports2) {
+  "node_modules/yaml/dist/nodes/Alias.js"(exports2) {
     "use strict";
     var anchors = require_anchors();
     var visit = require_visit();
@@ -725,9 +725,9 @@ var require_Alias = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Scalar.js
+// node_modules/yaml/dist/nodes/Scalar.js
 var require_Scalar = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Scalar.js"(exports2) {
+  "node_modules/yaml/dist/nodes/Scalar.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Node = require_Node();
@@ -755,9 +755,9 @@ var require_Scalar = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/createNode.js
+// node_modules/yaml/dist/doc/createNode.js
 var require_createNode = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/createNode.js"(exports2) {
+  "node_modules/yaml/dist/doc/createNode.js"(exports2) {
     "use strict";
     var Alias = require_Alias();
     var identity = require_identity();
@@ -830,9 +830,9 @@ var require_createNode = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Collection.js
+// node_modules/yaml/dist/nodes/Collection.js
 var require_Collection = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Collection.js"(exports2) {
+  "node_modules/yaml/dist/nodes/Collection.js"(exports2) {
     "use strict";
     var createNode = require_createNode();
     var identity = require_identity();
@@ -973,9 +973,9 @@ var require_Collection = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyComment.js
+// node_modules/yaml/dist/stringify/stringifyComment.js
 var require_stringifyComment = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyComment.js"(exports2) {
+  "node_modules/yaml/dist/stringify/stringifyComment.js"(exports2) {
     "use strict";
     var stringifyComment = (str) => str.replace(/^(?!$)(?: $)?/gm, "#");
     function indentComment(comment, indent) {
@@ -990,9 +990,9 @@ var require_stringifyComment = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/foldFlowLines.js
+// node_modules/yaml/dist/stringify/foldFlowLines.js
 var require_foldFlowLines = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/foldFlowLines.js"(exports2) {
+  "node_modules/yaml/dist/stringify/foldFlowLines.js"(exports2) {
     "use strict";
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
@@ -1126,9 +1126,9 @@ ${indent}${text.slice(fold + 1, end2)}`;
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyString.js
+// node_modules/yaml/dist/stringify/stringifyString.js
 var require_stringifyString = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyString.js"(exports2) {
+  "node_modules/yaml/dist/stringify/stringifyString.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     var foldFlowLines = require_foldFlowLines();
@@ -1409,9 +1409,9 @@ ${indent}`);
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringify.js
+// node_modules/yaml/dist/stringify/stringify.js
 var require_stringify = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringify.js"(exports2) {
+  "node_modules/yaml/dist/stringify/stringify.js"(exports2) {
     "use strict";
     var anchors = require_anchors();
     var identity = require_identity();
@@ -1533,9 +1533,9 @@ ${ctx.indent}${str}`;
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyPair.js
+// node_modules/yaml/dist/stringify/stringifyPair.js
 var require_stringifyPair = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyPair.js"(exports2) {
+  "node_modules/yaml/dist/stringify/stringifyPair.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -1666,9 +1666,9 @@ ${ctx.indent}`;
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/log.js
+// node_modules/yaml/dist/log.js
 var require_log = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/log.js"(exports2) {
+  "node_modules/yaml/dist/log.js"(exports2) {
     "use strict";
     var node_process = require("process");
     function debug(logLevel, ...messages) {
@@ -1688,9 +1688,9 @@ var require_log = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/merge.js
+// node_modules/yaml/dist/schema/yaml-1.1/merge.js
 var require_merge = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -1745,9 +1745,9 @@ var require_merge = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/addPairToJSMap.js
+// node_modules/yaml/dist/nodes/addPairToJSMap.js
 var require_addPairToJSMap = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/addPairToJSMap.js"(exports2) {
+  "node_modules/yaml/dist/nodes/addPairToJSMap.js"(exports2) {
     "use strict";
     var log = require_log();
     var merge = require_merge();
@@ -1809,9 +1809,9 @@ var require_addPairToJSMap = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Pair.js
+// node_modules/yaml/dist/nodes/Pair.js
 var require_Pair = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/Pair.js"(exports2) {
+  "node_modules/yaml/dist/nodes/Pair.js"(exports2) {
     "use strict";
     var createNode = require_createNode();
     var stringifyPair = require_stringifyPair();
@@ -1849,9 +1849,9 @@ var require_Pair = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyCollection.js
+// node_modules/yaml/dist/stringify/stringifyCollection.js
 var require_stringifyCollection = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyCollection.js"(exports2) {
+  "node_modules/yaml/dist/stringify/stringifyCollection.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var stringify = require_stringify();
@@ -2000,9 +2000,9 @@ ${indent}${end}`;
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/YAMLMap.js
+// node_modules/yaml/dist/nodes/YAMLMap.js
 var require_YAMLMap = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/YAMLMap.js"(exports2) {
+  "node_modules/yaml/dist/nodes/YAMLMap.js"(exports2) {
     "use strict";
     var stringifyCollection = require_stringifyCollection();
     var addPairToJSMap = require_addPairToJSMap();
@@ -2144,9 +2144,9 @@ var require_YAMLMap = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/map.js
+// node_modules/yaml/dist/schema/common/map.js
 var require_map = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/map.js"(exports2) {
+  "node_modules/yaml/dist/schema/common/map.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var YAMLMap = require_YAMLMap();
@@ -2166,9 +2166,9 @@ var require_map = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/YAMLSeq.js
+// node_modules/yaml/dist/nodes/YAMLSeq.js
 var require_YAMLSeq = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/nodes/YAMLSeq.js"(exports2) {
+  "node_modules/yaml/dist/nodes/YAMLSeq.js"(exports2) {
     "use strict";
     var createNode = require_createNode();
     var stringifyCollection = require_stringifyCollection();
@@ -2282,9 +2282,9 @@ var require_YAMLSeq = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/seq.js
+// node_modules/yaml/dist/schema/common/seq.js
 var require_seq = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/seq.js"(exports2) {
+  "node_modules/yaml/dist/schema/common/seq.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var YAMLSeq = require_YAMLSeq();
@@ -2304,9 +2304,9 @@ var require_seq = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/string.js
+// node_modules/yaml/dist/schema/common/string.js
 var require_string = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/string.js"(exports2) {
+  "node_modules/yaml/dist/schema/common/string.js"(exports2) {
     "use strict";
     var stringifyString = require_stringifyString();
     var string2 = {
@@ -2323,9 +2323,9 @@ var require_string = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/null.js
+// node_modules/yaml/dist/schema/common/null.js
 var require_null = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/common/null.js"(exports2) {
+  "node_modules/yaml/dist/schema/common/null.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     var nullTag = {
@@ -2341,9 +2341,9 @@ var require_null = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/bool.js
+// node_modules/yaml/dist/schema/core/bool.js
 var require_bool = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/bool.js"(exports2) {
+  "node_modules/yaml/dist/schema/core/bool.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     var boolTag = {
@@ -2365,9 +2365,9 @@ var require_bool = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyNumber.js
+// node_modules/yaml/dist/stringify/stringifyNumber.js
 var require_stringifyNumber = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyNumber.js"(exports2) {
+  "node_modules/yaml/dist/stringify/stringifyNumber.js"(exports2) {
     "use strict";
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
@@ -2392,9 +2392,9 @@ var require_stringifyNumber = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/float.js
+// node_modules/yaml/dist/schema/core/float.js
 var require_float = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/float.js"(exports2) {
+  "node_modules/yaml/dist/schema/core/float.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     var stringifyNumber = require_stringifyNumber();
@@ -2438,9 +2438,9 @@ var require_float = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/int.js
+// node_modules/yaml/dist/schema/core/int.js
 var require_int = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/int.js"(exports2) {
+  "node_modules/yaml/dist/schema/core/int.js"(exports2) {
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -2483,9 +2483,9 @@ var require_int = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/schema.js
+// node_modules/yaml/dist/schema/core/schema.js
 var require_schema = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/core/schema.js"(exports2) {
+  "node_modules/yaml/dist/schema/core/schema.js"(exports2) {
     "use strict";
     var map = require_map();
     var _null = require_null();
@@ -2511,9 +2511,9 @@ var require_schema = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/json/schema.js
+// node_modules/yaml/dist/schema/json/schema.js
 var require_schema2 = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/json/schema.js"(exports2) {
+  "node_modules/yaml/dist/schema/json/schema.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     var map = require_map();
@@ -2578,9 +2578,9 @@ var require_schema2 = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/binary.js
+// node_modules/yaml/dist/schema/yaml-1.1/binary.js
 var require_binary = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/binary.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/binary.js"(exports2) {
     "use strict";
     var node_buffer = require("buffer");
     var Scalar = require_Scalar();
@@ -2644,9 +2644,9 @@ var require_binary = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/pairs.js
+// node_modules/yaml/dist/schema/yaml-1.1/pairs.js
 var require_pairs = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Pair = require_Pair();
@@ -2722,9 +2722,9 @@ ${cn.comment}` : item.comment;
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/omap.js
+// node_modules/yaml/dist/schema/yaml-1.1/omap.js
 var require_omap = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var toJS = require_toJS();
@@ -2800,9 +2800,9 @@ var require_omap = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/bool.js
+// node_modules/yaml/dist/schema/yaml-1.1/bool.js
 var require_bool2 = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/bool.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/bool.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     function boolStringify({ value, source }, ctx) {
@@ -2832,9 +2832,9 @@ var require_bool2 = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/float.js
+// node_modules/yaml/dist/schema/yaml-1.1/float.js
 var require_float2 = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/float.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/float.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     var stringifyNumber = require_stringifyNumber();
@@ -2881,9 +2881,9 @@ var require_float2 = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/int.js
+// node_modules/yaml/dist/schema/yaml-1.1/int.js
 var require_int2 = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/int.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/int.js"(exports2) {
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -2960,9 +2960,9 @@ var require_int2 = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/set.js
+// node_modules/yaml/dist/schema/yaml-1.1/set.js
 var require_set = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Pair = require_Pair();
@@ -3049,9 +3049,9 @@ var require_set = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js
+// node_modules/yaml/dist/schema/yaml-1.1/timestamp.js
 var require_timestamp = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/timestamp.js"(exports2) {
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     function parseSexagesimal(str, asBigInt) {
@@ -3137,9 +3137,9 @@ var require_timestamp = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/schema.js
+// node_modules/yaml/dist/schema/yaml-1.1/schema.js
 var require_schema3 = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/yaml-1.1/schema.js"(exports2) {
+  "node_modules/yaml/dist/schema/yaml-1.1/schema.js"(exports2) {
     "use strict";
     var map = require_map();
     var _null = require_null();
@@ -3181,9 +3181,9 @@ var require_schema3 = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/tags.js
+// node_modules/yaml/dist/schema/tags.js
 var require_tags = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/tags.js"(exports2) {
+  "node_modules/yaml/dist/schema/tags.js"(exports2) {
     "use strict";
     var map = require_map();
     var _null = require_null();
@@ -3275,9 +3275,9 @@ var require_tags = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/Schema.js
+// node_modules/yaml/dist/schema/Schema.js
 var require_Schema = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/schema/Schema.js"(exports2) {
+  "node_modules/yaml/dist/schema/Schema.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var map = require_map();
@@ -3307,9 +3307,9 @@ var require_Schema = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyDocument.js
+// node_modules/yaml/dist/stringify/stringifyDocument.js
 var require_stringifyDocument = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/stringify/stringifyDocument.js"(exports2) {
+  "node_modules/yaml/dist/stringify/stringifyDocument.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var stringify = require_stringify();
@@ -3387,9 +3387,9 @@ var require_stringifyDocument = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/Document.js
+// node_modules/yaml/dist/doc/Document.js
 var require_Document = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/doc/Document.js"(exports2) {
+  "node_modules/yaml/dist/doc/Document.js"(exports2) {
     "use strict";
     var Alias = require_Alias();
     var Collection = require_Collection();
@@ -3427,14 +3427,14 @@ var require_Document = __commonJS({
           version: "1.2"
         }, options);
         this.options = opt;
-        let { version } = opt;
+        let { version: version2 } = opt;
         if (options?._directives) {
           this.directives = options._directives.atDocument();
           if (this.directives.yaml.explicit)
-            version = this.directives.yaml.version;
+            version2 = this.directives.yaml.version;
         } else
-          this.directives = new directives.Directives({ version });
-        this.setSchema(version, options);
+          this.directives = new directives.Directives({ version: version2 });
+        this.setSchema(version2, options);
         this.contents = value === void 0 ? null : this.createNode(value, _replacer, options);
       }
       /**
@@ -3614,11 +3614,11 @@ var require_Document = __commonJS({
        *
        * Overrides all previously set schema options.
        */
-      setSchema(version, options = {}) {
-        if (typeof version === "number")
-          version = String(version);
+      setSchema(version2, options = {}) {
+        if (typeof version2 === "number")
+          version2 = String(version2);
         let opt;
-        switch (version) {
+        switch (version2) {
           case "1.1":
             if (this.directives)
               this.directives.yaml.version = "1.1";
@@ -3629,9 +3629,9 @@ var require_Document = __commonJS({
           case "1.2":
           case "next":
             if (this.directives)
-              this.directives.yaml.version = version;
+              this.directives.yaml.version = version2;
             else
-              this.directives = new directives.Directives({ version });
+              this.directives = new directives.Directives({ version: version2 });
             opt = { resolveKnownTags: true, schema: "core" };
             break;
           case null:
@@ -3640,7 +3640,7 @@ var require_Document = __commonJS({
             opt = null;
             break;
           default: {
-            const sv = JSON.stringify(version);
+            const sv = JSON.stringify(version2);
             throw new Error(`Expected '1.1', '1.2' or null as first argument, but found: ${sv}`);
           }
         }
@@ -3696,9 +3696,9 @@ var require_Document = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/errors.js
+// node_modules/yaml/dist/errors.js
 var require_errors = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/errors.js"(exports2) {
+  "node_modules/yaml/dist/errors.js"(exports2) {
     "use strict";
     var YAMLError = class extends Error {
       constructor(name, pos, code, message) {
@@ -3761,9 +3761,9 @@ ${pointer}
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-props.js
+// node_modules/yaml/dist/compose/resolve-props.js
 var require_resolve_props = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-props.js"(exports2) {
+  "node_modules/yaml/dist/compose/resolve-props.js"(exports2) {
     "use strict";
     function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
       let spaceBefore = false;
@@ -3895,9 +3895,9 @@ var require_resolve_props = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-contains-newline.js
+// node_modules/yaml/dist/compose/util-contains-newline.js
 var require_util_contains_newline = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-contains-newline.js"(exports2) {
+  "node_modules/yaml/dist/compose/util-contains-newline.js"(exports2) {
     "use strict";
     function containsNewline(key) {
       if (!key)
@@ -3937,9 +3937,9 @@ var require_util_contains_newline = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-flow-indent-check.js
+// node_modules/yaml/dist/compose/util-flow-indent-check.js
 var require_util_flow_indent_check = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-flow-indent-check.js"(exports2) {
+  "node_modules/yaml/dist/compose/util-flow-indent-check.js"(exports2) {
     "use strict";
     var utilContainsNewline = require_util_contains_newline();
     function flowIndentCheck(indent, fc, onError) {
@@ -3955,9 +3955,9 @@ var require_util_flow_indent_check = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-map-includes.js
+// node_modules/yaml/dist/compose/util-map-includes.js
 var require_util_map_includes = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-map-includes.js"(exports2) {
+  "node_modules/yaml/dist/compose/util-map-includes.js"(exports2) {
     "use strict";
     var identity = require_identity();
     function mapIncludes(ctx, items, search) {
@@ -3971,9 +3971,9 @@ var require_util_map_includes = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-block-map.js
+// node_modules/yaml/dist/compose/resolve-block-map.js
 var require_resolve_block_map = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-block-map.js"(exports2) {
+  "node_modules/yaml/dist/compose/resolve-block-map.js"(exports2) {
     "use strict";
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
@@ -4079,9 +4079,9 @@ var require_resolve_block_map = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-block-seq.js
+// node_modules/yaml/dist/compose/resolve-block-seq.js
 var require_resolve_block_seq = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-block-seq.js"(exports2) {
+  "node_modules/yaml/dist/compose/resolve-block-seq.js"(exports2) {
     "use strict";
     var YAMLSeq = require_YAMLSeq();
     var resolveProps = require_resolve_props();
@@ -4130,9 +4130,9 @@ var require_resolve_block_seq = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-end.js
+// node_modules/yaml/dist/compose/resolve-end.js
 var require_resolve_end = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-end.js"(exports2) {
+  "node_modules/yaml/dist/compose/resolve-end.js"(exports2) {
     "use strict";
     function resolveEnd(end, offset, reqSpace, onError) {
       let comment = "";
@@ -4173,9 +4173,9 @@ var require_resolve_end = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-flow-collection.js
+// node_modules/yaml/dist/compose/resolve-flow-collection.js
 var require_resolve_flow_collection = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports2) {
+  "node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Pair = require_Pair();
@@ -4367,9 +4367,9 @@ var require_resolve_flow_collection = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-collection.js
+// node_modules/yaml/dist/compose/compose-collection.js
 var require_compose_collection = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-collection.js"(exports2) {
+  "node_modules/yaml/dist/compose/compose-collection.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -4432,9 +4432,9 @@ var require_compose_collection = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-block-scalar.js
+// node_modules/yaml/dist/compose/resolve-block-scalar.js
 var require_resolve_block_scalar = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-block-scalar.js"(exports2) {
+  "node_modules/yaml/dist/compose/resolve-block-scalar.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     function resolveBlockScalar(ctx, scalar, onError) {
@@ -4615,9 +4615,9 @@ var require_resolve_block_scalar = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-flow-scalar.js
+// node_modules/yaml/dist/compose/resolve-flow-scalar.js
 var require_resolve_flow_scalar = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/resolve-flow-scalar.js"(exports2) {
+  "node_modules/yaml/dist/compose/resolve-flow-scalar.js"(exports2) {
     "use strict";
     var Scalar = require_Scalar();
     var resolveEnd = require_resolve_end();
@@ -4834,9 +4834,9 @@ var require_resolve_flow_scalar = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-scalar.js
+// node_modules/yaml/dist/compose/compose-scalar.js
 var require_compose_scalar = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-scalar.js"(exports2) {
+  "node_modules/yaml/dist/compose/compose-scalar.js"(exports2) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -4915,9 +4915,9 @@ var require_compose_scalar = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-empty-scalar-position.js
+// node_modules/yaml/dist/compose/util-empty-scalar-position.js
 var require_util_empty_scalar_position = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/util-empty-scalar-position.js"(exports2) {
+  "node_modules/yaml/dist/compose/util-empty-scalar-position.js"(exports2) {
     "use strict";
     function emptyScalarPosition(offset, before, pos) {
       if (before) {
@@ -4945,9 +4945,9 @@ var require_util_empty_scalar_position = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-node.js
+// node_modules/yaml/dist/compose/compose-node.js
 var require_compose_node = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-node.js"(exports2) {
+  "node_modules/yaml/dist/compose/compose-node.js"(exports2) {
     "use strict";
     var Alias = require_Alias();
     var identity = require_identity();
@@ -5051,9 +5051,9 @@ var require_compose_node = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-doc.js
+// node_modules/yaml/dist/compose/compose-doc.js
 var require_compose_doc = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/compose-doc.js"(exports2) {
+  "node_modules/yaml/dist/compose/compose-doc.js"(exports2) {
     "use strict";
     var Document = require_Document();
     var composeNode = require_compose_node();
@@ -5094,9 +5094,9 @@ var require_compose_doc = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/composer.js
+// node_modules/yaml/dist/compose/composer.js
 var require_composer = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/compose/composer.js"(exports2) {
+  "node_modules/yaml/dist/compose/composer.js"(exports2) {
     "use strict";
     var node_process = require("process");
     var directives = require_directives();
@@ -5300,9 +5300,9 @@ ${end.comment}` : end.comment;
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst-scalar.js
+// node_modules/yaml/dist/parse/cst-scalar.js
 var require_cst_scalar = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst-scalar.js"(exports2) {
+  "node_modules/yaml/dist/parse/cst-scalar.js"(exports2) {
     "use strict";
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
@@ -5485,9 +5485,9 @@ var require_cst_scalar = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst-stringify.js
+// node_modules/yaml/dist/parse/cst-stringify.js
 var require_cst_stringify = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst-stringify.js"(exports2) {
+  "node_modules/yaml/dist/parse/cst-stringify.js"(exports2) {
     "use strict";
     var stringify = (cst) => "type" in cst ? stringifyToken(cst) : stringifyItem(cst);
     function stringifyToken(token2) {
@@ -5546,9 +5546,9 @@ var require_cst_stringify = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst-visit.js
+// node_modules/yaml/dist/parse/cst-visit.js
 var require_cst_visit = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst-visit.js"(exports2) {
+  "node_modules/yaml/dist/parse/cst-visit.js"(exports2) {
     "use strict";
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP = /* @__PURE__ */ Symbol("skip children");
@@ -5608,9 +5608,9 @@ var require_cst_visit = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst.js
+// node_modules/yaml/dist/parse/cst.js
 var require_cst = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/cst.js"(exports2) {
+  "node_modules/yaml/dist/parse/cst.js"(exports2) {
     "use strict";
     var cstScalar = require_cst_scalar();
     var cstStringify = require_cst_stringify();
@@ -5710,9 +5710,9 @@ var require_cst = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/lexer.js
+// node_modules/yaml/dist/parse/lexer.js
 var require_lexer = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/lexer.js"(exports2) {
+  "node_modules/yaml/dist/parse/lexer.js"(exports2) {
     "use strict";
     var cst = require_cst();
     function isEmpty(ch) {
@@ -6289,9 +6289,9 @@ var require_lexer = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/line-counter.js
+// node_modules/yaml/dist/parse/line-counter.js
 var require_line_counter = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/line-counter.js"(exports2) {
+  "node_modules/yaml/dist/parse/line-counter.js"(exports2) {
     "use strict";
     var LineCounter = class {
       constructor() {
@@ -6320,9 +6320,9 @@ var require_line_counter = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/parser.js
+// node_modules/yaml/dist/parse/parser.js
 var require_parser = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/parse/parser.js"(exports2) {
+  "node_modules/yaml/dist/parse/parser.js"(exports2) {
     "use strict";
     var node_process = require("process");
     var cst = require_cst();
@@ -7187,9 +7187,9 @@ var require_parser = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/public-api.js
+// node_modules/yaml/dist/public-api.js
 var require_public_api = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/public-api.js"(exports2) {
+  "node_modules/yaml/dist/public-api.js"(exports2) {
     "use strict";
     var composer = require_composer();
     var Document = require_Document();
@@ -7284,9 +7284,9 @@ var require_public_api = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/index.js
+// node_modules/yaml/dist/index.js
 var require_dist = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/yaml/dist/index.js"(exports2) {
+  "node_modules/yaml/dist/index.js"(exports2) {
     "use strict";
     var composer = require_composer();
     var Document = require_Document();
@@ -7336,9 +7336,9 @@ var require_dist = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/isexe/windows.js
+// node_modules/isexe/windows.js
 var require_windows = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/isexe/windows.js"(exports2, module2) {
+  "node_modules/isexe/windows.js"(exports2, module2) {
     module2.exports = isexe;
     isexe.sync = sync;
     var fs = require("fs");
@@ -7359,15 +7359,15 @@ var require_windows = __commonJS({
       }
       return false;
     }
-    function checkStat(stat, path, options) {
-      if (!stat.isSymbolicLink() && !stat.isFile()) {
+    function checkStat(stat2, path, options) {
+      if (!stat2.isSymbolicLink() && !stat2.isFile()) {
         return false;
       }
       return checkPathExt(path, options);
     }
     function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat) {
-        cb(er, er ? false : checkStat(stat, path, options));
+      fs.stat(path, function(er, stat2) {
+        cb(er, er ? false : checkStat(stat2, path, options));
       });
     }
     function sync(path, options) {
@@ -7376,27 +7376,27 @@ var require_windows = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/isexe/mode.js
+// node_modules/isexe/mode.js
 var require_mode = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/isexe/mode.js"(exports2, module2) {
+  "node_modules/isexe/mode.js"(exports2, module2) {
     module2.exports = isexe;
     isexe.sync = sync;
     var fs = require("fs");
     function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat) {
-        cb(er, er ? false : checkStat(stat, options));
+      fs.stat(path, function(er, stat2) {
+        cb(er, er ? false : checkStat(stat2, options));
       });
     }
     function sync(path, options) {
       return checkStat(fs.statSync(path), options);
     }
-    function checkStat(stat, options) {
-      return stat.isFile() && checkMode(stat, options);
+    function checkStat(stat2, options) {
+      return stat2.isFile() && checkMode(stat2, options);
     }
-    function checkMode(stat, options) {
-      var mod = stat.mode;
-      var uid = stat.uid;
-      var gid = stat.gid;
+    function checkMode(stat2, options) {
+      var mod = stat2.mode;
+      var uid = stat2.uid;
+      var gid = stat2.gid;
       var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
       var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
       var u = parseInt("100", 8);
@@ -7409,9 +7409,9 @@ var require_mode = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/isexe/index.js
+// node_modules/isexe/index.js
 var require_isexe = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/isexe/index.js"(exports2, module2) {
+  "node_modules/isexe/index.js"(exports2, module2) {
     var fs = require("fs");
     var core;
     if (process.platform === "win32" || global.TESTING_WINDOWS) {
@@ -7430,12 +7430,12 @@ var require_isexe = __commonJS({
         if (typeof Promise !== "function") {
           throw new TypeError("callback not provided");
         }
-        return new Promise(function(resolve2, reject) {
+        return new Promise(function(resolve3, reject) {
           isexe(path, options || {}, function(er, is) {
             if (er) {
               reject(er);
             } else {
-              resolve2(is);
+              resolve3(is);
             }
           });
         });
@@ -7464,9 +7464,9 @@ var require_isexe = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/which/which.js
+// node_modules/which/which.js
 var require_which = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/which/which.js"(exports2, module2) {
+  "node_modules/which/which.js"(exports2, module2) {
     var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
     var path = require("path");
     var COLON = isWindows ? ";" : ":";
@@ -7501,27 +7501,27 @@ var require_which = __commonJS({
         opt = {};
       const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
       const found = [];
-      const step = (i) => new Promise((resolve2, reject) => {
+      const step = (i) => new Promise((resolve3, reject) => {
         if (i === pathEnv.length)
-          return opt.all && found.length ? resolve2(found) : reject(getNotFoundError(cmd));
+          return opt.all && found.length ? resolve3(found) : reject(getNotFoundError(cmd));
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
         const pCmd = path.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        resolve2(subStep(p, i, 0));
+        resolve3(subStep(p, i, 0));
       });
-      const subStep = (p, i, ii) => new Promise((resolve2, reject) => {
+      const subStep = (p, i, ii) => new Promise((resolve3, reject) => {
         if (ii === pathExt.length)
-          return resolve2(step(i + 1));
+          return resolve3(step(i + 1));
         const ext = pathExt[ii];
         isexe(p + ext, { pathExt: pathExtExe }, (er, is) => {
           if (!er && is) {
             if (opt.all)
               found.push(p + ext);
             else
-              return resolve2(p + ext);
+              return resolve3(p + ext);
           }
-          return resolve2(subStep(p, i, ii + 1));
+          return resolve3(subStep(p, i, ii + 1));
         });
       });
       return cb ? step(0).then((res) => cb(null, res), cb) : step(0);
@@ -7560,9 +7560,9 @@ var require_which = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/path-key/index.js
+// node_modules/path-key/index.js
 var require_path_key = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/path-key/index.js"(exports2, module2) {
+  "node_modules/path-key/index.js"(exports2, module2) {
     "use strict";
     var pathKey = (options = {}) => {
       const environment = options.env || process.env;
@@ -7577,9 +7577,9 @@ var require_path_key = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/util/resolveCommand.js
+// node_modules/cross-spawn/lib/util/resolveCommand.js
 var require_resolveCommand = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports2, module2) {
+  "node_modules/cross-spawn/lib/util/resolveCommand.js"(exports2, module2) {
     "use strict";
     var path = require("path");
     var which = require_which();
@@ -7619,9 +7619,9 @@ var require_resolveCommand = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/util/escape.js
+// node_modules/cross-spawn/lib/util/escape.js
 var require_escape = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/util/escape.js"(exports2, module2) {
+  "node_modules/cross-spawn/lib/util/escape.js"(exports2, module2) {
     "use strict";
     var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
     var lineBreakRegExp = /[\r\n]/;
@@ -7678,17 +7678,17 @@ var require_escape = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/shebang-regex/index.js
+// node_modules/shebang-regex/index.js
 var require_shebang_regex = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/shebang-regex/index.js"(exports2, module2) {
+  "node_modules/shebang-regex/index.js"(exports2, module2) {
     "use strict";
     module2.exports = /^#!(.*)/;
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/shebang-command/index.js
+// node_modules/shebang-command/index.js
 var require_shebang_command = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/shebang-command/index.js"(exports2, module2) {
+  "node_modules/shebang-command/index.js"(exports2, module2) {
     "use strict";
     var shebangRegex = require_shebang_regex();
     module2.exports = (string2 = "") => {
@@ -7706,9 +7706,9 @@ var require_shebang_command = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/util/readShebang.js
+// node_modules/cross-spawn/lib/util/readShebang.js
 var require_readShebang = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/util/readShebang.js"(exports2, module2) {
+  "node_modules/cross-spawn/lib/util/readShebang.js"(exports2, module2) {
     "use strict";
     var fs = require("fs");
     var shebangCommand = require_shebang_command();
@@ -7734,9 +7734,9 @@ var require_readShebang = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/parse.js
+// node_modules/cross-spawn/lib/parse.js
 var require_parse = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/parse.js"(exports2, module2) {
+  "node_modules/cross-spawn/lib/parse.js"(exports2, module2) {
     "use strict";
     var path = require("path");
     var resolveCommand = require_resolveCommand();
@@ -7761,8 +7761,8 @@ var require_parse = __commonJS({
         return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ""));
       }
       const command = parsed.command.replace(trailingDotsAndSpacesRegExp, "");
-      const file = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
-      return isBatchFileRegExp.test(file || command);
+      const file2 = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
+      return isBatchFileRegExp.test(file2 || command);
     }
     function parseNonShell(parsed) {
       if (!isWin) {
@@ -7809,9 +7809,9 @@ var require_parse = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/enoent.js
+// node_modules/cross-spawn/lib/enoent.js
 var require_enoent = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/lib/enoent.js"(exports2, module2) {
+  "node_modules/cross-spawn/lib/enoent.js"(exports2, module2) {
     "use strict";
     var isWin = process.platform === "win32";
     function notFoundError(original, syscall) {
@@ -7859,9 +7859,9 @@ var require_enoent = __commonJS({
   }
 });
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/index.js
+// node_modules/cross-spawn/index.js
 var require_cross_spawn = __commonJS({
-  "../../../../../../Projects/openchamber-openspec/node_modules/cross-spawn/index.js"(exports2, module2) {
+  "node_modules/cross-spawn/index.js"(exports2, module2) {
     "use strict";
     var cp = require("child_process");
     var parse = require_parse();
@@ -7891,19 +7891,21 @@ var service_exports = {};
 __export(service_exports, {
   createHostedService: () => createHostedService,
   createOpenSpecService: () => createOpenSpecService,
+  resolveOpenSpecLaunch: () => resolveOpenSpecLaunch,
+  resolveWindowsCommand: () => resolveWindowsCommand,
   runOpenSpec: () => runOpenSpec
 });
 module.exports = __toCommonJS(service_exports);
 
 // src/service/http.ts
 var import_node_http = require("node:http");
-var import_node_path2 = require("node:path");
+var import_node_path3 = require("node:path");
 
 // src/service/openspec.ts
-var import_promises = require("node:fs/promises");
+var import_promises2 = require("node:fs/promises");
 var import_node_crypto = require("node:crypto");
 var import_node_os = require("node:os");
-var import_node_path = require("node:path");
+var import_node_path2 = require("node:path");
 var import_yaml = __toESM(require_dist(), 1);
 
 // src/model.ts
@@ -8056,6 +8058,14 @@ function decodeTasks(value) {
 
 // src/service/cli.ts
 var import_cross_spawn = __toESM(require_cross_spawn(), 1);
+var import_node_child_process = require("node:child_process");
+var import_promises = require("node:fs/promises");
+var import_node_path = require("node:path");
+
+// package.json
+var version = "1.3.0-rc.2";
+
+// src/service/cli.ts
 var COMMAND_TIMEOUT_MS = 15e3;
 var STDOUT_BYTES = 1024 * 1024;
 var STDERR_BYTES = 64 * 1024;
@@ -8075,6 +8085,161 @@ var ServiceFault = class extends Error {
   outcome;
   openspec;
 };
+var preSpawnRejections = /* @__PURE__ */ new WeakSet();
+function isUnsupportedPreSpawn(error) {
+  return preSpawnRejections.has(error);
+}
+function envKey(env, name) {
+  return Object.keys(env).reverse().find((key) => key.toUpperCase() === name) ?? name;
+}
+async function file(path) {
+  return (0, import_promises.stat)(path).then(
+    (value) => value.isFile(),
+    () => false
+  );
+}
+async function resolveWindowsCommand(command, directory, env) {
+  const pathExt = env[envKey(env, "PATHEXT")] || ".EXE;.CMD;.BAT;.COM";
+  const directories = /[/\\]/.test(command) ? [""] : [directory, ...(env[envKey(env, "PATH")] || "").split(";")];
+  for (const extensions of [pathExt.split(";"), ["", ""]]) {
+    const candidates = [...extensions];
+    if (command.includes(".") && candidates[0] !== "") candidates.unshift("");
+    for (const part of directories) {
+      const base = (0, import_node_path.resolve)(directory, (0, import_node_path.join)(part.replace(/^"(.*)"$/, "$1"), command));
+      for (const extension of candidates) {
+        const candidate = base + extension;
+        const permitted = extensions[0] === "" || pathExt.split(";").some((ext) => !ext || candidate.toLowerCase().endsWith(ext.toLowerCase()));
+        if (permitted && await file(candidate)) return candidate;
+      }
+    }
+  }
+  return void 0;
+}
+function templateText(target, current) {
+  return `@ECHO off
+GOTO start
+:find_dp0
+SET dp0=%~dp0
+EXIT /b
+:start
+SETLOCAL
+CALL :find_dp0
+
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+${current ? "" : "  SET PATHEXT=%PATHEXT:;.JS;=;%\n"})
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ${current ? "set PATHEXT=%PATHEXT:;.JS;=;% & " : ""}"%_prog%"  "%dp0%\\${target}" %*
+`;
+}
+function recognise(text) {
+  const normalised = text.replaceAll("\r\n", "\n");
+  const target = /"%_prog%" {2}"%dp0%\\([^"%!\r\n^&|<>]+)" %\*(?:\n)?$/.exec(normalised)?.[1];
+  if (!target || (0, import_node_path.isAbsolute)(target) || /^[\\/]|:/.test(target)) return;
+  for (const current of [false, true]) {
+    const expected = templateText(target, current);
+    if (normalised === expected || normalised === expected.slice(0, -1))
+      return { target, template: current ? "npm-node-current" : "npm-node-legacy" };
+  }
+}
+function validatedVersion(value) {
+  if (typeof value !== "string" || value.length > 80 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(
+    value
+  ))
+    return "unknown";
+  const prerelease = value.split("+")[0].split("-").slice(1).join("-");
+  return prerelease.split(".").some((part) => /^0\d+$/.test(part)) ? "unknown" : value;
+}
+async function packageIdentity(entry) {
+  const canonical = await (0, import_promises.realpath)(entry);
+  let parent = (0, import_node_path.dirname)(canonical);
+  while (true) {
+    const metadata = (0, import_node_path.join)(parent, "package.json");
+    if (await file(metadata)) {
+      const text = await (0, import_promises.readFile)(metadata, "utf8");
+      if (text.length > 256e3) return;
+      const value = JSON.parse(text);
+      const bin = value.bin;
+      if (value.name !== "@fission-ai/openspec" || !bin || typeof bin.openspec !== "string" || await (0, import_promises.realpath)((0, import_node_path.resolve)(parent, bin.openspec)) !== canonical)
+        return;
+      const source = await (0, import_promises.readFile)(canonical, "utf8");
+      if (!/^#!\/usr\/bin\/env node\r?\n/.test(source)) return;
+      return validatedVersion(value.version);
+    }
+    const next = (0, import_node_path.dirname)(parent);
+    if (parent === next) return;
+    parent = next;
+  }
+}
+async function resolveOpenSpecLaunch(directory, command, args, env = process.env, platform = process.platform) {
+  const fallback = {
+    command,
+    args,
+    env,
+    native: false,
+    template: "not-batch",
+    interpreter: "unknown"
+  };
+  if (platform !== "win32") return fallback;
+  const lookupEnv = { ...env };
+  lookupEnv[envKey(lookupEnv, "PATH")] = env[envKey(env, "PATH")] || process.env.PATH || "";
+  lookupEnv[envKey(lookupEnv, "PATHEXT")] = process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM";
+  const selected = await resolveWindowsCommand(command, directory, lookupEnv);
+  if (!selected || !/\.(cmd|bat)$/i.test(selected)) return fallback;
+  fallback.template = "unrecognised";
+  try {
+    if ((await (0, import_promises.stat)(selected)).size > 16384) return fallback;
+    const source = await (0, import_promises.readFile)(selected, "utf8");
+    fallback.batch = !source.startsWith("#!");
+    const matched = recognise(source);
+    if (!matched) return fallback;
+    fallback.template = matched.template;
+    if (["PATH", "PATHEXT"].some(
+      (name) => Object.keys(env).filter((key) => key.toUpperCase() === name).length > 1
+    ))
+      return fallback;
+    const entry = (0, import_node_path.resolve)((0, import_node_path.dirname)(selected), matched.target.replaceAll("\\", "/"));
+    const packageVersion = await packageIdentity(entry);
+    if (!packageVersion) return fallback;
+    fallback.packageVersion = packageVersion;
+    const childEnv = { ...env };
+    if (matched.template === "npm-node-current") {
+      const key = envKey(childEnv, "PATHEXT");
+      childEnv[key] = `${(childEnv[key] ?? "").replace(/;\.JS;/gi, ";")} `;
+    }
+    const sibling = (0, import_node_path.join)((0, import_node_path.dirname)(selected), "node.exe");
+    const siblingExists = await (0, import_promises.stat)(sibling).then(
+      () => true,
+      () => false
+    );
+    fallback.interpreter = siblingExists ? "sibling" : "path";
+    if (!siblingExists && !childEnv[envKey(childEnv, "PATHEXT")]?.trim()) return fallback;
+    const interpreter = siblingExists ? sibling : await resolveWindowsCommand("node", directory, childEnv);
+    if (!interpreter || !/\.(exe|com)$/i.test(interpreter) || !await file(interpreter))
+      return fallback;
+    return {
+      ...fallback,
+      command: interpreter,
+      args: [entry, ...args],
+      env: childEnv,
+      native: true
+    };
+  } catch {
+    return fallback;
+  }
+}
+function unsupportedLauncher(launch) {
+  const error = serviceError(
+    "CLI_UNSUPPORTED_LAUNCHER",
+    `This Windows launcher cannot safely pass a multiline Goal. OpenSpec was not started for this attempt. Use a recognised standard npm launcher or standalone OpenSpec, or deliberately submit a single-line Goal. Report this limitation via Settings > About > OpenChamber OpenSpec extension on GitHub > Issues. Include this diagnostic summary, not your Goal or environment.
+code=CLI_UNSUPPORTED_LAUNCHER reason=unsupported-multiline extension=${validatedVersion(version)} platform=win32 architecture=${["x64", "arm64", "ia32"].includes(process.arch) ? process.arch : "unknown"} service-runtime=${validatedVersion(process.versions.node)} wrapper=${launch.template} interpreter=${launch.interpreter} openspec=${validatedVersion(launch.packageVersion)}`,
+    422
+  );
+  preSpawnRejections.add(error);
+  return error;
+}
 function serviceError(code, message, status = 400, outcome) {
   return new ServiceFault(code, message, status, outcome);
 }
@@ -8087,18 +8252,64 @@ function cliMessage(value, stderr) {
   return Buffer.concat(stderr).toString("utf8").trim() || "OpenSpec could not complete this operation.";
 }
 async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, options = {}) {
-  if (remainingMs <= 0)
-    return { ok: false, error: serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504) };
+  const deadline = Date.now() + Math.min(COMMAND_TIMEOUT_MS, remainingMs);
+  const timeout = () => ({
+    ok: false,
+    error: serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)
+  });
+  if (remainingMs <= 0) return timeout();
+  let resolutionTimer;
+  let launch;
+  try {
+    launch = await Promise.race([
+      resolveOpenSpecLaunch(
+        directory,
+        options.binary ?? "openspec",
+        options.json === false ? args : [...args, "--json"],
+        options.env,
+        options.platform
+      ),
+      new Promise((complete) => {
+        resolutionTimer = setTimeout(() => complete(void 0), Math.max(0, deadline - Date.now()));
+      })
+    ]);
+  } catch {
+    return {
+      ok: false,
+      error: serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
+    };
+  } finally {
+    clearTimeout(resolutionTimer);
+  }
+  if (!launch || Date.now() >= deadline) return timeout();
+  if (!launch.native && launch.batch && args.some((arg) => /[\r\n]/.test(arg)))
+    return { ok: false, error: unsupportedLauncher(launch) };
+  const resolvedLaunch = launch;
   return await new Promise((complete) => {
-    const child = (0, import_cross_spawn.default)(
-      options.binary ?? "openspec",
-      options.json === false ? args : [...args, "--json"],
-      {
-        cwd: directory,
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true
+    let child;
+    try {
+      if (Date.now() >= deadline) {
+        complete(timeout());
+        return;
       }
-    );
+      child = (resolvedLaunch.native ? import_node_child_process.spawn : import_cross_spawn.default)(
+        resolvedLaunch.command,
+        resolvedLaunch.args,
+        {
+          cwd: directory,
+          env: resolvedLaunch.env,
+          stdio: ["ignore", "pipe", "pipe"],
+          windowsHide: true,
+          shell: false
+        }
+      );
+    } catch (caught) {
+      complete({
+        ok: false,
+        error: caught instanceof TypeError && caught.message === "The command and its arguments cannot contain line breaks when executed through cmd.exe" ? unsupportedLauncher(resolvedLaunch) : serviceError("CLI_UNAVAILABLE", "OpenSpec CLI is unavailable.", 503)
+      });
+      return;
+    }
     const stdout = [];
     const stderr = [];
     let stdoutSize = 0;
@@ -8127,7 +8338,7 @@ async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, op
     };
     const timer = setTimeout(
       () => terminate(serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)),
-      Math.min(COMMAND_TIMEOUT_MS, remainingMs)
+      Math.max(0, deadline - Date.now())
     );
     child.stdout.on("data", (value) => {
       stdoutSize += value.length;
@@ -8180,13 +8391,13 @@ async function runOpenSpec(directory, args, remainingMs = COMMAND_TIMEOUT_MS, op
 
 // src/service/openspec.ts
 var failure = (error) => ({ ok: false, error });
-var inside = (path, parent) => path === parent || path.startsWith(`${parent}${import_node_path.sep}`);
-function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, beforeMutation = () => {
+var inside = (path, parent) => path === parent || path.startsWith(`${parent}${import_node_path2.sep}`);
+function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, beforeMutation = () => {
 }, metadataWrites = /* @__PURE__ */ new Map()) {
   async function noRoot(directory, message = "This directory does not resolve to an OpenSpec project.") {
     let presence = "present";
     try {
-      await (0, import_promises.lstat)((0, import_node_path.join)(directory, "openspec"));
+      await (0, import_promises2.lstat)((0, import_node_path2.join)(directory, "openspec"));
     } catch (caught) {
       if (caught.code === "ENOENT") presence = "absent";
       else throw caught;
@@ -8194,15 +8405,15 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     return new ServiceFault("NO_OPENSPEC_ROOT", message, 404, void 0, presence);
   }
   function validDirectory(directory) {
-    if (!(0, import_node_path.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+    if (!(0, import_node_path2.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
       throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
   }
   async function planningScope(root, expectedPlanning) {
     try {
-      const planningRoot = await (0, import_promises.realpath)((0, import_node_path.join)(root, "openspec"));
-      const stat = await (0, import_promises.lstat)(planningRoot);
-      if (!stat.isDirectory()) throw new Error("Planning is not a directory.");
-      const planning = JSON.stringify([planningRoot, stat.dev, stat.ino]);
+      const planningRoot = await (0, import_promises2.realpath)((0, import_node_path2.join)(root, "openspec"));
+      const stat2 = await (0, import_promises2.lstat)(planningRoot);
+      if (!stat2.isDirectory()) throw new Error("Planning is not a directory.");
+      const planning = JSON.stringify([planningRoot, stat2.dev, stat2.ino]);
       if (planning.length > 4096) throw new Error("Planning identity exceeds bounds.");
       if (expectedPlanning !== void 0 && planning !== expectedPlanning)
         throw serviceError(
@@ -8222,7 +8433,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     if (!result.ok) return result.value?.root === null ? noRoot(directory) : result.error;
     const root = result.value.root?.path;
     if (typeof root !== "string") return noRoot(directory);
-    const canonical = await (0, import_promises.realpath)(root);
+    const canonical = await (0, import_promises2.realpath)(root);
     if (expectedRoot !== void 0 && canonical !== expectedRoot)
       return serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409);
     return planningScope(canonical, expectedPlanning);
@@ -8235,14 +8446,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       const root = result.value.root;
       if (!root || typeof root.path !== "string" || root.source === "implicit")
         return failure(await noRoot(directory));
-      if (current && await (0, import_promises.realpath)(root.path) !== current.root)
+      if (current && await (0, import_promises2.realpath)(root.path) !== current.root)
         return failure(
           serviceError("ROOT_CHANGED", "The selected OpenSpec root has changed.", 409)
         );
     }
     if (!result.ok) return result;
     const reported = result.value.root?.path;
-    if (current && reported !== void 0 && (typeof reported !== "string" || await (0, import_promises.realpath)(reported) !== current.root))
+    if (current && reported !== void 0 && (typeof reported !== "string" || await (0, import_promises2.realpath)(reported) !== current.root))
       return failure(
         serviceError(
           "ROOT_CHANGED",
@@ -8264,26 +8475,26 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     return { ...current, changeRoot, status: result.value };
   }
   async function validatedChange(current, change, status) {
-    const parent = (0, import_node_path.join)(current.planningRoot, "changes");
-    const target = (0, import_node_path.join)(parent, change);
+    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
+    const target = (0, import_node_path2.join)(parent, change);
     for (const path of [parent, target]) {
       try {
-        if ((await (0, import_promises.lstat)(path)).isSymbolicLink())
+        if ((await (0, import_promises2.lstat)(path)).isSymbolicLink())
           throw serviceError("BAD_CHANGE_ROOT", "Change path is not a real named directory.", 409);
       } catch (caught) {
         if (caught.code !== "ENOENT") throw caught;
       }
     }
-    if (status && (typeof status.changeRoot !== "string" || await (0, import_promises.realpath)(status.changeRoot) !== target))
+    if (status && (typeof status.changeRoot !== "string" || await (0, import_promises2.realpath)(status.changeRoot) !== target))
       throw serviceError("BAD_CHANGE_ROOT", "OpenSpec returned an unsafe change path.", 502);
     for (const path of [parent, target]) {
-      const stat = await (0, import_promises.lstat)(path);
-      if (stat.isSymbolicLink() || !stat.isDirectory() || await (0, import_promises.realpath)(path) !== path)
+      const stat2 = await (0, import_promises2.lstat)(path);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises2.realpath)(path) !== path)
         throw serviceError("BAD_CHANGE_ROOT", "Change path is not a real named directory.", 409);
     }
     if (status) {
       const home = status.planningHome;
-      if (typeof status.changeRoot !== "string" || await (0, import_promises.realpath)(status.changeRoot) !== target || home?.changesDir !== void 0 && (typeof home.changesDir !== "string" || await (0, import_promises.realpath)(home.changesDir) !== parent))
+      if (typeof status.changeRoot !== "string" || await (0, import_promises2.realpath)(status.changeRoot) !== target || home?.changesDir !== void 0 && (typeof home.changesDir !== "string" || await (0, import_promises2.realpath)(home.changesDir) !== parent))
         throw serviceError("BAD_CHANGE_ROOT", "OpenSpec returned an unsafe change path.", 502);
     }
     return target;
@@ -8303,23 +8514,23 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       const directory = pending.pop();
       if (visited.has(directory)) continue;
       visited.add(directory);
-      for (const entry of await (0, import_promises.readdir)(directory, { withFileTypes: true })) {
+      for (const entry of await (0, import_promises2.readdir)(directory, { withFileTypes: true })) {
         if (++entries > 1e4)
           throw serviceError(
             "INPUTS_TOO_LARGE",
             "Change input tree exceeds validation bounds.",
             413
           );
-        const path = (0, import_node_path.join)(directory, entry.name);
+        const path = (0, import_node_path2.join)(directory, entry.name);
         if (entry.isSymbolicLink()) {
-          const canonical = await (0, import_promises.realpath)(path);
+          const canonical = await (0, import_promises2.realpath)(path);
           if (!inside(canonical, target))
             throw serviceError(
               "BAD_DOCUMENT_PATH",
               "Task input link is outside the selected change.",
               502
             );
-          if ((await (0, import_promises.lstat)(canonical)).isDirectory()) pending.push(canonical);
+          if ((await (0, import_promises2.lstat)(canonical)).isDirectory()) pending.push(canonical);
         } else if (entry.isDirectory()) pending.push(path);
       }
     }
@@ -8335,10 +8546,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     return error;
   }
   async function validateMetadata(current, change) {
-    const target = (0, import_node_path.join)(current.planningRoot, "changes", change);
+    const target = (0, import_node_path2.join)(current.planningRoot, "changes", change);
     try {
       await validatedChange(current, change);
-      if (!inside(await (0, import_promises.realpath)((0, import_node_path.join)(target, ".openspec.yaml")), target))
+      if (!inside(await (0, import_promises2.realpath)((0, import_node_path2.join)(target, ".openspec.yaml")), target))
         throw serviceError(
           "BAD_METADATA_PATH",
           "Goal metadata is outside the selected change.",
@@ -8358,7 +8569,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
         throw new Error("Duplicate change.");
       const reported = result.value.root?.path;
       return {
-        root: typeof reported === "string" ? await (0, import_promises.realpath)(reported) : current.root,
+        root: typeof reported === "string" ? await (0, import_promises2.realpath)(reported) : current.root,
         changes: changes2
       };
     } catch {
@@ -8366,10 +8577,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     }
   }
   async function metadataFor(state) {
-    const metadataPath = (0, import_node_path.resolve)(state.changeRoot, ".openspec.yaml");
+    const metadataPath = (0, import_node_path2.resolve)(state.changeRoot, ".openspec.yaml");
     let canonical;
     try {
-      canonical = await (0, import_promises.realpath)(metadataPath);
+      canonical = await (0, import_promises2.realpath)(metadataPath);
     } catch (caught) {
       if (caught.code === "ENOENT")
         return { goal: null, affectedAreas: [] };
@@ -8377,13 +8588,13 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     }
     if (!inside(canonical, state.changeRoot))
       throw serviceError("BAD_DOCUMENT_PATH", "Change metadata is outside the change.", 502);
-    const file = await (0, import_promises.open)(canonical, "r");
+    const file2 = await (0, import_promises2.open)(canonical, "r");
     let metadata2;
     try {
       const buffer = Buffer.alloc(240001);
       let length = 0;
       while (length < buffer.length) {
-        const { bytesRead } = await file.read(buffer, length, buffer.length - length, length);
+        const { bytesRead } = await file2.read(buffer, length, buffer.length - length, length);
         if (bytesRead === 0) break;
         length += bytesRead;
       }
@@ -8391,7 +8602,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
         throw serviceError("METADATA_TOO_LARGE", "Change metadata is too large to read.", 413);
       metadata2 = (0, import_yaml.parse)(buffer.toString("utf8", 0, length));
     } finally {
-      await file.close();
+      await file2.close();
     }
     if (metadata2 !== null && metadata2 !== void 0 && (typeof metadata2 !== "object" || Array.isArray(metadata2)))
       throw new Error("Invalid metadata mapping.");
@@ -8442,10 +8653,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
   }
   async function summaries(directory, expectedRoot, expectedPlanning) {
     const current = await planningScope(expectedRoot, expectedPlanning);
-    const parent = (0, import_node_path.join)(current.planningRoot, "changes");
-    if ((await (0, import_promises.lstat)(parent)).isSymbolicLink())
+    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
+    if ((await (0, import_promises2.lstat)(parent)).isSymbolicLink())
       throw serviceError("BAD_CHANGE_ROOT", "Changes parent is not a real directory.", 409);
-    const entries = await (0, import_promises.readdir)(parent, { withFileTypes: true });
+    const entries = await (0, import_promises2.readdir)(parent, { withFileTypes: true });
     if (entries.length > 1e4)
       throw serviceError("INPUTS_TOO_LARGE", "Planning tree exceeds validation bounds.", 413);
     for (const entry of entries)
@@ -8504,9 +8715,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       const outputs = entry.existingOutputPaths;
       if (!Array.isArray(outputs)) throw new Error("Invalid artefact outputs.");
       for (const path of outputs) {
-        if (typeof path !== "string" || !(0, import_node_path.isAbsolute)(path)) throw new Error("Invalid output path.");
-        const selector = (0, import_node_path.relative)(state.changeRoot, await (0, import_promises.realpath)(path));
-        if (!selector || selector === ".." || selector.startsWith(`..${import_node_path.sep}`) || (0, import_node_path.isAbsolute)(selector))
+        if (typeof path !== "string" || !(0, import_node_path2.isAbsolute)(path)) throw new Error("Invalid output path.");
+        const selector = (0, import_node_path2.relative)(state.changeRoot, await (0, import_promises2.realpath)(path));
+        if (!selector || selector === ".." || selector.startsWith(`..${import_node_path2.sep}`) || (0, import_node_path2.isAbsolute)(selector))
           throw serviceError(
             "BAD_DOCUMENT_PATH",
             "Document path is outside the selected change.",
@@ -8520,17 +8731,17 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     );
   }
   async function readDocument(state, selected) {
-    const path = await (0, import_promises.realpath)((0, import_node_path.resolve)(state.changeRoot, selected.selector));
+    const path = await (0, import_promises2.realpath)((0, import_node_path2.resolve)(state.changeRoot, selected.selector));
     if (!inside(path, state.changeRoot))
       return failure(
         serviceError("BAD_DOCUMENT_PATH", "Document path is outside the selected change.", 502)
       );
-    const file = await (0, import_promises.open)(path, "r");
+    const file2 = await (0, import_promises2.open)(path, "r");
     try {
       const buffer = Buffer.alloc(240001);
       let length = 0;
       while (length < buffer.length) {
-        const { bytesRead } = await file.read(buffer, length, buffer.length - length, length);
+        const { bytesRead } = await file2.read(buffer, length, buffer.length - length, length);
         if (bytesRead === 0) break;
         length += bytesRead;
       }
@@ -8547,7 +8758,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
         }
       };
     } finally {
-      await file.close();
+      await file2.close();
     }
   }
   async function tasks(directory, change, expectedRoot, expectedPlanning) {
@@ -8603,14 +8814,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       );
     const current = await context(directory, expectedRoot, expectedPlanning);
     if ("code" in current) return failure(current);
-    const pinned = await context((0, import_node_path.dirname)(current.planningRoot));
+    const pinned = await context((0, import_node_path2.dirname)(current.planningRoot));
     if ("code" in pinned) return failure(pinned);
     if (pinned.planning !== current.planning)
       return failure(serviceError("ROOT_CHANGED", "Canonical planning context changed.", 409));
     const confirmed = await context(directory, current.root, current.planning);
     if ("code" in confirmed) return failure(confirmed);
-    const parent = (0, import_node_path.join)(current.planningRoot, "changes");
-    const parentStat = await (0, import_promises.lstat)(parent);
+    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
+    const parentStat = await (0, import_promises2.lstat)(parent);
     if (parentStat.isSymbolicLink() || !parentStat.isDirectory())
       return failure(
         serviceError("BAD_CHANGE_ROOT", "Changes parent is not a real directory.", 409)
@@ -8621,6 +8832,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
         ["new", "change", name, ...goal.trim() ? ["--goal", goal.trim()] : []],
         pinned
       );
+      if (!result.ok && isUnsupportedPreSpawn(result.error)) return result;
       if (!result.ok)
         return failure(
           serviceError(result.error.code, result.error.message, result.error.status, "unknown")
@@ -8662,25 +8874,25 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       return failure(serviceError("CHANGE_UNAVAILABLE", "Change is no longer listed.", 404));
     const status = await checked(directory, ["status", "--change", change], current);
     if (!status.ok) return status;
-    const parent = (0, import_node_path.join)(current.planningRoot, "changes");
-    const target = (0, import_node_path.join)(parent, change);
+    const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
+    const target = (0, import_node_path2.join)(parent, change);
     try {
       await validatedChange(current, change, status.value);
       const identities = await Promise.all(
         [current.planningRoot, parent, target].map(async (path) => {
-          const stat = await (0, import_promises.lstat)(path);
-          return { path, dev: stat.dev, ino: stat.ino };
+          const stat2 = await (0, import_promises2.lstat)(path);
+          return { path, dev: stat2.dev, ino: stat2.ino };
         })
       );
       const confirmed = await context(directory, expectedRoot, current.planning);
       if ("code" in confirmed) return failure(confirmed);
       for (const { path, dev, ino } of identities) {
-        const stat = await (0, import_promises.lstat)(path);
-        if (stat.isSymbolicLink() || !stat.isDirectory())
+        const stat2 = await (0, import_promises2.lstat)(path);
+        if (stat2.isSymbolicLink() || !stat2.isDirectory())
           return failure(
             serviceError("BAD_CHANGE_ROOT", "Change path is not a real directory.", 409)
           );
-        if (stat.dev !== dev || stat.ino !== ino || await (0, import_promises.realpath)(path) !== path)
+        if (stat2.dev !== dev || stat2.ino !== ino || await (0, import_promises2.realpath)(path) !== path)
           return failure(
             serviceError(
               "ROOT_CHANGED",
@@ -8689,7 +8901,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
             )
           );
       }
-      if (await (0, import_promises.realpath)(current.root) !== current.root || await (0, import_promises.realpath)(parent) !== parent || await (0, import_promises.realpath)(target) !== target || !(await (0, import_promises.lstat)(target)).isDirectory())
+      if (await (0, import_promises2.realpath)(current.root) !== current.root || await (0, import_promises2.realpath)(parent) !== parent || await (0, import_promises2.realpath)(target) !== target || !(await (0, import_promises2.lstat)(target)).isDirectory())
         return failure(serviceError("ROOT_CHANGED", "OpenSpec root changed during deletion.", 409));
       beforeRemove();
       await remove(target, { recursive: true });
@@ -8709,10 +8921,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
   }
   async function namedDirectory(parent, name) {
     if (!isChangeName(name)) throw serviceError("BAD_CHANGE", "Invalid named path.");
-    const target = (0, import_node_path.join)(parent, name);
+    const target = (0, import_node_path2.join)(parent, name);
     for (const path of [parent, target]) {
-      const stat = await (0, import_promises.lstat)(path);
-      if (stat.isSymbolicLink() || !stat.isDirectory() || await (0, import_promises.realpath)(path) !== path)
+      const stat2 = await (0, import_promises2.lstat)(path);
+      if (stat2.isSymbolicLink() || !stat2.isDirectory() || await (0, import_promises2.realpath)(path) !== path)
         throw serviceError("BAD_DOCUMENT_PATH", "Path is not a real contained directory.", 409);
     }
     return target;
@@ -8734,9 +8946,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     const entries = await archivedListing(directory, current);
     if (!entries.some((entry) => entry.id === change))
       throw serviceError("CHANGE_UNAVAILABLE", "Archived change is no longer listed.", 404);
-    await namedDirectory((0, import_node_path.join)(current.planningRoot, "changes"), "archive");
+    await namedDirectory((0, import_node_path2.join)(current.planningRoot, "changes"), "archive");
     const changeRoot = await namedDirectory(
-      (0, import_node_path.join)(current.planningRoot, "changes", "archive"),
+      (0, import_node_path2.join)(current.planningRoot, "changes", "archive"),
       change
     );
     return { ...current, changeRoot };
@@ -8746,9 +8958,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     const entries = await archivedListing(directory, current);
     const changes2 = [];
     for (const entry of entries) {
-      await namedDirectory((0, import_node_path.join)(current.planningRoot, "changes"), "archive");
+      await namedDirectory((0, import_node_path2.join)(current.planningRoot, "changes"), "archive");
       const changeRoot = await namedDirectory(
-        (0, import_node_path.join)(current.planningRoot, "changes", "archive"),
+        (0, import_node_path2.join)(current.planningRoot, "changes", "archive"),
         entry.id
       );
       try {
@@ -8765,17 +8977,17 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     const documents = [];
     let entries = 0;
     async function walk(directory, depth) {
-      for (const entry of await (0, import_promises.readdir)(directory, { withFileTypes: true })) {
+      for (const entry of await (0, import_promises2.readdir)(directory, { withFileTypes: true })) {
         if (++entries > 1e4)
           throw serviceError("INPUTS_TOO_LARGE", "Archived tree exceeds bounds.", 413);
-        const path = (0, import_node_path.join)(directory, entry.name);
+        const path = (0, import_node_path2.join)(directory, entry.name);
         if (entry.isDirectory()) {
           if (directory === changeRoot && entry.name !== "specs") continue;
           if (depth >= 4)
             throw serviceError("INPUTS_TOO_LARGE", "Archived document depth exceeds bounds.", 413);
           await walk(path, depth + 1);
         } else if (entry.name.endsWith(".md") || entry.isSymbolicLink()) {
-          const canonical = await (0, import_promises.realpath)(path);
+          const canonical = await (0, import_promises2.realpath)(path);
           if (!inside(canonical, changeRoot))
             throw serviceError(
               "BAD_DOCUMENT_PATH",
@@ -8783,10 +8995,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
               502
             );
           if (!entry.name.endsWith(".md")) continue;
-          if (!(await (0, import_promises.lstat)(canonical)).isFile())
+          if (!(await (0, import_promises2.lstat)(canonical)).isFile())
             throw serviceError("BAD_DOCUMENT_PATH", "Archived document is not a file.", 502);
-          const selector = (0, import_node_path.relative)(changeRoot, path);
-          const artifactId = selector.startsWith(`specs${import_node_path.sep}`) ? "specs" : entry.name === "proposal.md" ? "proposal" : entry.name === "design.md" ? "design" : entry.name === "tasks.md" ? "tasks" : entry.name.slice(0, -3);
+          const selector = (0, import_node_path2.relative)(changeRoot, path);
+          const artifactId = selector.startsWith(`specs${import_node_path2.sep}`) ? "specs" : entry.name === "proposal.md" ? "proposal" : entry.name === "design.md" ? "design" : entry.name === "tasks.md" ? "tasks" : entry.name.slice(0, -3);
           documents.push({ artifactId, selector, label: selector });
           if (documents.length > 200)
             throw serviceError("INPUTS_TOO_LARGE", "Too many archived documents.", 413);
@@ -8849,10 +9061,10 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       value = [...new Set(value.map((item) => item.trim().toLowerCase()))];
     } else throw serviceError("BAD_METADATA", "Unknown metadata field.");
     const state = await activeMetadata(directory, change, expectedRoot, expectedPlanning);
-    const path = (0, import_node_path.join)(state.changeRoot, ".openspec.yaml");
+    const path = (0, import_node_path2.join)(state.changeRoot, ".openspec.yaml");
     const previous = metadataWrites.get(path);
     let release;
-    const pending = new Promise((resolve2) => release = resolve2);
+    const pending = new Promise((resolve3) => release = resolve3);
     metadataWrites.set(path, pending);
     await previous;
     try {
@@ -8873,7 +9085,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       });
       if (!read.ok) throw read.error;
       text = read.value.content;
-      mode = (await (0, import_promises.lstat)(await (0, import_promises.realpath)(path))).mode & 511;
+      mode = (await (0, import_promises2.lstat)(await (0, import_promises2.realpath)(path))).mode & 511;
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
     }
@@ -8884,40 +9096,40 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     const encoded = document.toString();
     if (Buffer.byteLength(encoded) > 24e4)
       throw serviceError("METADATA_TOO_LARGE", "Metadata exceeds bounds.", 413);
-    const temporary = (0, import_node_path.join)(state.changeRoot, `.metadata-${(0, import_node_crypto.randomUUID)()}.tmp`);
+    const temporary = (0, import_node_path2.join)(state.changeRoot, `.metadata-${(0, import_node_crypto.randomUUID)()}.tmp`);
     let created = false;
     try {
       await scoped(directory, state.root, state.planning);
       await validatedChange(state, change);
       await validateMetadata(state, change);
       beforeMutation();
-      const file = await (0, import_promises.open)(temporary, "wx", 384);
+      const file2 = await (0, import_promises2.open)(temporary, "wx", 384);
       created = true;
       try {
-        await file.writeFile(encoded, "utf8");
-        await file.chmod(mode);
+        await file2.writeFile(encoded, "utf8");
+        await file2.chmod(mode);
       } finally {
-        await file.close();
+        await file2.close();
       }
       await planningScope(state.root, state.planning);
       await validatedChange(state, change);
       beforeMutation();
-      await (0, import_promises.rename)(temporary, path);
+      await (0, import_promises2.rename)(temporary, path);
       created = false;
       const result = await getMetadata(directory, change, state.root, state.planning);
       return result;
     } finally {
-      if (created) await (0, import_promises.rm)(temporary, { force: true });
+      if (created) await (0, import_promises2.rm)(temporary, { force: true });
     }
   }
   async function skills(directory) {
     validDirectory(directory);
     const home = process.env.HOME || (0, import_node_os.homedir)();
     const locations = [
-      [(0, import_node_path.join)(directory, ".agents", "skills"), (0, import_node_path.join)(directory, ".opencode", "skills")],
+      [(0, import_node_path2.join)(directory, ".agents", "skills"), (0, import_node_path2.join)(directory, ".opencode", "skills")],
       [
-        (0, import_node_path.join)(home, ".agents", "skills"),
-        (0, import_node_path.join)(process.env.XDG_CONFIG_HOME || (0, import_node_path.join)(home, ".config"), "opencode", "skills")
+        (0, import_node_path2.join)(home, ".agents", "skills"),
+        (0, import_node_path2.join)(process.env.XDG_CONFIG_HOME || (0, import_node_path2.join)(home, ".config"), "opencode", "skills")
       ]
     ];
     const found = [/* @__PURE__ */ new Set(), /* @__PURE__ */ new Set()];
@@ -8925,8 +9137,8 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       for (const root of roots)
         for (const skill of discoveredSkills) {
           try {
-            const file = await (0, import_promises.lstat)(await (0, import_promises.realpath)((0, import_node_path.join)(root, skill, "SKILL.md")));
-            if (file.isFile()) found[index].add(skill);
+            const file2 = await (0, import_promises2.lstat)(await (0, import_promises2.realpath)((0, import_node_path2.join)(root, skill, "SKILL.md")));
+            if (file2.isFile()) found[index].add(skill);
           } catch (caught) {
             if (caught.code !== "ENOENT") throw caught;
           }
@@ -8939,7 +9151,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
       }
     };
   }
-  async function version(directory, expectedRoot, expectedPlanning) {
+  async function version2(directory, expectedRoot, expectedPlanning) {
     validDirectory(directory);
     const current = expectedRoot ? await scoped(directory, expectedRoot, expectedPlanning) : void 0;
     const result = await run(directory, ["version"]);
@@ -8979,7 +9191,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     if (!listing.ok) return listing;
     if (!listing.value.specs.includes(id))
       throw serviceError("SPEC_UNAVAILABLE", "Spec is no longer listed.", 404);
-    const changeRoot = await namedDirectory((0, import_node_path.join)(current.planningRoot, "specs"), id);
+    const changeRoot = await namedDirectory((0, import_node_path2.join)(current.planningRoot, "specs"), id);
     const read = await readDocument(
       { changeRoot },
       { artifactId: "specs", selector: "spec.md", label: id }
@@ -8989,9 +9201,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
   }
   async function setup(directory) {
     validDirectory(directory);
-    const canonical = await (0, import_promises.realpath)(directory);
+    const canonical = await (0, import_promises2.realpath)(directory);
     try {
-      await (0, import_promises.lstat)((0, import_node_path.join)(canonical, "openspec"));
+      await (0, import_promises2.lstat)((0, import_node_path2.join)(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
@@ -9004,7 +9216,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
         409
       );
     try {
-      await (0, import_promises.lstat)((0, import_node_path.join)(canonical, "openspec"));
+      await (0, import_promises2.lstat)((0, import_node_path2.join)(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
     } catch (caught) {
       if (caught.code !== "ENOENT") throw caught;
@@ -9054,16 +9266,16 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     const current = await scoped(directory, expectedRoot, expectedPlanning);
     let config = null;
     for (const candidate of ["config.yaml", "config.yml"]) {
-      const path = (0, import_node_path.join)(current.planningRoot, candidate);
+      const path = (0, import_node_path2.join)(current.planningRoot, candidate);
       try {
-        await (0, import_promises.lstat)(path);
+        await (0, import_promises2.lstat)(path);
       } catch (caught) {
         if (caught.code === "ENOENT") continue;
         throw caught;
       }
       try {
-        const canonical = await (0, import_promises.realpath)(path);
-        if (!inside(canonical, current.planningRoot) || !(await (0, import_promises.lstat)(canonical)).isFile())
+        const canonical = await (0, import_promises2.realpath)(path);
+        if (!inside(canonical, current.planningRoot) || !(await (0, import_promises2.lstat)(canonical)).isFile())
           throw serviceError(
             "BAD_CONFIG_PATH",
             "Config must be a regular file inside the planning directory.",
@@ -9122,7 +9334,7 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises.rm, b
     metadata,
     getMetadata,
     skills,
-    version,
+    version: version2,
     specs,
     spec,
     setup,
@@ -9232,7 +9444,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         })
       ]).finally(() => clearTimeout(bodyTimer));
       const directory = requiredString(body, "directory");
-      if (!(0, import_node_path2.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+      if (!(0, import_node_path3.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
         throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
       const expectedRoot = body.expectedRoot === void 0 ? void 0 : requiredString(body, "expectedRoot");
       const expectedPlanning = body.expectedPlanning === void 0 ? void 0 : requiredString(body, "expectedPlanning");
@@ -9384,7 +9596,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
       ]).finally(() => clearTimeout(timer));
       if (result.ok) send(response, 200, result.value, mutationDispatched);
       else {
-        const issue = mutationDispatched ? serviceError(result.error.code, result.error.message, result.error.status, "unknown") : result.error;
+        const issue = mutationDispatched && !isUnsupportedPreSpawn(result.error) ? serviceError(result.error.code, result.error.message, result.error.status, "unknown") : result.error;
         send(response, issue.status, { error: issue }, mutationDispatched);
       }
     } catch (caught) {
@@ -9395,7 +9607,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
           error: caught
         });
       const value = caught instanceof ServiceFault ? caught : caught?.code === "ENOENT" ? serviceError("DOCUMENT_UNAVAILABLE", "A reported file is no longer available.", 503) : serviceError("INTERNAL", "Service request failed.", 500);
-      const issue = mutationDispatched ? serviceError(value.code, value.message, value.status, "unknown") : value;
+      const issue = mutationDispatched && !isUnsupportedPreSpawn(value) ? serviceError(value.code, value.message, value.status, "unknown") : value;
       if (!response.headersSent && !response.destroyed) {
         try {
           send(response, issue.status, { error: issue }, mutationDispatched);
@@ -9407,7 +9619,7 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
   });
 }
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/scrollbar-style.js
+// node_modules/@openchamber/sdk/dist/scrollbar-style.js
 var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
 var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -9467,12 +9679,12 @@ function installGuestScrollbarActivity(doc) {
 }
 var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/manifest.js
+// node_modules/@openchamber/sdk/dist/manifest.js
 var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
 var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
 var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/session-events.js
+// node_modules/@openchamber/sdk/dist/session-events.js
 var GUEST_SESSION_EVENT_TYPES = [
   "turn-finished",
   "turn-failed",
@@ -9486,7 +9698,7 @@ var GUEST_SESSION_EVENT_TYPES = [
 var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
 var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-host.js
+// node_modules/@openchamber/sdk/dist/service-host.js
 var SERVICE_HOST_PATH = "/service/call";
 var OPENCHAMBER_HOST_CALLBACK_URL_ENV = "OPENCHAMBER_HOST_CALLBACK_URL";
 var SERVICE_HOST_TIMEOUT_MS = 3e4;
@@ -9543,7 +9755,7 @@ var createServiceHost = ({ env }) => {
   };
 };
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/contract.js
+// node_modules/@openchamber/sdk/dist/contract.js
 var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
 var GUEST_GENERATE_LATE_KEEP_MS = 60 * 6e4;
 var HOST_REQUEST_ERROR_CODES = [
@@ -9574,7 +9786,7 @@ var hostRequestErrorCodeSet = new Set(HOST_REQUEST_ERROR_CODES);
 var serviceStatusSet = new Set(SERVICE_STATUS_VALUES);
 var fileStatKindSet = new Set(GUEST_FILE_STAT_KINDS);
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-providers.js
+// node_modules/@openchamber/sdk/dist/service-providers.js
 var BROWSER_CONTROL_ACTIONS = [
   "browser.open",
   "browser.snapshot",
@@ -9596,7 +9808,7 @@ var NOTIFICATIONS_PROVIDER_IDLE_MS = 10 * 6e4;
 var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
 var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-// ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-surface.js
+// node_modules/@openchamber/sdk/dist/service-surface.js
 var SURFACE_CONTROLLERS = ["none", "agent", "user"];
 var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
@@ -9619,5 +9831,7 @@ if (token && Number.isSafeInteger(port) && port > 0)
 0 && (module.exports = {
   createHostedService,
   createOpenSpecService,
+  resolveOpenSpecLaunch,
+  resolveWindowsCommand,
   runOpenSpec
 });
