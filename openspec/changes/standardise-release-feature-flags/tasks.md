@@ -115,3 +115,45 @@ Tasks 3.2 and 3.3 remain pending for integrated acceptance: no live-host check, 
 `npm run check`, three-browser matrix, CLI 2.0 floor or new native CI run was performed here. Strict
 validation alone does not complete 3.3. Disabled-feature skips do not accept their retained
 implementations.
+
+## Integrated local acceptance
+
+The main checkout fast-forwarded to `ef8109243714a87f399ca13755a01209c12eb831` and regenerated all
+three bundles from combined source. Consolidated commands, versions, bundle hashes, browser totals,
+CLI floor and failure/replacement details are recorded once in
+`../investigate-native-rc-failures/tasks.md`, under Three-change local release evidence. Chromium's
+full check passed 284 tests with 53 named feature skips; Firefox and Docker WebKit each passed 184
+with 53 skips. The isolated global npm CLI 2.0 floor passed 90 with two Work Status subtest skips.
+All three strict change validations passed.
+
+The passwordless loopback development host was rebuilt with the host UID/GID and inspected before
+use. It exposed only `127.0.0.1:57124`, with OpenChamber 2.7.3, Node 24.23.0 and OpenSpec 2.0.0.
+Settings installed the local `/extension` folder, then Disable and Enable were exercised and Enabled
+confirmed. The installed version remains `1.3.0-rc.2`; its source is the candidate above with the
+recorded main-checkout bundle regeneration, not a version bump.
+
+Playwright in its own Chromium browser observed:
+
+- No Filter control; search remains mounted and both collapse controls work.
+- Read-only Config and an expanded disposable Spec remain readable, with no authoring controls.
+- No OpenSpec Work Status section, chooser entry or status iframe. The live host catalog reports
+  `/extension` enabled and omits `statusSection`.
+- Normal change workflows remain visible. Current-chat Propose prepares the actual unsent
+  missing-goal discovery/clarification prompt without creating a real session or worktree.
+- Name-only creation and later Goal editing passed at a 620px guest width; whitespace-only creation
+  and later Goal editing passed at 300px using the host's sidebar and Expand panel controls.
+  Resizing the desktop viewport alone first left the rail outside the viewport; that failed
+  interaction is not counted as acceptance.
+
+The uniquely owned context is `dev-host/workspace/release-130-acceptance-20261202`. Existing
+workspace content was preserved; an existing baseline board was only read. No real session, message
+submission or worktree creation was performed. The host was stopped after checks, without removing
+its data volumes or the disposable proof context. Scripts, logs and screenshots remain under
+`/tmp/opencode/release-130-host-*`.
+
+Task 3.2 remains unchecked: the existing disposable sessions did not supply an observed eligible
+running/waiting/failed activity state, so live activity rendering/transitions are not proved. Shared
+activity/session-link safety cases remain active and pass in all three browser suites; this is
+distinct from live-host evidence. Task 3.3 remains unchecked pending final native CI. The separate
+Goal-clearing failure recorded in the native change is unresolved, not waived by these passing
+feature-flag checks. Disabled-feature skips do not accept retained implementations.

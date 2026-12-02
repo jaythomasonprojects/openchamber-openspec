@@ -267,3 +267,110 @@ Task 4.1 remains unchecked. These two-change native candidates do not include th
 flags work and do not replace the full local/browser matrix, CLI 2.0 floor, isolated-host acceptance
 or resulting dev-run checks. No dev/main push, tag, release, archive/spec sync, dependency install
 in the shared worktree, real host session or real worktree acceptance action was performed.
+
+## Three-change local release evidence
+
+The main checkout fast-forwarded cleanly from `e63a9d88b01c4e6ba5613a2476b58ae80ba9f8f1` to accepted
+feature-flag commit `ef8109243714a87f399ca13755a01209c12eb831`. This candidate contains all three
+1.3.0 changes, including the native test-state waits. `npm run build` regenerated the tracked
+bundles in the main checkout rather than merging generated text. The regeneration changes only
+dependency-path attribution relative to that accepted commit.
+
+Linux verification used Node 22.22.1, npm 9.2.0, OpenSpec 2.1.0 and locked Playwright 1.63.0. No
+shared dependency install, lockfile edit, workflow edit or version change was made.
+
+```sh
+npm run check
+# 337 tests: 284 passed, 53 named feature skips, no failures or cancellations.
+OPENSPEC_TEST_BROWSER=firefox node --test test/panel.test.mjs test/integration.test.mjs test/document.test.mjs
+# 237 tests: 184 passed, 53 named feature skips, no failures or cancellations.
+npx playwright install firefox webkit
+```
+
+The default Chromium run includes panel, integration and document coverage. Firefox completed the
+same three suites. Each browser's 53 skips comprises 17 Project authoring cases, 34 Work Status
+cases and two Work Status integration subtests. Both integration parents and their read-only Project
+checks run. Skips do not accept the disabled implementations.
+
+Native Linux WebKit failed to start because `libevent-2.1.so.7` was unavailable: 176 launch failures
+and 51 feature skips, not acceptance evidence. The documented Docker replacement used
+`mcr.microsoft.com/playwright:v1.63.0-noble`, Node 24.20.0, an isolated checkout copy at
+`/tmp/opencode/release-130-webkit-copy`, `HOME=/tmp/release-home`, its own `npm ci`, isolated
+OpenSpec 2.1.0 and `npm run build`. Inside that container:
+
+```sh
+OPENSPEC_TEST_BROWSER=webkit node --test test/panel.test.mjs test/integration.test.mjs test/document.test.mjs
+# 237 tests: 184 passed, 53 named feature skips, no failures or cancellations.
+```
+
+The CLI floor used an isolated global-prefix install, not the shared dependency tree:
+
+```sh
+npm install --global --prefix /tmp/opencode/release-130-cli-floor-global --no-audit --no-fund @fission-ai/openspec@2.0.0
+PATH=/tmp/opencode/release-130-cli-floor-global/bin:$PATH openspec version --json
+# version 2.0.0; install.packageManager=npm; install.scope=global.
+PATH=/tmp/opencode/release-130-cli-floor-global/bin:$PATH OPENSPEC_TEST_INSTALL=npm node --test test/service.test.mjs test/integration.test.mjs test/harness.test.mjs
+# 92 tests: 90 passed, two Work Status subtest skips, no failures or cancellations.
+```
+
+This includes real-CLI name-only/whitespace-only scaffolds with absent goals, installed-product
+LF/CRLF metadata and literal-injection checks, both local/shared integrations and fixture cleanup.
+The first floor attempt used a local-prefix install with the global-npm assertion selected: 89
+passed, one installation-scope assertion failed, two skipped. The corrected global-prefix run above
+retains the assertion and passes; no test or product change was needed.
+
+All three changes passed `openspec validate <change> --strict --json` with no issues.
+`git diff --check` passed. Full logs are under `/tmp/opencode/release-130-*`.
+
+The three main-checkout bundle SHA-256 values, unchanged by the full gate's final rebuild, are:
+
+- `panel/main.js`: `e07c49895e3174c2c750c99d1a7baa51f0e914d8b3ad6942e233c58259c349ef`
+- `panel/status.js`: `c8b13b123ed5de49b1fae7330dca6822e6cee6de16e72255308acebfcf083c00`
+- `service/main.js`: `34cb4312edb55fd6d3759089e935d4610edb128a5e9c57931b32a61cdb0f27fa`
+
+Independent `openai/gpt-6.1-terra` integration review found no material findings and matched all
+three bundles byte-for-byte using in-memory esbuild. Its proof review confirmed the recorded
+Chromium, WebKit and corrected floor totals, retaining the distinction between executed commands and
+the context that test logs alone do not print.
+
+Task 4.1 remains unchecked pending completed host acceptance, the final three-change native CI and
+resulting dev-run evidence. Tasks 1.1, 2.1 and 2.3 retain their recorded historical causal/pre-fix
+evidence gaps. This local gate does not retrospectively establish the original macOS stale-menu
+cause or pre-fix native Windows product rejection.
+
+An additional loopback-host probe found an unresolved existing Goal-clearing defect. Creating with
+no Goal and adding one later both passed, but clearing a saved Goal writes `goal: ""` through
+`src/service/openspec.ts`'s unconditional metadata assignment. The next Refresh cannot read that
+change: both CLI 2.0.0 and 2.1.0 reject the empty metadata string with `change_error`, `too_small`
+at `goal`. The live failure and direct CLI results are retained in
+`/tmp/opencode/release-130-host-followup-final.log` and
+`/tmp/opencode/release-130-clear-goal-cli20.json` / `release-130-clear-goal-cli21.json`. The
+affected metadata-writing code is unchanged by these three changes. This is not a passing clear-goal
+scenario or a resolved compatibility diagnosis. Only the owned disposable fixture's invalid empty
+field was removed to restore its original valid missing-goal state for independent prompt
+verification. No product fix or acceptance waiver was made; release needs a decision on this
+finding. Independent Terra review classified it as a high-impact pre-existing defect and recommended
+keeping it an explicit release-blocking risk until that decision.
+
+The loopback host used OpenChamber 2.7.3, Node 24.23.0 and CLI 2.0.0, installed `/extension`, and
+completed Disable/Enable with Enabled confirmed. Name-only creation and adding its Goal passed at
+620px guest width. Whitespace-only creation and adding its Goal passed at 300px through the host's
+sidebar/Expand panel controls. A prepared disposable Ready change has More before Apply. The actual
+unsent Propose composer text preserves existing decisions, establishes a Goal only when absent and
+asks for clarification when unclear. No real session, submitted message or worktree was created.
+Host contribution/chooser/read-only checks and their limits are recorded in
+`../standardise-release-feature-flags/tasks.md`.
+
+The successful paths are recorded in `/tmp/opencode/release-130-host-creation-final.log` and
+`release-130-host-accepted-paths.log`; the original normal-width creation is in
+`release-130-host-creation.log`. A genuine Windows unsupported-launcher host check is unavailable in
+this Linux host; the passing runner/fake-host safety and reporting checks remain its evidence. Live
+activity transitions were not established from the existing disposable sessions, and no new real
+session was authorised to produce them. The stopped host's volumes and existing workspace content
+were retained. These limits and the Goal-clearing finding keep host acceptance incomplete.
+
+Final independent Terra evidence review found no additional material overclaim in the three task
+records or completed host log. It confirmed that the unsent prompt is proved, live activity states
+are not, and the Goal-clearing defect needs an explicit release decision. This is evidence review,
+not release approval. A final `npm run build` reproduced all three hashes above; strict validation
+of all three changes and `git diff --check` passed after recording the findings.

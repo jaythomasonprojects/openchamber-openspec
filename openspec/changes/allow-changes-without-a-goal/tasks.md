@@ -72,3 +72,11 @@ security or behaviour issues in the scoped source/test diff against the proposal
 The reviewer assessed the actual focused results without rerunning the suites and explicitly
 retained the release coverage limits above. A subsequent `npm run build` reproduced all three
 reviewed bundle outputs byte-for-byte, confirmed by SHA-256 comparison.
+
+Integrated local release commands and results are recorded in
+`../investigate-native-rc-failures/tasks.md`, under Three-change local release evidence. The CLI 2.0
+floor passes real empty/whitespace scaffold creation. The loopback host also passes name-only and
+whitespace-only creation, adding a Goal later at 620px/300px guest widths, and actual unsent Propose
+missing-goal guidance. An additional probe of the unchanged Goal-clearing path exposed invalid
+empty-string metadata on CLI 2.0/2.1; that separate finding remains unresolved. The consolidated
+release gate is still unchecked, including final native CI and remaining live activity evidence.
