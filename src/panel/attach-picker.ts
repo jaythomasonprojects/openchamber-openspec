@@ -1,5 +1,11 @@
-import type { HostClient } from "@openchamber/sdk";
+import {
+  isGuestAttachItem,
+  isGuestLinkItem,
+  type GuestItem,
+  type HostClient,
+} from "@openchamber/sdk";
 import { mountButton, mountList, mountSearchField, navigationKey } from "@openchamber/sdk/ui";
+import { isChangeName } from "../model.js";
 import { createClient, ServiceRequestError, type BoardScope, type Listing } from "./client.js";
 import { inspectChatDestination } from "./worktree.js";
 import { attachCandidates, linkedChanges } from "./attach-candidates.js";
@@ -12,6 +18,24 @@ type State =
   | { kind: "empty"; message: string }
   | { kind: "error"; message: string };
 
+/**
+ * The change an item names when the host reopens this dialog for it: the composer chip of an
+ * attached change, or a claimed change link clicked in a message or in Context sources.
+ */
+type Requested = { change: string; root?: string; planning?: string };
+
+function requestedChange(item: GuestItem | null): Requested | null {
+  if (isGuestLinkItem(item))
+    return isChangeName(item.identifier) ? { change: item.identifier } : null;
+  if (!isGuestAttachItem(item) || item.providerId !== "openspec-board") return null;
+  const data = item.data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const { change, root, planning } = data;
+  if (typeof change !== "string" || !isChangeName(change) || change !== item.id) return null;
+  if (typeof root !== "string" || typeof planning !== "string") return { change };
+  return { change, root, planning };
+}
+
 /** The composer's attach dialog: link one active change to the current chat as a chip. */
 export function mountAttachPicker(host: HostClient, root: HTMLElement) {
   const client = createClient(host);
@@ -23,6 +47,9 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
   let epoch = 0;
   let disposed = false;
   let picking = false;
+  // A change the host asked this dialog to show; it opens on the board once the listing is ready.
+  let requested: Requested | null = null;
+  let opening = false;
 
   const status = document.createElement("p");
   status.className = "attach-status";
@@ -104,12 +131,18 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
     const linked = loaded?.linked ?? new Set<string>();
     const total = attachCandidates(changes, linked, "").length;
     const items = attachCandidates(changes, linked, query);
-    status.textContent =
-      state.kind === "loading" ? "Loading changes…" : state.kind === "ready" ? "" : state.message;
-    status.hidden = ready;
+    const showing = requested && state.kind !== "error" && state.kind !== "empty";
+    status.textContent = showing
+      ? `Opening ${requested!.change} on the board…`
+      : state.kind === "loading"
+        ? "Loading changes…"
+        : state.kind === "ready"
+          ? ""
+          : state.message;
+    status.hidden = ready && !showing;
     retryRoot.hidden = state.kind !== "error";
-    searchRoot.hidden = !ready || (total <= 1 && query === "");
-    listRoot.hidden = !ready;
+    searchRoot.hidden = !ready || !!showing || (total <= 1 && query === "");
+    listRoot.hidden = !ready || !!showing;
     const disabled = !ready || picking;
     choices.update({
       items: items.map((id) => {
@@ -170,7 +203,63 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
             };
     }
     render();
-    if (state.kind === "ready") (searchRoot.hidden ? choiceList : searchInput).focus();
+    if (requested) void openRequested();
+    else if (state.kind === "ready") (searchRoot.hidden ? choiceList : searchInput).focus();
+  }
+
+  // Hands the change to the board through the service's board-request mailbox, as Work Status
+  // does, then opens the board's rail panel and closes this dialog.
+  async function openRequested() {
+    if (state.kind !== "ready" || !requested || opening) return;
+    const target = requested;
+    const { scope, listing } = state;
+    const generation = epoch;
+    const valid = () => !disposed && generation === epoch && requested === target;
+    const fail = (message: string) => {
+      if (!valid()) return;
+      requested = null;
+      notify("error", message);
+      render();
+      (searchRoot.hidden ? choiceList : searchInput).focus();
+    };
+    if (
+      target.root !== undefined &&
+      (target.root !== scope.root || target.planning !== scope.planning)
+    ) {
+      fail(`${target.change} belongs to another OpenSpec root or planning target.`);
+      return;
+    }
+    if (!listing.changes.some((entry) => entry.id === target.change)) {
+      fail(`${target.change} is not an active change in this project.`);
+      return;
+    }
+    opening = true;
+    const requestId = `attach-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let board: BoardScope | null = null;
+    try {
+      board = scope.projectId
+        ? scope
+        : { ...scope, projectId: (await inspectChatDestination(host, scope.directory)).id };
+      if (!valid()) return;
+      await client.setBoardRequest(board, requestId, { action: "change", change: target.change });
+      if (!valid()) {
+        await client.cancelBoardRequest(board, requestId).catch(() => {});
+        return;
+      }
+      await host.openSurface("plugin:openspec-board");
+      // A newer item that arrived meanwhile opens next instead of being closed away.
+      if (!valid()) return;
+      requested = null;
+      await host.close();
+    } catch (caught) {
+      if (board) await client.cancelBoardRequest(board, requestId).catch(() => {});
+      fail(caught instanceof Error ? caught.message : `Could not open ${target.change}.`);
+    } finally {
+      opening = false;
+      // An item or context that changed during this open waited for it; retry with the latest.
+      // Success and failure both clear `requested`, so this only follows a newer item or load.
+      if (!disposed && requested) void openRequested();
+    }
   }
 
   function context(nextDirectory: string | null, nextSession: string | null) {
@@ -184,6 +273,11 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
   const offReady = host.onReady((value) => context(value.directory, value.session?.id ?? null));
   const offDirectory = host.onDirectory((value) => context(value, sessionId));
   const offSession = host.onSession((value) => context(directory, value?.id ?? null));
+  const offItem = host.onItem((item) => {
+    requested = requestedChange(item);
+    render();
+    if (requested) void openRequested();
+  });
   render();
   return () => {
     disposed = true;
@@ -191,6 +285,7 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
     offReady();
     offDirectory();
     offSession();
+    offItem();
     document.removeEventListener("keydown", onKey);
     retry.dispose();
     search.dispose();

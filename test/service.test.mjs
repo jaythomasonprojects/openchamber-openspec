@@ -4031,6 +4031,11 @@ test("manifest declares the host-managed OpenSpec service", async () => {
     mode: "dialog",
     entry: "panel/attach.html",
   });
+  // The host routes a click on an attached change's link to the extension instead of the browser.
+  assert.deepEqual(parsed.manifest.contributes.links, {
+    action: "open",
+    urls: { origin: "https://openspec.dev", identifier: "short-code", item: ["/?change={id}"] },
+  });
   assert.deepEqual(source.openchamber.contributes.capabilities, ["prompt", "sessions", "model"]);
 });
 

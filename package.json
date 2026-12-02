@@ -41,6 +41,16 @@
         "mode": "dialog",
         "entry": "panel/attach.html"
       },
+      "links": {
+        "action": "open",
+        "urls": {
+          "origin": "https://openspec.dev",
+          "identifier": "short-code",
+          "item": [
+            "/?change={id}"
+          ]
+        }
+      },
       "capabilities": [
         "prompt",
         "sessions",

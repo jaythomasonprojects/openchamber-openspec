@@ -47,7 +47,7 @@ remove the chip before sending, and the link afterwards from context sources.
 Alternative: `host.sessionLink` writes the link at once, but it shows its own toast, gives no review
 before the send and leaves out a new chat that has no session yet.
 
-### Give the change item model-facing text and a change-specific url
+### Give the change item model-facing text and a claimed change link
 
 rc.2's `changeItem()` sent only `providerId`, `id`, `title`, `url: https://openspec.dev/docs/quickstart`
 and `data`. Without `text`, the host builds the model-facing context part as
@@ -67,16 +67,46 @@ stage, and a note that the link in the message stands for the change. The stage 
 the command: the text is stored with the message, and the picker's listing carries task counts
 but no artefact status.
 
-The url stays required: the host bridge refuses an attach whose url is not http or https
-(`packages/ui/src/lib/guests/host-bridge.ts:315-318`). No web page exists for a local change
-folder, and a repository link would need a remote and would 404 for an uncommitted change. The url
-is `https://openspec.dev/docs/cli?change=<id>#openspec-status`: the mention then names the change
-in the message text, and each change gets its own url, so the composer's url-keyed mention matching
-(`referencesLinkedIn`, `referenceLinks.ts`) keeps two attached changes apart. In a sent message the
-host turns links into chips only for repository and tracker items, not guest items
-(`normalizeUserDisplayParts.ts:41-53`), so the user sees this url as an ordinary link. Opening it
-shows the CLI reference at `openspec status`, the command that shows the change; the site ignores
-the query parameter.
+The url stays required, and it stays in the message: the host bridge refuses an attach whose url
+is not http or https (`packages/ui/src/lib/guests/host-bridge.ts:315-318`), the composer inserts it
+at the caret on attach (`useComposerReferenceActions.ts:169-183`), and the send keeps only items
+whose url is still in the text (`useComposerSubmission.ts:469-483`). No attach option skips it.
+
+The url is `https://openspec.dev/?change=<id>`, and the manifest claims it with
+`contributes.links: { action: "open", urls: { origin: "https://openspec.dev", identifier:
+"short-code", item: ["/?change={id}"] } }`. A claim routes a click on a matching https link to the
+extension instead of the browser: in the user's and the agent's messages (`MarkdownLink.tsx`,
+`guestLinkClick.ts`) and in Work Status's Context sources (`useOpenTrackerItem`,
+`openTrackerItem.ts:136-151`). The host opens the attach dialog, the extension's attach mode, with a
+`GuestLinkItem` naming the change. Clicking the composer chip reopens the same dialog with the
+attached item itself (`reopenGuestItem`, `useComposerReferenceActions.ts:94-133`). In both cases the
+dialog hands the change to the board through the service's board-request mailbox, as Work Status
+does, opens the board's rail panel and closes. A change that is no longer active, or an item from
+another OpenSpec root or planning target, leaves the picker open with an error. The host's
+`short-code` identifier is at most 64 characters (`extension-descriptor.ts:8-12`), so a link to a
+longer change name stays an ordinary link to the OpenSpec home page; its composer chip still opens
+the board.
+
+Other urls considered:
+
+- The change folder on the repository's web host: real only once the folder is committed and the
+  branch pushed, which an in-progress change usually is not; the service may run only `openspec`
+  (`service.permissions.exec`), each host spells tree paths differently, and a repository without
+  a remote has none. A claim takes one origin.
+- An address of OpenChamber itself: no route opens an extension or hands it an item
+  (`lib/router/parseRoute.ts`), a frame cannot learn the host's origin (`HostReadyContext`,
+  sandboxed frame), the origin differs per client (`openchamber-ui://app` on the desktop,
+  `http://127.0.0.1:<port>`, `capacitor:`, relayed browsers), and a claim cannot name http,
+  `localhost` or an IP address (`isLinkOrigin`, SDK `parse.ts:119-123,654-655`).
+- A path such as `https://openspec.dev/changes/<id>`: claimable, but it answers 404 outside
+  OpenChamber. The query form lands on the OpenSpec home page there.
+
+The item's title is `OpenSpec change`. Context sources draws an extension item as `<id> · <title>`
+and the composer chip as `<id> <title>` (`WorkStatusContextSection.tsx:381-390`,
+`referenceLinkChip.ts:21-36`); the live status beside a pull request's number (`liveLookOf`) exists
+only for tracker and repository items. The id must stay the change name: the host keys the item as
+`guest:<providerId>:<id>` and the board matches `item.id` to `data.change`. Task progress in the
+title would be frozen at attach time, so the title names what the id is instead.
 
 Workflow sessions started in a new chat or worktree pass their prompt as `text` after the item, so
 the prompt still wins there. `projectItem` and Archive all keep the quickstart url: they do not name

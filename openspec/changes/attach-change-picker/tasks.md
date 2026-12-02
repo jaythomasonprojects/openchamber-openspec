@@ -20,6 +20,13 @@
 - [x] 3.1 Give `changeItem()` model-facing `text` (change name, folder, `openspec status --change`)
       and a change-specific url. Fake-host seam: the picker's attach body pins the item, and the
       in-current-chat workflow test pins its url and folder.
+- [x] 3.2 Replace the docs url with the claimed `https://openspec.dev/?change=<id>` link
+      (`contributes.links`, action `open`) and title the item `OpenSpec change`, so Context sources
+      reads `<id> · OpenSpec change`.
+- [x] 3.3 Open the change on the board when the host reopens the dialog for an attached chip or a
+      claimed link: board-request mailbox, `openSurface`, close. An inactive change, or an item from
+      another root or planning target, keeps the picker with an error. Fake-host tests for both
+      items and both errors; manifest test for the claim.
 
 ## 4. Tests and documentation
 

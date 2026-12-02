@@ -10,7 +10,8 @@ worktree SHALL link their session. Prompts prepared in the current chat, and cha
 composer's OpenSpec attach dialog, SHALL attach a removable change item to the composer, which links
 the session when sent. The item SHALL tell the agent which change it names: the change name, its
 folder under the OpenSpec root and the OpenSpec command that shows its status. The link the message
-carries for the item SHALL name the change. The viewer SHALL NOT infer links from titles or
+carries for the item SHALL name the change, SHALL NOT point at OpenSpec documentation, and the
+extension SHALL claim it so a click opens the change on the board. The viewer SHALL NOT infer links from titles or
 conversation content.
 
 #### Scenario: Run in a new chat
@@ -34,3 +35,9 @@ conversation content.
 - **THEN** the agent receives the change name, `openspec/changes/add-login/` under the OpenSpec root
   and `openspec status --change add-login`
 - **AND** the mention in the message names `add-login` rather than a generic documentation page
+
+#### Scenario: Open an attached change from its link
+
+- **WHEN** the user clicks the attached `add-login` chip in the composer, its link in a message or
+  its row in Context sources
+- **THEN** the board opens on `add-login`

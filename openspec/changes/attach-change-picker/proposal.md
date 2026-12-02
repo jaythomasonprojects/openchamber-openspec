@@ -24,6 +24,11 @@ a release flag too: board activity and its button to open the chat read the same
   naming the change, its folder and `openspec status --change <id>`, and a url that names the change.
   Before, the agent saw only `Attached openspec-board <id>` and the OpenSpec quickstart link, and
   answered about the quickstart.
+- Claim the change link (`contributes.links`), so clicking an attached change's chip, its link in a
+  message or its Context sources row opens that change on the board. The link is
+  `https://openspec.dev/?change=<id>`, not a documentation page, and the item's title is
+  `OpenSpec change`, so Context sources no longer repeats the name. The claim adds the `links`
+  capability, which the user approves once.
 - Work Status gains no tracking controls. The user removes a link with the host's own control in the
   chat's context sources.
 

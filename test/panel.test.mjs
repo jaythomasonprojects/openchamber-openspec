@@ -203,6 +203,9 @@ function hostHtml(status = false, attach = false) {
     let holdBoardSets = false;
     const pendingBoardSets = [];
     window.__holdBoardSets = () => { holdBoardSets = true; };
+    let heldOpenSurface = null;
+    window.__holdOpenSurface = () => { heldOpenSurface = []; };
+    window.__releaseOpenSurface = () => { const held = heldOpenSurface ?? []; heldOpenSurface = null; held.forEach(finish => finish()); };
     window.__releaseBoardSets = () => { holdBoardSets = false; pendingBoardSets.splice(0).forEach(finish => finish()); };
     let holdClaims = false;
     const pendingClaims = [];
@@ -633,6 +636,7 @@ function hostHtml(status = false, attach = false) {
       }
       if (message.type === "open-surface") {
         window.__requests.push({ path: "open-surface", body: message.payload });
+        if (heldOpenSurface) { heldOpenSurface.push(reply); return; }
         if (openerFailure) source.postMessage({ channel: "openchamber.sdk", v: 1,
           type: "result", id: message.id, ok: false, code: "UNSUPPORTED", error: "Cannot open board" }, "*");
         else {
@@ -1633,13 +1637,13 @@ test("attach picker attaches the chosen unlinked change as the board's change it
         body: {
           providerId: "openspec-board",
           id: "second-change",
-          title: "second-change",
-          url: "https://openspec.dev/docs/cli?change=second-change#openspec-status",
+          title: "OpenSpec change",
+          url: "https://openspec.dev/?change=second-change",
           text: [
             "OpenSpec change `second-change`, attached from the OpenSpec board.",
             `Change folder: openspec/changes/second-change/ under the OpenSpec root ${root}`,
             "For its current stage, run `openspec status --change second-change` from that root.",
-            "The link https://openspec.dev/docs/cli?change=second-change#openspec-status in the message stands for this change, not for the OpenSpec documentation.",
+            "The link https://openspec.dev/?change=second-change in the message stands for this change in OpenChamber; it is not a web page about it.",
           ].join("\n"),
           kind: "issue",
           data: {
@@ -1653,6 +1657,145 @@ test("attach picker attaches the chosen unlinked change as the board's change it
       },
       { path: "close" },
     ]);
+  });
+});
+
+test("attach picker opens a clicked change chip or claimed change link on the board", async () => {
+  // The host reopens the dialog with the composer chip's item, or with a link item when the user
+  // clicks a claimed https://openspec.dev/?change=<id> link in a message or in Context sources.
+  const items = [
+    {
+      providerId: "openspec-board",
+      id: "second-change",
+      title: "OpenSpec change",
+      url: "https://openspec.dev/?change=second-change",
+      kind: "issue",
+      data: { directory, root, planning: "fixture-planning", change: "second-change" },
+    },
+    {
+      kind: "link",
+      identifier: "second-change",
+      url: "https://openspec.dev/?change=second-change",
+    },
+  ];
+  for (const item of items) {
+    await withPanel(async (browser, url) => {
+      const { page } = await openAttachPicker(
+        browser,
+        url,
+        new Function(`__retainedItem(${JSON.stringify(item)})`),
+      );
+      await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+      const calls = await page.evaluate(() =>
+        __requests
+          .filter((r) => ["/board-request", "open-surface", "close", "attach"].includes(r.path))
+          .map((r) => ({
+            path: r.path,
+            ...(r.path === "/board-request"
+              ? { action: r.body.action, change: r.body.change, sessionId: r.body.sessionId }
+              : {}),
+            ...(r.path === "open-surface" ? { surfaceId: r.body.surfaceId } : {}),
+          })),
+      );
+      assert.deepEqual(
+        calls,
+        [
+          {
+            path: "/board-request",
+            action: "change",
+            change: "second-change",
+            sessionId: "fixture-session",
+          },
+          { path: "open-surface", surfaceId: "plugin:openspec-board" },
+          { path: "close" },
+        ],
+        item.kind,
+      );
+    });
+  }
+});
+
+test("attach picker opens the newer clicked change when one arrives during a handoff", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url, () => {
+      __holdOpenSurface();
+      __retainedItem({
+        kind: "link",
+        identifier: "second-change",
+        url: "https://openspec.dev/?change=second-change",
+      });
+    });
+    await page.waitForFunction(() => __requests.some((r) => r.path === "open-surface"));
+    await page.evaluate(() => {
+      __item({
+        kind: "link",
+        identifier: "third-change",
+        url: "https://openspec.dev/?change=third-change",
+      });
+    });
+    await picker.getByText("Opening third-change on the board…", { exact: true }).waitFor();
+    await page.evaluate(() => __releaseOpenSurface());
+    await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+    const calls = await page.evaluate(() =>
+      __requests
+        .filter((r) =>
+          ["/board-request", "/board-request/cancel", "open-surface", "close"].includes(r.path),
+        )
+        .map((r) => (r.path === "/board-request" ? `${r.path} ${r.body.change}` : r.path)),
+    );
+    // The first handoff reached the board's mailbox; the newer one replaces it there.
+    assert.deepEqual(calls, [
+      "/board-request second-change",
+      "open-surface",
+      "/board-request third-change",
+      "open-surface",
+      "close",
+    ]);
+  });
+});
+
+test("attach picker reports a clicked change it cannot open and keeps the picker", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url);
+    const choices = picker.getByRole("listbox", { name: "Active changes" });
+    await choices.locator('[role="option"]').first().waitFor();
+    await page.evaluate(() =>
+      __item({
+        kind: "link",
+        identifier: "gone-change",
+        url: "https://openspec.dev/?change=gone-change",
+      }),
+    );
+    await page.waitForFunction(() =>
+      __requests.some(
+        (r) => r.path === "toast" && r.body.message.includes("gone-change is not an active change"),
+      ),
+    );
+    await choices.locator('[role="option"]').first().waitFor();
+    // A chip attached under another planning target names a different change of the same name.
+    await page.evaluate(
+      ({ directory, root }) =>
+        __item({
+          providerId: "openspec-board",
+          id: "second-change",
+          title: "OpenSpec change",
+          url: "https://openspec.dev/?change=second-change",
+          kind: "issue",
+          data: { directory, root, planning: "other-planning", change: "second-change" },
+        }),
+      { directory, root },
+    );
+    await page.waitForFunction(() =>
+      __requests.some(
+        (r) => r.path === "toast" && r.body.message.includes("another OpenSpec root or planning"),
+      ),
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) => ["/board-request", "open-surface", "close"].includes(r.path)),
+      ),
+      false,
+    );
   });
 });
 
@@ -11247,10 +11390,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
       assert.equal(attachment.id, "first-change");
       assert.equal(attachment.data.change, "first-change");
       // The host sends `text` to the agent and copies `url` into the message as the mention.
-      assert.equal(
-        attachment.url,
-        "https://openspec.dev/docs/cli?change=first-change#openspec-status",
-      );
+      assert.equal(attachment.url, "https://openspec.dev/?change=first-change");
       assert.match(attachment.text, /openspec\/changes\/first-change\//);
       await card.getByRole("button", { name: "More", exact: true }).click();
       await panel.getByRole("menuitem", { name: "Verify in new chat", exact: true }).click();
