@@ -2,7 +2,7 @@ name: Verify
 
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, main, ci/panel-identity-setup-diagnostics]
   pull_request:
     branches: [dev, main]
 
@@ -11,62 +11,102 @@ permissions:
 
 jobs:
   native:
-    name: Native (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Setup diagnostic (${{ matrix.source.name }})
+    runs-on: macos-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        source:
+          - name: original-base
+            sha: b68b039bfec041979101b5eb9d7b7c1b3ac71240
+          - name: original-pr
+            sha: 3a961a639d48d37b5a684a33bc310d7bd0e3d176
     env:
       OPENSPEC_TELEMETRY: "0"
       OPENSPEC_TEST_INSTALL: npm
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.source.sha }}
       - uses: actions/setup-node@v6
         with:
-          node-version: "24"
+          node-version: "24.22.3"
           cache: npm
       - run: npm ci
       - run: npm install --global @fission-ai/openspec@2.1.0
       - run: npx playwright install chromium
+      - name: Record exact source and diagnostic environment
+        env:
+          EXPECTED_SOURCE_SHA: ${{ matrix.source.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          git rev-parse HEAD
+          uname -srm
+          node --version
+          npm --version
+          openspec version --json
+          printf '%s\n' 'Install mode: global npm; browser: default Chromium; concurrency: original npm test / node --test defaults'
+      - name: Observe setup HTTP and real CLI timings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("test/service.test.mjs")
+          text = path.read_text()
+          original = '''      const post = async (path) =>
+                  (
+                    await fetch(`${url}${path}`, {
+                      method: "POST",
+                      headers: { authorization: "Bearer test-token" },
+                      body: JSON.stringify({ directory: root }),
+                    })
+                  ).json();
+                assert.equal((await post("/changes")).error.openspec, "absent");
+                assert.equal((await post("/setup")).root, root);'''
+          instrumented = '''      const post = async (path) => {
+                  const started = performance.now();
+                  const response = await fetch(`${url}${path}`, {
+                    method: "POST",
+                    headers: { authorization: "Bearer test-token" },
+                    body: JSON.stringify({ directory: root }),
+                  });
+                  const body = await response.json();
+                  console.log("SETUP_HTTP", JSON.stringify({
+                    path, status: response.status,
+                    elapsed_ms: Math.round(performance.now() - started),
+                    root: typeof body.root === "string" ? body.root : null,
+                    code: body.error?.code ?? null,
+                    openspec: body.error?.openspec ?? null,
+                    outcome: body.error?.outcome ?? null,
+                  }));
+                  return body;
+                };
+                assert.equal((await post("/changes")).error.openspec, "absent");
+                assert.equal((await post("/setup")).root, root);'''
+          ending = '''    });
+              const script = join(root, "fake-cli");'''
+          timed_ending = '''    }, async (...args) => {
+                const started = performance.now();
+                const result = await runOpenSpec(...args);
+                console.log("SETUP_CLI", JSON.stringify({
+                  command: args[1]?.[0], timeout_ms: args[2] ?? null,
+                  elapsed_ms: Math.round(performance.now() - started),
+                  ok: result.ok, code: result.error?.code ?? null,
+                }));
+                return result;
+              });
+              const script = join(root, "fake-cli");'''
+          start = text.index('test("setup installs OpenCode skills')
+          end = text.index('\ntest("telemetry reads', start)
+          target = text[start:end]
+          assert target.count(original) == 1
+          assert target.count(ending) == 1
+          target = target.replace(original, instrumented).replace(ending, timed_ending)
+          path.write_text(text[:start] + target + text[end:])
+          PY
+          git diff --check
+          git diff -- test/service.test.mjs
       - run: npm run build:service
       - name: Installed npm launcher
         run: node --test --test-name-pattern="CLI launches installed OpenSpec" test/service.test.mjs
       - run: npm test
-      - name: Install pinned standalone OpenSpec
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $platform = if ($IsWindows) { "windows" } else { "darwin" }
-          $architecture = $env:RUNNER_ARCH.ToLowerInvariant()
-          $extension = if ($IsWindows) { "zip" } else { "tar.gz" }
-          $asset = "openspec-$platform-$architecture.$extension"
-          $download = Join-Path $env:RUNNER_TEMP "openspec-release"
-          $install = Join-Path $env:RUNNER_TEMP "openspec-standalone"
-          New-Item -ItemType Directory -Force $download, $install | Out-Null
-          gh release download v2.1.0 --repo Fission-AI/OpenSpec --pattern $asset --pattern SHA256SUMS --dir $download
-          if ($LASTEXITCODE -ne 0) { throw "OpenSpec release download failed" }
-          $archive = Join-Path $download $asset
-          $checksum = @(Get-Content (Join-Path $download "SHA256SUMS") | Where-Object {
-            ($_ -split '\s+')[-1].TrimStart('*') -eq $asset
-          })
-          if ($checksum.Count -ne 1) { throw "Expected one checksum for $asset" }
-          $expected = ($checksum[0] -split '\s+')[0]
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
-            throw "OpenSpec checksum mismatch"
-          }
-          tar -xf $archive -C $install
-          if ($LASTEXITCODE -ne 0) { throw "OpenSpec archive extraction failed" }
-          $install | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Installed standalone launcher
-        shell: pwsh
-        env:
-          OPENSPEC_TEST_INSTALL: standalone
-        run: |
-          $binary = if ($IsWindows) { "openspec.exe" } else { "openspec" }
-          $expected = Join-Path $env:RUNNER_TEMP "openspec-standalone" $binary
-          $resolved = (Get-Command openspec -CommandType Application | Select-Object -First 1).Source
-          if ($resolved -ne $expected) { throw "Wrong OpenSpec selected: $resolved" }
-          node --test --test-name-pattern="CLI launches installed OpenSpec" test/service.test.mjs
