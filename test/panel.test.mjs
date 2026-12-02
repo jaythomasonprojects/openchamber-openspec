@@ -810,6 +810,70 @@ test("a build under another manifest panel id references only that id", async ()
     const text = result.outputFiles[0].text;
     assert.ok(text.includes('"side-by-side-copy"'), entry);
     assert.ok(!text.includes(releaseId), `${entry} still names ${releaseId}`);
+    if (entry === "src/panel.ts") {
+      await withPanel(async (browser, url) => {
+        const page = await browser.newPage();
+        await page.route("**/panel/main.js", (route) =>
+          route.fulfill({ contentType: "text/javascript", body: text }),
+        );
+        await page.goto(url);
+        const panel = page.frameLocator("iframe");
+        const card = panel
+          .locator(".change-card")
+          .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
+        await card.getByRole("button", { name: "Apply", exact: true }).click();
+        await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+        const attachment = await page.evaluate(
+          () => __requests.find((r) => r.path === "attach").body,
+        );
+        assert.equal(attachment.providerId, "side-by-side-copy");
+        assert.deepEqual(attachment.data, {
+          directory,
+          root,
+          planning: "fixture-planning",
+          change: "first-change",
+          collection: "active",
+        });
+        await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+        await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+        await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+        const launch = await page.evaluate(
+          () => __requests.find((r) => r.path === "start-session").body,
+        );
+        assert.equal(launch.providerId, attachment.providerId);
+        assert.deepEqual(launch.data, attachment.data);
+        assert.equal(launch.worktree, undefined);
+        await page.evaluate(() =>
+          __startResult({
+            sessionId: "apply-session",
+            directory: "/apply-tree",
+            worktree: { name: "first-change", directory: "/apply-tree" },
+            sent: "sent",
+            linked: true,
+          }),
+        );
+        await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+        await page.waitForFunction(
+          () => __requests.filter((r) => r.path === "start-session").length === 2,
+        );
+        const worktree = await page.evaluate(
+          () => __requests.filter((r) => r.path === "start-session").at(-1).body,
+        );
+        assert.equal(worktree.providerId, attachment.providerId);
+        assert.deepEqual(worktree.data, attachment.data);
+        assert.deepEqual(worktree.worktree, { kind: "new", name: "first-change" });
+        await readyArchive(page, url);
+        await confirmArchive(panel);
+        await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+        const archive = await page.evaluate(
+          () => __requests.find((r) => r.path === "start-session").body,
+        );
+        assert.equal(archive.providerId, "side-by-side-copy");
+        assert.equal(archive.id, "archive-all");
+        assert.equal(archive.navigation, "preserve");
+      });
+    }
   }
 });
 
@@ -10210,6 +10274,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
       const attachment = await page.evaluate(
         () => __requests.filter((item) => item.path === "attach").at(-1).body,
       );
+      assert.equal(attachment.providerId, "openspec-board");
       assert.equal(attachment.id, "first-change");
       assert.equal(attachment.data.change, "first-change");
       await card.getByRole("button", { name: "More", exact: true }).click();
@@ -10218,6 +10283,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
       const chat = await page.evaluate(
         () => __requests.filter((item) => item.path === "start-session").at(-1).body,
       );
+      assert.equal(chat.providerId, "openspec-board");
       assert.equal(chat.worktree, undefined);
       assert.match(chat.text, /openspec-verify-change/);
       assert.deepEqual(chat.data, attachment.data);

@@ -9260,10 +9260,88 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
     };
   }
 
+  // package.json
+  var openchamber = {
+    apiVersion: 1,
+    engines: {
+      openchamber: ">=2.7.3"
+    },
+    contributes: {
+      panel: {
+        id: "openspec-board",
+        name: "OpenSpec",
+        icon: "assets/openspec-logo.svg",
+        entry: "panel/index.html",
+        mobile: true
+      },
+      page: true,
+      capabilities: [
+        "prompt",
+        "sessions",
+        "model"
+      ],
+      service: {
+        entry: "service/main.js",
+        runtime: "host",
+        permissions: {
+          exec: [
+            "openspec"
+          ]
+        }
+      }
+    }
+  };
+  var package_default = {
+    name: "openchamber-openspec",
+    version: "1.3.0-rc.3",
+    private: true,
+    type: "module",
+    scripts: {
+      preversion: "npm run check",
+      version: "npm run build && git add panel/main.js panel/status.js service/main.js",
+      build: "npm run build:panel && npm run build:status && npm run build:service",
+      "build:panel": "esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js",
+      "build:status": "esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js",
+      "build:service": "esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js",
+      "build:model:test": "esbuild src/model.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/model.mjs",
+      "build:resources:test": "esbuild src/panel/resources.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/resources.mjs",
+      check: "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
+      lint: "eslint src eslint.config.mjs",
+      "lint:fix": "eslint src eslint.config.mjs --fix",
+      "format:check": "prettier --check src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
+      format: "prettier --write src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
+      typecheck: "tsc --noEmit",
+      test: "npm run build:panel && npm run build:status && npm run build:service && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
+      clean: `node -e "for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })"`
+    },
+    openchamber,
+    dependencies: {
+      "@openchamber/sdk": "2.7.3",
+      "cross-spawn": "^7.1.0",
+      dompurify: "^3.4.16",
+      marked: "^18.0.14",
+      yaml: "^2.8.2"
+    },
+    devDependencies: {
+      "@eslint/js": "^10.0.1",
+      "@types/cross-spawn": "^6.0.6",
+      "@types/node": "^22.20.4",
+      esbuild: "^0.28.2",
+      eslint: "^10.11.0",
+      playwright: "^1.58.2",
+      prettier: "^3.9.9",
+      typescript: "^6.0.3",
+      "typescript-eslint": "^8.70.1"
+    }
+  };
+
+  // src/panel/panel-id.ts
+  var PANEL_ID = openchamber.contributes.panel.id;
+
   // src/panel/prompts.ts
   function changeItem(scope, change) {
     return {
-      providerId: "openspec-board",
+      providerId: PANEL_ID,
       id: change,
       title: change,
       url: "https://openspec.dev/docs/quickstart",
@@ -9693,80 +9771,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
     };
   }
 
-  // package.json
-  var package_default = {
-    name: "openchamber-openspec",
-    version: "1.3.0-rc.3",
-    private: true,
-    type: "module",
-    scripts: {
-      preversion: "npm run check",
-      version: "npm run build && git add panel/main.js panel/status.js service/main.js",
-      build: "npm run build:panel && npm run build:status && npm run build:service",
-      "build:panel": "esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js",
-      "build:status": "esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js",
-      "build:service": "esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js",
-      "build:model:test": "esbuild src/model.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/model.mjs",
-      "build:resources:test": "esbuild src/panel/resources.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/resources.mjs",
-      check: "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
-      lint: "eslint src eslint.config.mjs",
-      "lint:fix": "eslint src eslint.config.mjs --fix",
-      "format:check": "prettier --check src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
-      format: "prettier --write src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
-      typecheck: "tsc --noEmit",
-      test: "npm run build:panel && npm run build:status && npm run build:service && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
-      clean: `node -e "for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })"`
-    },
-    openchamber: {
-      apiVersion: 1,
-      engines: {
-        openchamber: ">=2.7.3"
-      },
-      contributes: {
-        panel: {
-          id: "openspec-board",
-          name: "OpenSpec",
-          icon: "assets/openspec-logo.svg",
-          entry: "panel/index.html",
-          mobile: true
-        },
-        page: true,
-        capabilities: [
-          "prompt",
-          "sessions",
-          "model"
-        ],
-        service: {
-          entry: "service/main.js",
-          runtime: "host",
-          permissions: {
-            exec: [
-              "openspec"
-            ]
-          }
-        }
-      }
-    },
-    dependencies: {
-      "@openchamber/sdk": "2.7.3",
-      "cross-spawn": "^7.1.0",
-      dompurify: "^3.4.16",
-      marked: "^18.0.14",
-      yaml: "^2.8.2"
-    },
-    devDependencies: {
-      "@eslint/js": "^10.0.1",
-      "@types/cross-spawn": "^6.0.6",
-      "@types/node": "^22.20.4",
-      esbuild: "^0.28.2",
-      eslint: "^10.11.0",
-      playwright: "^1.58.2",
-      prettier: "^3.9.9",
-      typescript: "^6.0.3",
-      "typescript-eslint": "^8.70.1"
-    }
-  };
-
   // src/panel/settings-view.ts
   function mountSettings(root2, host2, client, callbacks) {
     const notify = createNotifier(host2);
@@ -10178,7 +10182,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         "Project workflow scope exceeds the snapshot size bound. No creation was requested."
       );
     return {
-      providerId: "openspec-board",
+      providerId: PANEL_ID,
       id: `project:${workflow}:${identityHash(JSON.stringify([scope.directory, scope.root, scope.planning]))}`,
       title,
       url: "https://openspec.dev/docs/quickstart",
@@ -11003,7 +11007,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       render();
       try {
         const result = await host2.startSession({
-          providerId: "openspec-board",
+          providerId: PANEL_ID,
           id: "archive-all",
           title: "Archive completed OpenSpec changes",
           url: "https://openspec.dev/docs/quickstart",

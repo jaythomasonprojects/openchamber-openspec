@@ -2953,6 +2953,41 @@ ${GUEST_UI_LOOK_CSS}`;
     return handle;
   }
 
+  // package.json
+  var openchamber = {
+    apiVersion: 1,
+    engines: {
+      openchamber: ">=2.7.3"
+    },
+    contributes: {
+      panel: {
+        id: "openspec-board",
+        name: "OpenSpec",
+        icon: "assets/openspec-logo.svg",
+        entry: "panel/index.html",
+        mobile: true
+      },
+      page: true,
+      capabilities: [
+        "prompt",
+        "sessions",
+        "model"
+      ],
+      service: {
+        entry: "service/main.js",
+        runtime: "host",
+        permissions: {
+          exec: [
+            "openspec"
+          ]
+        }
+      }
+    }
+  };
+
+  // src/panel/panel-id.ts
+  var PANEL_ID = openchamber.contributes.panel.id;
+
   // src/panel/status-controller.ts
   function mountStatusController(host2, root2) {
     const client = createClient(host2);
@@ -3054,7 +3089,7 @@ ${GUEST_UI_LOOK_CSS}`;
             return;
           }
         }
-        await host2.openSurface("plugin:openspec-board");
+        await host2.openSurface(`plugin:${PANEL_ID}`);
       } catch (caught) {
         await cancel();
         if (valid())
