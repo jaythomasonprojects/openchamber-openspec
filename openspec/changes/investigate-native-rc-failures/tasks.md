@@ -542,3 +542,9 @@ required board/change-view activity, activation or no-Refresh transition evidenc
 source fix was made. Feature-flag task 3.2 records the non-sensitive model/session/count evidence
 and approved container teardown with volumes retained. Shared gate 4.1 remains unchecked for live
 acceptance and the resulting dev run; the already accepted historical CI scope is unchanged.
+
+Bounded follow-up diagnosis proved working DNS/TLS/HTTP models access inside the owned container and
+runtime-key inheritance into managed OpenCode. Its native provider selects a saved key account
+before the environment connection; a credential-value read was refused with 403 and not bypassed. No
+unknown account was changed and no conditional retry was spent. Task 3.2 records the remaining
+approval boundary and own-host teardown. Gate 4.1 remains unchecked.

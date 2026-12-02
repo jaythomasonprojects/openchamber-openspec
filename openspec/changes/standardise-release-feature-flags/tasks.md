@@ -296,3 +296,47 @@ Independent Terra review found no material findings in this failed-attempt recor
 formatting, diff checks and strict validation of all three release changes passed. Product source,
 tests, installable bundles, package files and the verification workflow remain identical to
 native-tested `1c9a48f`. This documentation-only record is not release approval.
+
+## Bounded runtime diagnosis after the 401
+
+The release lead confirmed the supplied key with a separate non-inference official models read: HTTP
+200, two models and no boundary whitespace. One further harmless prompt was then authorised
+conditionally, in the existing owned session only, after an evidence-backed correction.
+
+Read-only Docker comparison found two stopped acceptance containers, `openspec-review-fixes` and
+`openspec-v2-upgrade-baseline-openchamber-1`. Both have OpenChamber 2.7.3 and OpenCode 2.3.0,
+ordinary non-internal bridge networks, default DNS and no proxy environment. Neither declares a
+DeepSeek key in its container environment. Neither is a demonstrated working provider baseline; both
+remained stopped and unchanged.
+
+After private startup confirmation, the owned host remained loopback-only. Its managed OpenCode
+process had the same non-empty DeepSeek key as the container runtime, no proxy environment and no
+saved OpenChamber environment overlay. OpenCode's saved service environment was empty. A single
+non-inference GET from inside this container resolved `api.deepseek.com`, established verified TLS
+and returned HTTP 200 with two models. An internet-access or environment-inheritance fault was not
+reproduced.
+
+The effective native DeepSeek provider reported `https://api.deepseek.com/`, package
+`@opencode/ai/providers/deepseek` and integration `deepseek`. Its connections listed a saved key
+account before `DEEPSEEK_API_KEY`. Pinned OpenCode's `integration.ts` selects that first connection;
+`model-resolver.ts` gives its credential priority over configured API-key settings. This confirms a
+saved-account precedence obstacle to using the supplied runtime key, not a proven key-value mismatch
+or the exact historical responder behind the stored 401. The host returned 403 for the
+credential-value read. That refusal was not bypassed, no credential values were returned or copied,
+and the unknown saved account was not altered or removed.
+
+No correction or further prompt was applied. Using the existing native provider with only the
+environment connection would require an explicitly approved saved-account change. A separate
+environment-only native provider alias could preserve that account, but changes provider identity
+and has not been approved or implemented. The existing README already documents saved-account
+precedence; there is no demonstrated Compose wiring fix to record as working.
+
+Sanitised diagnosis is retained at `/tmp/opencode/live-activity-host-diagnosis.json`. Own-host
+`docker compose down` removed its containers and network without `-v`, preserving all three named
+volumes and the workspace. The other acceptance containers remained stopped. Total real counts
+remain **one session / one prompt**; the conditionally authorised additional prompt is unused. Task
+3.2 and shared gate 4.1 remain unchecked.
+
+Independent Terra review found no material findings in this diagnosis record. Affected formatting,
+diff checks and all three strict change validations passed; product files remain identical to
+native-tested `1c9a48f`. No release approval is implied.
