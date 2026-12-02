@@ -58,6 +58,17 @@ and **Specs**.
 **Work Status.** See the current session's linked change, session activity and task progress. Choose
 **Open** to review the change on the board.
 
+## Windows multiline Goals
+
+Multiline Goals use recognised stock npm plain-Node launchers (cmd-shim 6.0.3 and the pinned 9.0.2
+template) or standalone OpenSpec. Custom or changed batch launchers keep secure execution handling
+and may reject line breaks. The extension does not flatten Goals or retry creation.
+
+If a launcher is rejected before OpenSpec starts, keep the draft and use a recognised standard npm
+launcher, standalone OpenSpec, or deliberately submit a single-line Goal. To report the limitation,
+open **Settings > About > OpenChamber OpenSpec extension on GitHub > Issues**. Include the error's
+diagnostic summary only. Do not include your Goal, project paths, environment or secrets.
+
 ## Contribute
 
 Use Node 22.20+, npm and OpenSpec. Run `npm ci`, `npx playwright install chromium`, then

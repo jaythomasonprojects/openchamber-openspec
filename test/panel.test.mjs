@@ -521,6 +521,8 @@ function hostHtml(status = false) {
             else if (createReply === "bad-success") send({ root: "wrong-root", change: body.name });
             else if (createReply === "bad-error") send({ error: null }, 500);
             else if (createReply === "known-error") send({ error: { code: "BAD_GOAL", message: "Known rejection" } }, 400);
+            else if (createReply === "unsupported-launcher") send({ error: { code: "CLI_UNSUPPORTED_LAUNCHER",
+              message: "This Windows launcher cannot safely pass a multiline Goal. OpenSpec was not started for this attempt. Use a recognised standard npm launcher or standalone OpenSpec, or deliberately submit a single-line Goal. Report this limitation via Settings > About > OpenChamber OpenSpec extension on GitHub > Issues. code=CLI_UNSUPPORTED_LAUNCHER reason=unsupported-multiline" } }, 422);
             else if (unknownCreate) send({ error: { code: "CLI_TIMEOUT", message: "Write outcome unknown", outcome: "unknown" } }, 504);
             else send({ root, change: body.name });
           };
@@ -932,6 +934,13 @@ test("board card labels fit an ordered prefix with passive counts and full label
     assert.equal(await panel.locator("[popover], .area-popover").count(), 0);
     assert.equal((await card.boundingBox()).height, height);
     await card.getByRole("button", { name: "first-change", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await card
+        .getByRole("button", { name: "More", exact: true })
+        .evaluate((node) => node === document.activeElement),
+      true,
+    );
     await page.keyboard.press("Tab");
     assert.equal(
       await card
@@ -1391,7 +1400,25 @@ for (const surface of ["card", "detail"])
         const before = await page.evaluate(
           () => __requests.filter((r) => ["compose", "start-session"].includes(r.path)).length,
         );
-        if (replacement === "session") await page.evaluate(() => __session("replacement"));
+        if (replacement === "session") {
+          await selection.evaluate(() => {
+            window.__sessionDelivered = new Promise((resolve) => {
+              const delivered = (event) => {
+                if (
+                  event.data?.channel === "openchamber.sdk" &&
+                  event.data.type === "session" &&
+                  event.data.payload.session?.id === "replacement"
+                ) {
+                  window.removeEventListener("message", delivered);
+                  resolve();
+                }
+              };
+              window.addEventListener("message", delivered);
+            });
+          });
+          await page.evaluate(() => __session("replacement"));
+          await panel.locator("body").evaluate(() => window.__sessionDelivered);
+        }
         if (replacement === "stage") {
           await page.evaluate(() => __stage("first-change", "complete"));
           await panel
@@ -1418,11 +1445,14 @@ for (const surface of ["card", "detail"])
             () =>
               new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
           );
-        assert.equal(
+        assert.deepEqual(
           await page.evaluate(
-            () => __requests.filter((r) => ["compose", "start-session"].includes(r.path)).length,
+            (before) =>
+              __requests.filter((r) => ["compose", "start-session"].includes(r.path)).slice(before),
+            before,
           ),
-          before,
+          [],
+          `${surface}: ${replacement} replacement must not dispatch a retained selection`,
         );
       }
     });
@@ -9408,6 +9438,53 @@ test("creation no-match reconciliation permits only explicit resubmission and kn
     assert.equal(
       await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
       true,
+    );
+    await page.close();
+  });
+});
+
+test("unsupported launcher uses the persistent error toast and retains its editable draft without reconciliation or retry", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "New change" }).click();
+    await panel.getByLabel("Change name", { exact: true }).fill("launcher-rejected");
+    const goal = "private-goal\nprivate-token & > file";
+    await panel.getByRole("dialog").getByLabel("Goal").fill(goal);
+    const reads = await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length);
+    await page.evaluate(() => __createReply("unsupported-launcher", false));
+    await panel.getByRole("button", { name: "Create", exact: true }).click();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && /CLI_UNSUPPORTED_LAUNCHER/.test(r.body.message)),
+    );
+    const toast = await page.evaluate(
+      () => __requests.filter((r) => r.path === "toast").at(-1).body,
+    );
+    assert.equal(toast.kind, "error");
+    assert.equal(toast.persistent, true);
+    assert.match(toast.message, /not started/);
+    assert.match(toast.message, /standard npm launcher or standalone OpenSpec/);
+    assert.match(toast.message, /single-line Goal/);
+    assert.match(toast.message, /Settings > About.*GitHub > Issues/);
+    assert.doesNotMatch(toast.message, /private-|launcher-rejected/);
+    assert.equal(await panel.getByRole("dialog").getByLabel("Goal").inputValue(), goal);
+    assert.equal(
+      await panel.getByLabel("Change name", { exact: true }).inputValue(),
+      "launcher-rejected",
+    );
+    assert.equal(
+      await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(await panel.getByRole("button", { name: /Retry read|Inspect change/ }).count(), 0);
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      reads,
     );
     await page.close();
   });

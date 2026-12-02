@@ -1,17 +1,43 @@
 import spawn from "cross-spawn";
+import { spawn as nativeSpawn } from "node:child_process";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveOpenSpecLaunch } from "../../service/main.js";
 
-export function runFixtureCommand(command, args, { cwd, env, timeoutMs = 30_000 } = {}) {
+export async function runFixtureCommand(command, args, { cwd, env, timeoutMs = 30_000 } = {}) {
+  const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
+  let resolutionTimer;
+  const launch = await Promise.race([
+    resolveOpenSpecLaunch(cwd ?? process.cwd(), command, args, env),
+    new Promise((_, reject) => {
+      if (timeoutMs > 0)
+        resolutionTimer = setTimeout(
+          () =>
+            reject(
+              Object.assign(new Error(`${command}: fixture resolution timed out`), {
+                code: "ETIMEDOUT",
+              }),
+            ),
+          timeoutMs,
+        );
+    }),
+  ]).finally(() => clearTimeout(resolutionTimer));
+  if (Date.now() >= deadline)
+    throw Object.assign(new Error(`${command}: fixture resolution timed out`), {
+      code: "ETIMEDOUT",
+    });
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const child = (launch.native ? nativeSpawn : spawn)(launch.command, launch.args, {
       cwd,
-      env,
+      env: launch.env,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
-    const timer = timeoutMs > 0 ? setTimeout(() => child.kill("SIGKILL"), timeoutMs) : undefined;
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => child.kill("SIGKILL"), Math.max(0, deadline - Date.now()))
+        : undefined;
     const output = { stdout: [], stderr: [] };
     const size = { stdout: 0, stderr: 0 };
     let fault;

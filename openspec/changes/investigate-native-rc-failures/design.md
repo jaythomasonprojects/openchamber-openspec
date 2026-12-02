@@ -42,11 +42,11 @@ toasts and URL opening, so no new reporting capability is needed.
 Keep the boundary in `src/service/cli.ts`. Match the complete wrapper text against two literal,
 versioned npm Node templates:
 
-- `npm-node-legacy`: cmd-shim 6.0.3's plain Node wrapper, with .JS removal from PATHEXT inside the
-  PATH-interpreter branch.
-- `npm-node-current`: the inspected current cmd-shim plain Node wrapper, with .JS removal from
-  PATHEXT on the final invocation. Pin its exact upstream revision and template specimen during
-  implementation, not a moving branch.
+- `npm-node-legacy`: cmd-shim 6.0.3, upstream revision `6283211cbd16527bbd575f6d1ce12b92333d696b`,
+  plain Node wrapper, with .JS removal from PATHEXT inside the PATH-interpreter branch.
+- `npm-node-current`: cmd-shim 9.0.2, inspected upstream revision
+  `7667c245e7d9259b5f88b77fb71b497ffcc26976`, plain Node wrapper, with .JS removal from PATHEXT on
+  the final invocation.
 
 Capture the relative entry path only in the template's designated target position. Require every
 other byte to match, allowing only LF/CRLF line-ending normalisation and the template's documented

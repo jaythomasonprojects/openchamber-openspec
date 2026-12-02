@@ -2,7 +2,7 @@ import { createOpenSpecService } from "./service/http.js";
 import { createServiceHost, type JsonValue } from "@openchamber/sdk";
 
 export { createOpenSpecService } from "./service/http.js";
-export { runOpenSpec } from "./service/cli.js";
+export { runOpenSpec, resolveOpenSpecLaunch, resolveWindowsCommand } from "./service/cli.js";
 
 export function createHostedService(env: NodeJS.ProcessEnv = process.env) {
   const token = env.OPENCHAMBER_SERVICE_TOKEN;

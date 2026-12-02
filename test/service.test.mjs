@@ -14,10 +14,18 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
+import fsPromises from "node:fs/promises";
+import childProcess from "node:child_process";
+import { parse as parseYaml } from "yaml";
 import { parseManifestJson } from "@openchamber/sdk/schemas";
-import { createOpenSpecService, runOpenSpec } from "../service/main.js";
+import {
+  createOpenSpecService,
+  runOpenSpec,
+  resolveWindowsCommand,
+  resolveOpenSpecLaunch,
+} from "../service/main.js";
 import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
 const tempDirectory = await realpath(tmpdir());
 
@@ -2149,15 +2157,19 @@ test("CLI launches installed OpenSpec with intact arguments in a project path wi
     } else if (process.env.OPENSPEC_TEST_INSTALL === "standalone") {
       assert.equal(version.value.install.scope, "standalone");
     }
-    const goal = 'Support "Windows" & macOS with 日本語';
-    const created = await runOpenSpec(root, ["new", "change", "native-launch", "--goal", goal]);
-    assert.equal(created.ok, true, JSON.stringify(created));
-    assert.equal(created.value.change.id, "native-launch");
-    const metadata = await readFile(
-      join(root, "openspec", "changes", "native-launch", ".openspec.yaml"),
-      "utf8",
-    );
-    assert.equal(metadata.includes(goal), true, metadata);
+    for (const [index, newline] of ["\n", "\r\n"].entries()) {
+      const sentinel = join(root, "injected.txt");
+      const goal = `Support "Windows" & macOS with 日本語${newline}& echo injected > "${sentinel}"${newline}%PATH% !COMSPEC! ^ | < >`;
+      const name = `native-launch-${index}`;
+      const created = await runOpenSpec(root, ["new", "change", name, "--goal", goal]);
+      assert.equal(created.ok, true, JSON.stringify(created));
+      assert.equal(created.value.change.id, name);
+      const metadata = parseYaml(
+        await readFile(join(root, "openspec", "changes", name, ".openspec.yaml"), "utf8"),
+      );
+      assert.equal(metadata.goal, goal);
+      assert.equal((await readdir(root)).includes("injected.txt"), false);
+    }
     const context = await runOpenSpec(root, ["context"]);
     assert.equal(context.ok, true, JSON.stringify(context));
     assert.equal(context.value.root.path, root);
@@ -2165,6 +2177,380 @@ test("CLI launches installed OpenSpec with intact arguments in a project path wi
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// Plain #!/usr/bin/env node specimens from npm/cmd-shim:
+// v6.0.3, 6283211cbd16527bbd575f6d1ce12b92333d696b;
+// v9.0.2 source, 7667c245e7d9259b5f88b77fb71b497ffcc26976.
+function npmNodeShim(target, current = false) {
+  return `@ECHO off
+GOTO start
+:find_dp0
+SET dp0=%~dp0
+EXIT /b
+:start
+SETLOCAL
+CALL :find_dp0
+
+IF EXIST "%dp0%\\node.exe" (
+  SET "_prog=%dp0%\\node.exe"
+) ELSE (
+  SET "_prog=node"
+${current ? "" : "  SET PATHEXT=%PATHEXT:;.JS;=;%\n"})
+
+endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ${current ? "set PATHEXT=%PATHEXT:;.JS;=;% & " : ""}"%_prog%"  "%dp0%\\${target}" %*
+`;
+}
+
+test("CLI recognised npm templates preserve literal multiline arguments and child environment", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec npm & "));
+  const saved = { ...process.env };
+  try {
+    const bin = join(root, "node_modules", "@fission-ai", "openspec", "bin");
+    await mkdir(bin, { recursive: true });
+    await writeFile(
+      join(bin, "..", "package.json"),
+      JSON.stringify({
+        name: "@fission-ai/openspec",
+        version: "2.3.0",
+        bin: { openspec: "bin/openspec.js" },
+      }),
+    );
+    await writeFile(
+      join(bin, "openspec.js"),
+      "#!/usr/bin/env node\nconsole.log(JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),pathExt:process.env.PATHEXT}));\n",
+    );
+    // A real native process exercises product argument transport even on Linux.
+    await fsPromises.copyFile(process.execPath, join(root, "node.exe"));
+    await chmod(join(root, "node.exe"), 0o700);
+    const wrapper = join(root, "openspec.cmd");
+    for (const current of [false, true]) {
+      for (const newline of ["\n", "\r\n"]) {
+        await writeFile(
+          wrapper,
+          npmNodeShim("node_modules\\@fission-ai\\openspec\\bin\\openspec.js", current).replaceAll(
+            "\n",
+            newline,
+          ),
+        );
+        const goal = `日本語 "quotes"${newline}& echo injected > injected.txt${newline}%PATH% !secret! ^ | < >`;
+        const result = await runOpenSpec(root, ["--goal", goal], 2000, {
+          binary: wrapper,
+          platform: "win32",
+          env: { ...process.env, PATHEXT: ".COM;.JS;.EXE;.CMD" },
+        });
+        assert.equal(result.ok, true, JSON.stringify(result));
+        assert.deepEqual(result.value.args, ["--goal", goal, "--json"]);
+        assert.equal(result.value.cwd, root);
+        assert.equal(result.value.pathExt, current ? ".COM;.EXE;.CMD " : ".COM;.JS;.EXE;.CMD");
+        assert.equal((await readdir(root)).includes("injected.txt"), false);
+      }
+    }
+    assert.ok(
+      JSON.stringify({ ...process.env }) === JSON.stringify(saved),
+      "launcher resolution must not mutate the service environment",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI Windows selection honours cwd PATH casing entries PATHEXT and extensionless fallback", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-selection-"));
+  const originalCwd = process.cwd();
+  try {
+    const cwd = join(root, "project");
+    const path = join(cwd, "relative bin");
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, "openspec.EXE"), "");
+    await writeFile(join(path, "openspec.CMD"), "");
+    const env = {
+      PATH: join(root, "wrong"),
+      Path: `"relative bin";;missing`,
+      PATHEXT: ".CMD;.EXE",
+    };
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(path, "openspec.CMD"));
+    await writeFile(join(cwd, "openspec.EXE"), "");
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(cwd, "openspec.EXE"));
+    assert.equal(
+      await resolveWindowsCommand("relative bin/openspec", cwd, env),
+      join(path, "openspec.CMD"),
+    );
+    assert.equal(
+      await resolveWindowsCommand(join(path, "openspec.EXE"), cwd, env),
+      join(path, "openspec.EXE"),
+    );
+    await writeFile(join(cwd, "openspec"), "");
+    await rm(join(cwd, "openspec.EXE"));
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(path, "openspec.CMD"));
+    await rm(join(path, "openspec.CMD"));
+    await rm(join(path, "openspec.EXE"));
+    assert.equal(await resolveWindowsCommand("openspec", cwd, env), join(cwd, "openspec"));
+    assert.equal(process.cwd(), originalCwd);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI npm qualification checks global local linked identity and exact wrapper interpreter semantics", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-qualification-"));
+  try {
+    const packageRoot = join(root, "package");
+    const entry = join(packageRoot, "bin", "openspec.js");
+    const metadata = join(packageRoot, "package.json");
+    await mkdir(join(packageRoot, "bin"), { recursive: true });
+    const packageData = {
+      name: "@fission-ai/openspec",
+      version: "2.3.0",
+      bin: { openspec: "bin/openspec.js" },
+    };
+    const source = "#!/usr/bin/env node\nconsole.log('{}');\n";
+    await writeFile(metadata, JSON.stringify(packageData));
+    await writeFile(entry, source);
+    const interpreterDir = join(root, "interpreters");
+    await mkdir(interpreterDir);
+    await writeFile(join(interpreterDir, "node.EXE"), "");
+    await writeFile(join(interpreterDir, "node.JS"), "");
+    await mkdir(join(root, "different-interpreter"));
+    await writeFile(join(root, "different-interpreter", "node.EXE"), "");
+    const env = { Path: interpreterDir, PATHEXT: ".COM;.JS;.EXE;.CMD" };
+    for (const layout of ["global", "local", "linked"]) {
+      const prefix = join(root, layout);
+      const shimDir = layout === "local" ? join(prefix, "node_modules", ".bin") : prefix;
+      const installed = join(prefix, "node_modules", "@fission-ai", "openspec");
+      await mkdir(shimDir, { recursive: true });
+      await mkdir(join(prefix, "node_modules", "@fission-ai"), { recursive: true });
+      if (layout === "linked") await symlink(packageRoot, installed, "junction");
+      else await fsPromises.cp(packageRoot, installed, { recursive: true });
+      const target = relative(shimDir, join(installed, "bin", "openspec.js")).replaceAll("/", "\\");
+      const wrapper = join(shimDir, "openspec.cmd");
+      const qualify = () => resolveOpenSpecLaunch(root, wrapper, ["literal\nvalue"], env, "win32");
+      await writeFile(wrapper, npmNodeShim(target));
+      let launch = await qualify();
+      assert.equal(
+        launch.native,
+        false,
+        "legacy endLocal restores .JS, so earlier node.JS prevents qualification",
+      );
+      assert.equal(launch.interpreter, "path");
+      const validVersionRejection = await runOpenSpec(
+        root,
+        ["private-goal\nprivate-secret"],
+        1000,
+        {
+          binary: wrapper,
+          platform: "win32",
+          env,
+        },
+      );
+      assert.equal(validVersionRejection.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+      assert.match(validVersionRejection.error.message, /openspec=2\.3\.0(?:\s|$)/);
+      await writeFile(wrapper, npmNodeShim(target, true));
+      launch = await qualify();
+      assert.equal(launch.native, true, layout);
+      assert.equal(launch.command, join(interpreterDir, "node.EXE"));
+      assert.equal(launch.env.PATHEXT, ".COM;.EXE;.CMD ");
+      assert.equal(env.PATHEXT, ".COM;.JS;.EXE;.CMD");
+      for (const ambiguousEnv of [
+        { ...env, PATH: join(root, "different-interpreter") },
+        { ...env, PathExt: ".EXE;.JS;.CMD" },
+      ]) {
+        assert.equal(
+          (await resolveOpenSpecLaunch(root, wrapper, [], ambiguousEnv, "win32")).native,
+          false,
+          "duplicate PATH/PATHEXT casing retains the original child-environment semantics",
+        );
+      }
+      await writeFile(join(shimDir, "node.exe"), "");
+      for (const current of [false, true]) {
+        await writeFile(wrapper, npmNodeShim(target, current).trimEnd());
+        launch = await qualify();
+        assert.equal(launch.native, true);
+        assert.equal(launch.command, join(shimDir, "node.exe"));
+        assert.equal(launch.env.PATHEXT, current ? ".COM;.EXE;.CMD " : env.PATHEXT);
+      }
+      for (const changed of [
+        npmNodeShim(target, true) + "echo private-wrapper\n",
+        npmNodeShim(target, true).replace('SET "_prog=node"', 'SET "_prog=other"'),
+        npmNodeShim(target, true).replace('"%_prog%"  ', '"%_prog%" --flag '),
+        npmNodeShim(target, true).replace("SETLOCAL", "SET private=value\nSETLOCAL"),
+      ]) {
+        await writeFile(wrapper, changed);
+        assert.equal((await qualify()).native, false, "wrapper edits retain secure fallback");
+      }
+      await writeFile(wrapper, npmNodeShim(target, true));
+      const installedMetadata = join(installed, "package.json");
+      const installedEntry = join(installed, "bin", "openspec.js");
+      for (const invalid of [
+        { ...packageData, name: "other" },
+        { ...packageData, bin: { openspec: "other.js" } },
+        { ...packageData, bin: "bin/openspec.js" },
+      ]) {
+        await writeFile(installedMetadata, JSON.stringify(invalid));
+        assert.equal((await qualify()).native, false);
+      }
+      await writeFile(installedMetadata, JSON.stringify(packageData));
+      await writeFile(installedEntry, "#!/usr/bin/env node --flag\n");
+      assert.equal((await qualify()).native, false, "non-plain shebang is not bypassed");
+      await writeFile(installedEntry, source);
+      await writeFile(
+        installedMetadata,
+        JSON.stringify({ ...packageData, version: "../../private-secret" }),
+      );
+      await rm(join(shimDir, "node.exe"));
+      await writeFile(wrapper, npmNodeShim(target));
+      const rejected = await runOpenSpec(root, ["private-goal\nprivate-secret"], 1000, {
+        binary: wrapper,
+        platform: "win32",
+        env,
+      });
+      assert.equal(rejected.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+      assert.match(rejected.error.message, /openspec=unknown/);
+      assert.doesNotMatch(JSON.stringify(rejected), /private-|packageRoot|\.cmd|\.js/i);
+      await writeFile(installedMetadata, JSON.stringify(packageData));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI npm command qualification retains cross-spawn service PATHEXT selection", async () => {
+  const root = await mkdtemp(join(tempDirectory, "openspec-command-parity-"));
+  const saved = process.env.PATHEXT;
+  try {
+    process.env.PATHEXT = ".EXE;.CMD";
+    await writeFile(join(root, "openspec.EXE"), "");
+    await writeFile(
+      join(root, "openspec.CMD"),
+      npmNodeShim("node_modules\\@fission-ai\\openspec\\bin\\openspec.js", true),
+    );
+    const env = { Path: root, PATHEXT: ".CMD;.EXE" };
+    const launch = await resolveOpenSpecLaunch(root, "openspec", [], env, "win32");
+    assert.equal(launch.native, false);
+    assert.equal(
+      launch.template,
+      "not-batch",
+      "service PATHEXT selects the standalone EXE before the supplied environment's CMD",
+    );
+    assert.equal(launch.command, "openspec");
+  } finally {
+    if (saved === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = saved;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI unsupported pre-spawn rejection survives creation adapter and HTTP but code strings do not", async (t) => {
+  const root = await mockProject("openspec-private-sentinel-");
+  const wrapper = join(root, "private-token.cmd");
+  await writeFile(wrapper, "@echo off\nREM private-wrapper-secret\n");
+  const spawnMock = t.mock.method(childProcess, "spawn", () => {
+    throw new Error("Unsupported multiline transport must not spawn");
+  });
+  try {
+    const rejection = await runOpenSpec(root, ["--goal", "private-goal\nprivate-secret"], 1000, {
+      binary: wrapper,
+      platform: "win32",
+      env: { Path: "private-env", PATHEXT: ".CMD" },
+    });
+    assert.equal(rejection.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+    assert.match(rejection.error.message, /OpenSpec was not started/);
+    assert.match(rejection.error.message, /Settings > About/);
+    assert.match(
+      rejection.error.message,
+      /wrapper=unrecognised interpreter=unknown openspec=unknown/,
+    );
+    assert.doesNotMatch(JSON.stringify(rejection), /private-|sha256|hash|REM |\.cmd/);
+    for (const trusted of [true, false]) {
+      let writes = 0;
+      await withService(
+        async (url) => {
+          const response = await fetch(`${url}/create`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory: root,
+              expectedRoot: root,
+              name: "safe-name",
+              goal: "private-goal\nprivate-secret",
+            }),
+          });
+          const result = await response.json();
+          assert.equal(response.status, 422);
+          assert.equal(result.error.code, "CLI_UNSUPPORTED_LAUNCHER");
+          assert.equal(result.error.outcome, trusted ? undefined : "unknown");
+          assert.equal(writes, 1);
+          assert.doesNotMatch(JSON.stringify(result), /private-|\.cmd/);
+        },
+        async (_directory, args) => {
+          if (args[0] === "context") return { ok: true, value: { root: { path: root } } };
+          writes++;
+          return trusted ? rejection : JSON.parse(JSON.stringify(rejection));
+        },
+      );
+    }
+    assert.equal(spawnMock.mock.callCount(), 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test(
+  "CLI resolution deadline settles held filesystem work and late success or failure cannot spawn",
+  { timeout: 2000 },
+  async (t) => {
+    const root = await mkdtemp(join(tempDirectory, "openspec-resolution-deadline-"));
+    try {
+      for (const rejectLate of [false, true]) {
+        let release;
+        let started;
+        const entered = new Promise((resolve) => (started = resolve));
+        const held = new Promise((resolve, reject) => {
+          release = () =>
+            rejectLate
+              ? reject(new Error("late failure"))
+              : resolve({ isFile: () => true, size: 0 });
+        });
+        const mock = t.mock.method(fsPromises, "stat", () => {
+          started();
+          return held;
+        });
+        const readMock = t.mock.method(fsPromises, "readFile", async () => "@echo off\n");
+        const spawnMock = t.mock.method(childProcess, "spawn", () => {
+          throw new Error("Late resolution must not spawn");
+        });
+        const operation = runOpenSpec(root, ["version"], 40, {
+          binary: join(root, "openspec.cmd"),
+          platform: "win32",
+        });
+        await entered;
+        let watchdog;
+        const result = await Promise.race([
+          operation,
+          new Promise((resolve) => {
+            watchdog = setTimeout(() => resolve(undefined), 500);
+          }),
+        ]);
+        clearTimeout(watchdog);
+        release();
+        await new Promise((resolve) => setImmediate(resolve));
+        const spawns = spawnMock.mock.callCount();
+        mock.mock.restore();
+        readMock.mock.restore();
+        spawnMock.mock.restore();
+        assert.ok(result, "request must settle before held filesystem work is released");
+        assert.equal(result.error.code, "CLI_TIMEOUT");
+        assert.equal(
+          spawns,
+          0,
+          `late ${rejectLate ? "rejection" : "success"} must not attempt a process launch`,
+        );
+        assert.deepEqual(await readdir(root), []);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("CLI preserves argument boundaries and distinguishes launch and operation failures", async () => {
   const root = await mkdtemp(join(tempDirectory, "openspec arguments & "));
@@ -3095,7 +3481,13 @@ test("creation stays in the validated registered store when its pointer changes"
 test("creation distinguishes local rejection from outcomes after dispatch", async () => {
   const root = await mockProject("openspec-outcome-");
   try {
-    for (const outcome of ["transport", "malformed", "unexpected"]) {
+    const script = join(root, "launched-cli");
+    await writeFile(
+      script,
+      '#!/usr/bin/env node\nconsole.log(JSON.stringify({ status: [{ message: "CLI_UNSUPPORTED_LAUNCHER" }] })); process.exitCode = 2;\n',
+    );
+    await chmod(script, 0o700);
+    for (const outcome of ["transport", "malformed", "unexpected", "launched"]) {
       const calls = [];
       await withService(
         async (url) => {
@@ -3121,6 +3513,7 @@ test("creation distinguishes local rejection from outcomes after dispatch", asyn
         async (_directory, args) => {
           calls.push(args[0]);
           if (args[0] === "context") return { ok: true, value: { root: { path: root } } };
+          if (outcome === "launched") return runOpenSpec(root, args, 2000, { binary: script });
           if (outcome === "transport")
             return {
               ok: false,
