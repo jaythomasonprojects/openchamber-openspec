@@ -2,7 +2,7 @@
 
 ## 1. Stabilise the existing panel test
 
-- [ ] 1.1 At the panel/fake-SDK seam in the existing Project tab test, wait for both initial fixture
+- [x] 1.1 At the panel/fake-SDK seam in the existing Project tab test, wait for both initial fixture
       requests before capturing the baseline in all six cases, assert the baseline is two, and
       retain the final no-extra-read assertion and held-config interactions. Before editing, confirm
       the recorded forced-order failure is the expected zero-to-two baseline race using the evidence
