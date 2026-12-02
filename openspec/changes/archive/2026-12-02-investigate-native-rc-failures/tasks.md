@@ -66,7 +66,7 @@
 
 ## 4. Single integrated release gate
 
-- [ ] 4.1 Against one consolidated, reviewed candidate containing this change,
+- [x] 4.1 Against one consolidated, reviewed candidate containing this change,
       `allow-changes-without-a-goal` and `standardise-release-feature-flags`, run the release gate
       once: `npm run check`, the required panel/integration/document suites in Chromium, Firefox and
       WebKit, the local CLI 2.0 floor run (including name-only creation), and strict OpenSpec
@@ -367,7 +367,7 @@ sidebar/Expand panel controls. A prepared disposable Ready change has More befor
 unsent Propose composer text preserves existing decisions, establishes a Goal only when absent and
 asks for clarification when unclear. No real session, submitted message or worktree was created.
 Host contribution/chooser/read-only checks and their limits are recorded in
-`../standardise-release-feature-flags/tasks.md`.
+`../2026-12-02-standardise-release-feature-flags/tasks.md`.
 
 The successful paths are recorded in `/tmp/opencode/release-130-host-creation-final.log` and
 `release-130-host-accepted-paths.log`; the original normal-width creation is in
@@ -563,3 +563,26 @@ control without Refresh. Feature-flag task 3.2 is complete; total usage is one s
 prompts. The earlier missing candidate items were a composer-reference fixture error, not an
 established product regression. Product files are unchanged. Shared gate 4.1 remains unchecked
 pending the resulting dev run; accepted historical CI limits are unchanged.
+
+## Completed consolidated gate
+
+Task 4.1 is complete using the retained local/browser/CLI-floor and loopback-host evidence above,
+the completed live activity proof in `../2026-12-02-standardise-release-feature-flags/tasks.md`, and
+the resulting `dev` run
+https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/46818056967, attempt 2.
+That run succeeded on the unchanged released `v1.3.0-rc.3` revision
+`b68b039bfec041979101b5eb9d7b7c1b3ac71240`: both native Windows and macOS jobs passed the installed
+npm launcher, complete suite and independently selected standalone launcher steps. This closes the
+resulting-dev-run requirement after the release commit; it does not change that commit or its tag.
+
+The first rc.3 attempt's macOS `tab selection reuses scoped reads` assertion failed with two reads
+against an expected zero. A bounded controlled check reproduced a test-baseline request-delivery
+race; a temporary readiness barrier passed all six cases. No repository correction was applied. The
+successful unchanged-revision rerun is current CI evidence, not a product-fix claim or proof that
+every intermittent failure is resolved.
+
+The original macOS extra-dispatch cause remains unknown, and pre-fix native Windows product-runner
+rejection was not captured. The accepted historical limits still apply. Firefox and Docker WebKit
+retain their recorded pre-serializer-correction attribution; no new browser or host run is claimed.
+The genuine Windows unsupported-launcher host check remains unavailable on the Linux host, with
+runner/fake-host coverage retained. The release is a prerelease, not stable 1.3.0 acceptance.

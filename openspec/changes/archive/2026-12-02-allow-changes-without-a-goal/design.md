@@ -72,9 +72,10 @@ bounded loopback clear-to-Refresh check cover the unchanged UI boundary.
 ### Share release acceptance
 
 Run focused affected tests during implementation and obtain independent review. The single
-integrated release gate is tracked in `../investigate-native-rc-failures/tasks.md`, section 4. It
-includes acceptance for both changes, the documented CLI 2.0 floor and isolated-host checks; do not
-duplicate full release runs in this worker or mark those gates complete from planning evidence.
+integrated release gate is tracked in `../2026-12-02-investigate-native-rc-failures/tasks.md`,
+section 4. It includes acceptance for both changes, the documented CLI 2.0 floor and isolated-host
+checks; do not duplicate full release runs in this worker or mark those gates complete from planning
+evidence.
 
 ## Risks / Trade-offs
 

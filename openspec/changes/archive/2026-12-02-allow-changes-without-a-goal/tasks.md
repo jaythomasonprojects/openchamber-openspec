@@ -42,10 +42,10 @@
       explicitly attributed to its candidate when their frontend source/bundles are unchanged.
       Preserve historical and live-activity evidence gaps.
 
-Release acceptance is tracked once in `../investigate-native-rc-failures/tasks.md`, section 4,
-against the combined candidate. It includes `npm run check`, Chromium/Firefox/WebKit, CLI 2.0 floor,
-native testing-branch CI and isolated-host checks for both changes. Do not duplicate those full runs
-in this worker or treat this planning checklist as evidence that they passed.
+Release acceptance is tracked once in `../2026-12-02-investigate-native-rc-failures/tasks.md`,
+section 4, against the combined candidate. It includes `npm run check`, Chromium/Firefox/WebKit, CLI
+2.0 floor, native testing-branch CI and isolated-host checks for both changes. Do not duplicate
+those full runs in this worker or treat this planning checklist as evidence that they passed.
 
 ## Focused verification evidence
 
@@ -91,13 +91,13 @@ retained the release coverage limits above. A subsequent `npm run build` reprodu
 reviewed bundle outputs byte-for-byte, confirmed by SHA-256 comparison.
 
 Integrated local release commands and results are recorded in
-`../investigate-native-rc-failures/tasks.md`, under Three-change local release evidence. The CLI 2.0
-floor passes real empty/whitespace scaffold creation. The loopback host also passes name-only and
-whitespace-only creation, adding a Goal later at 620px/300px guest widths, and actual unsent Propose
-missing-goal guidance. At pre-correction candidate `6017f34`, an additional probe of the unchanged
-Goal-clearing path exposed invalid empty-string metadata on CLI 2.0/2.1 and required a release
-decision. The authorised correction and its evidence are recorded below. The consolidated release
-gate is still unchecked, including final native CI and remaining live activity evidence.
+`../2026-12-02-investigate-native-rc-failures/tasks.md`, under Three-change local release evidence.
+The CLI 2.0 floor passes real empty/whitespace scaffold creation. The loopback host also passes
+name-only and whitespace-only creation, adding a Goal later at 620px/300px guest widths, and actual
+unsent Propose missing-goal guidance. At pre-correction candidate `6017f34`, an additional probe of
+the unchanged Goal-clearing path exposed invalid empty-string metadata on CLI 2.0/2.1 and required a
+release decision. The authorised correction and its evidence are recorded below. The consolidated
+release gate is still unchecked, including final native CI and remaining live activity evidence.
 
 ## Authorised cleared Goal compatibility evidence
 
@@ -127,7 +127,7 @@ successful later non-empty editing. The bounded transcript is
 sanitised request/result details, not user paths or content.
 
 The intended empty-field behaviour is already specified by
-`../../specs/change-metadata-editing/spec.md`, including trimmed Enter/blur saves and the empty
+`../../../specs/change-metadata-editing/spec.md`, including trimmed Enter/blur saves and the empty
 placeholder. No capability requirement was reduced or added. The proposal/design were extended
 before implementation following explicit authorisation; the editing UI, generation and prompts
 remain unchanged.
@@ -193,8 +193,8 @@ Independent `openai/gpt-6.1-terra` source and final proof reviews found no mater
 corrected scope. The review confirmed the red/green evidence, valid absent-key representation,
 preserved metadata, real CLI reads and host correction. The unchanged frontend retains explicitly
 attributed prior Firefox/WebKit coverage; corrected backend/full-gate evidence and remaining release
-limits are recorded in `../investigate-native-rc-failures/tasks.md`. No historical native or live
-activity task was marked complete.
+limits are recorded in `../2026-12-02-investigate-native-rc-failures/tasks.md`. No historical native
+or live activity task was marked complete.
 
 The complete corrected source candidate `1c9a48f7f47169a30dd2d674a71873457a260286` also passed final
 Windows/macOS CI at exact tested SHA `c3a6ef87983cbb7e6ddcc95bafc91ee1acba5bfb` (temporary push
@@ -203,4 +203,5 @@ Each complete suite passed 286 tests with 53 named feature-disabled skips, inclu
 cleared-Goal subtests and active optional-goal/context/uncertainty cases. Independent npm and
 standalone product-launcher steps each passed 1/1 on both platforms. Consolidated job URLs,
 coverage/cleanup, exact source correspondence and remaining release evidence gaps are recorded once
-in `../investigate-native-rc-failures/tasks.md`, under Final three-change native acceptance.
+in `../2026-12-02-investigate-native-rc-failures/tasks.md`, under Final three-change native
+acceptance.

@@ -123,10 +123,10 @@ implementations.
 The main checkout fast-forwarded to `ef8109243714a87f399ca13755a01209c12eb831` and regenerated all
 three bundles from combined source. Consolidated commands, versions, bundle hashes, browser totals,
 CLI floor and failure/replacement details are recorded once in
-`../investigate-native-rc-failures/tasks.md`, under Three-change local release evidence. Chromium's
-full check passed 284 tests with 53 named feature skips; Firefox and Docker WebKit each passed 184
-with 53 skips. The isolated global npm CLI 2.0 floor passed 90 with two Work Status subtest skips.
-All three strict change validations passed.
+`../2026-12-02-investigate-native-rc-failures/tasks.md`, under Three-change local release evidence.
+Chromium's full check passed 284 tests with 53 named feature skips; Firefox and Docker WebKit each
+passed 184 with 53 skips. The isolated global npm CLI 2.0 floor passed 90 with two Work Status
+subtest skips. All three strict change validations passed.
 
 The passwordless loopback development host was rebuilt with the host UID/GID and inspected before
 use. It exposed only `127.0.0.1:57124`, with OpenChamber 2.7.3, Node 24.23.0 and OpenSpec 2.0.0.
@@ -178,7 +178,7 @@ activity/session-link cases and both integration parents passed with all three f
 Disabled-feature skips remain 17 Project authoring, 34 Work Status panel and two Work Status
 integration subtests, not enabled-feature acceptance. Exact job URLs, cleanup and product-launcher
 coverage, versions, logs, restored-trigger correspondence and owned remote-branch deletion are
-recorded in `../investigate-native-rc-failures/tasks.md`, under Final three-change native
+recorded in `../2026-12-02-investigate-native-rc-failures/tasks.md`, under Final three-change native
 acceptance. Strict validation was repeated after this evidence update.
 
 Task 3.2 remains unchecked for the separate live eligible activity evidence gap. The shared release
