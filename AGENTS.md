@@ -119,8 +119,8 @@
 
 ## Releasing
 
-- Land changes on `dev` first. `main` only fast-forwards to `dev`, because users install the default
-  branch and must get the latest release.
+- Land changes on `dev` first. Release candidates stay on `dev`; `main` retains the stable release.
+  Promote `main` only for an explicitly approved stable release, by fast-forwarding it to `dev`.
 - Release from a clean, committed `dev` with locked dependencies, the CLI version tested by
   `.github/workflows/verify.yml`, and a passing local CLI 2.0 floor run. Release forward rather than
   backfilling tags or Releases.
@@ -132,7 +132,8 @@
   commit.
 - Label merged PRs using `.github/release.yml`. Write `highlights.md` outside the checkout with what
   is new, what comes next, and the roadmap issue link.
-- After push approval: `git push --atomic origin dev dev:main vX.Y.Z`. `dev:main` fast-forwards
+- After push approval, release candidates use `git push --atomic origin dev vX.Y.Z-rc.N`. Approved
+  stable releases use `git push --atomic origin dev dev:main vX.Y.Z`; `dev:main` fast-forwards
   `main` to the version commit, and the push fails as a whole if it cannot. After Release approval:
   `gh release create vX.Y.Z --verify-tag --generate-notes --notes-file /path/to/highlights.md`. Add
   `--prerelease` for alpha/beta builds and review the published notes.
