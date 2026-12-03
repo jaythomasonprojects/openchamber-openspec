@@ -6,7 +6,7 @@ import { chromium, firefox, webkit } from "playwright";
 import { parse as parseYaml } from "yaml";
 import test from "node:test";
 import { createOpenSpecService, runOpenSpec } from "../service/main.js";
-import { fixtureChange, withProjects } from "./helpers/openspec.mjs";
+import { fixtureChange, observeNativeBrowser, withProjects } from "./helpers/openspec.mjs";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
@@ -111,6 +111,7 @@ for (const shared of [false, true])
       );
       let host;
       let browser;
+      let browserDiagnostic;
       const errors = [];
       try {
         const serviceUrl = await listen(service);
@@ -239,7 +240,12 @@ for (const shared of [false, true])
         });
         const hostUrl = await listen(host);
         browser = await browserType.launch({ headless: true });
+        browserDiagnostic = observeNativeBrowser(
+          browser,
+          shared ? "integration-shared" : "integration-local",
+        );
         const page = await browser.newPage();
+        browserDiagnostic.page(page);
         livePage = page;
         page.on("pageerror", (error) => errors.push(error.message));
         await rename(join(directory, "openspec"), join(directory, ".openspec-saved"));
@@ -835,6 +841,7 @@ for (const shared of [false, true])
           `Disposable integration requests: ${JSON.stringify(counts)}; CLI calls: ${cliCalls.length} ${JSON.stringify(commands)}.`,
         );
       } catch (error) {
+        await browserDiagnostic?.failure(error);
         if (livePage && !livePage.isClosed()) {
           t.diagnostic(
             JSON.stringify({
@@ -853,6 +860,11 @@ for (const shared of [false, true])
         }
         throw error;
       } finally {
+        browserDiagnostic?.cleanupStart([
+          ...(browser ? ["browser"] : []),
+          ...(host?.listening ? ["host"] : []),
+          ...(service.listening ? ["service"] : []),
+        ]);
         const cleanup = await Promise.allSettled([
           ...(browser ? [browser.close()] : []),
           ...(host?.listening
@@ -870,6 +882,7 @@ for (const shared of [false, true])
               ]
             : []),
         ]);
+        await browserDiagnostic?.cleanup(cleanup);
         const failures = cleanup.filter((result) => result.status === "rejected");
         if (failures.length) throw new AggregateError(failures.map((result) => result.reason));
       }

@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import { chromium, firefox, webkit } from "playwright";
 import { readFile } from "node:fs/promises";
 import { mkdir } from "node:fs/promises";
+import { observeNativeBrowser } from "./helpers/openspec.mjs";
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
 const browserType = { chromium, firefox, webkit }[browserName];
@@ -95,8 +96,10 @@ async function withDocument(run) {
     write: false,
   });
   const browser = await browserType.launch();
+  const browserDiagnostic = observeNativeBrowser(browser, "document");
   try {
     const page = await browser.newPage();
+    browserDiagnostic.page(page);
     await page.setContent('<!doctype html><div id="root" style="visibility:visible"></div>');
     const html = await readFile(new URL("../panel/index.html", import.meta.url), "utf8");
     await page.addStyleTag({ content: html.match(/<style>([\s\S]*?)<\/style>/)[1] });
@@ -137,8 +140,18 @@ async function withDocument(run) {
         });
     });
     await run(page);
+  } catch (error) {
+    await browserDiagnostic.failure(error);
+    throw error;
   } finally {
-    await browser.close();
+    browserDiagnostic.cleanupStart(["browser"]);
+    try {
+      await browser.close();
+      await browserDiagnostic.cleanup([{ status: "fulfilled" }]);
+    } catch (error) {
+      await browserDiagnostic.cleanup([{ status: "rejected", reason: error }]);
+      throw error;
+    }
   }
 }
 

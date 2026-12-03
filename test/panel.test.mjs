@@ -10,6 +10,7 @@ import { chromium, firefox, webkit } from "playwright";
 import test from "node:test";
 import { build } from "esbuild";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
+import { observeNativeBrowser } from "./helpers/openspec.mjs";
 
 const projectAuthoringDisabled =
   !releaseFeatures.projectAuthoring && "Project authoring is disabled";
@@ -1681,6 +1682,7 @@ async function withPanel(run, diagnosticLabel = "") {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   let browser;
+  let browserDiagnostic;
   const pageErrors = [];
   const observing = process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1" && diagnosticLabel;
   const observed = [];
@@ -1838,10 +1840,12 @@ async function withPanel(run, diagnosticLabel = "") {
   try {
     if (observing) await mkdir(diagnosticRoot, { recursive: true });
     browser = await browserType.launch({ headless: true });
+    browserDiagnostic = observeNativeBrowser(browser, "panel", !!diagnosticLabel);
     await run(
       {
         newPage: async (...args) => {
           const page = await browser.newPage(...args);
+          browserDiagnostic.page(page);
           page.on("pageerror", (error) => pageErrors.push(error.message));
           if (observing) {
             const entry = {
@@ -2026,6 +2030,7 @@ async function withPanel(run, diagnosticLabel = "") {
     );
     if (pageErrors.length) throw new Error(`Browser page error: ${pageErrors.join("; ")}`);
   } catch (error) {
+    await browserDiagnostic?.failure(error);
     if (observing) {
       for (const entry of observed) {
         try {
@@ -2049,12 +2054,14 @@ async function withPanel(run, diagnosticLabel = "") {
         }
       }
     }
+    browserDiagnostic?.cleanupStart([...(browser ? ["browser"] : []), "server"]);
     const cleanup = await Promise.allSettled([
       ...(browser ? [browser.close()] : []),
       new Promise((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       ),
     ]);
+    await browserDiagnostic?.cleanup(cleanup);
     const failures = cleanup.filter((result) => result.status === "rejected");
     if (failures.length) throw new AggregateError(failures.map((result) => result.reason));
   }
