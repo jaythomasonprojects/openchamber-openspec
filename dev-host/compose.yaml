@@ -12,6 +12,7 @@ services:
     environment:
       # Docker needs a wildcard container bind; the published host port stays loopback-only.
       OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN: "true"
+      OPENCHAMBER_UI_PASSWORD: ${DEV_HOST_UI_PASSWORD:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     volumes:
       - ..:/extension:ro

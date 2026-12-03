@@ -85,7 +85,11 @@
 - In **Settings > Extensions**, install the local folder `/extension`. Rebuild the checkout's
   bundles before updating/reinstalling the extension; Docker does not build them.
 - After changing the Dockerfile or its pinned versions, run `docker compose up --build -d`.
-- Publish beyond loopback only with the LAN overlay. Obtain `DEV_HOST_UI_PASSWORD` from the user
+- For local credentials or private phone access, follow `dev-host/README.md`. Collect secrets
+  through the secret tool; keep `dev-host/.env` user-readable only. Never print expanded Compose
+  configuration or container environments. Keep Docker loopback-only for Tailscale Serve and
+  preserve existing routes.
+- For direct LAN publication, use the LAN overlay. Obtain `DEV_HOST_UI_PASSWORD` from the user
   through the secret tool, then run
   `docker compose -f compose.yaml -f compose.lan.yaml up --build -d` with it in the environment.
   Sign in at `http://<host-LAN-address>:57124`. The overlay replaces the loopback port and unsafe
@@ -96,8 +100,9 @@
 
 ## Live-host checks
 
-- Use the passwordless, loopback-only **Development host** for local live checks, including Small
-  Model generation. Treat external-device LAN acceptance separately.
+- Use the loopback-only **Development host** for local live checks, including Small Model
+  generation. It is passwordless unless local credentials configure sign-in. Treat external-device
+  acceptance separately.
 
 - Update/reinstall the extension to pick up checkout changes, then **Disable** and **Enable** it in
   **Settings > Extensions**; confirm **Enabled**. Reloading the iframe does not restart the service.
