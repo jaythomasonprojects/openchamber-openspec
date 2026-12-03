@@ -84,7 +84,7 @@ independent telemetry mutations and failed drafts after settled reconciliation.
 
 ## 6. Integration and documentation
 
-- [ ] 6.1 Revisit `test/integration.test.mjs` for the revised profile and verified skill outcomes.
+- [x] 6.1 Revisit `test/integration.test.mjs` for the revised profile and verified skill outcomes.
       Retain one extra `config list` per skills read, lazy dry-run retention and post-write
       invalidation, with no Apply/Sync listing reload or polling. Pin missing-skill Sync without
       init and absent-root-only setup, preserve scoped documents/workflows and independent race
