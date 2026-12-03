@@ -1,7 +1,7 @@
 import type { HostClient } from "@openchamber/sdk";
-import { mountButton, mountSwitch, mountTextField } from "@openchamber/sdk/ui";
-import { ServiceRequestError, type Client } from "./client.js";
-import { setTooltips } from "./tooltips.js";
+import { mountButton, mountCheckbox, mountSwitch, mountTextField } from "@openchamber/sdk/ui";
+import { ServiceRequestError, type Client, type Scope } from "./client.js";
+import { setTooltips, tooltip } from "./tooltips.js";
 import { createNotifier, fieldLabelRow, mountAlert, mountIconButton } from "./presentation.js";
 import manifest from "../../package.json";
 
@@ -9,7 +9,7 @@ export function mountSettings(
   root: HTMLElement,
   host: HostClient,
   client: Client,
-  callbacks: { setup: () => void },
+  callbacks: { setup: () => void; skillsChanged: (scope: Scope | null) => Promise<void> },
 ) {
   const notify = createNotifier(host);
   const dialog = document.createElement("dialog");
@@ -91,6 +91,142 @@ export function mountSettings(
   let telemetry = true;
   let directory: string | null = null;
   let generation = 0;
+  let scope: Scope | null = null;
+  let savedWorkflows: string[] = [];
+  let selectedWorkflows = new Set<string>();
+  let profileReady = false;
+  let applying = false;
+  const workflowSection = document.createElement("section");
+  workflowSection.className = "settings-workflows section-stack";
+  const workflowTitle = document.createElement("h3");
+  workflowTitle.textContent = "Workflows";
+  const workflowDescription = document.createElement("p");
+  workflowDescription.textContent =
+    "Choose the OpenSpec workflows your agents get. Applies to every project on this OpenChamber server.";
+  const picker = document.createElement("div");
+  picker.className = "workflow-picker";
+  const workflowOptions = [
+    ["propose", "Propose change", "Create proposal, design, and tasks from a request"],
+    ["explore", "Explore ideas", "Investigate a problem before implementation"],
+    ["new", "New change", "Create a new change scaffold quickly"],
+    ["continue", "Continue change", "Create a change's next planning artefact"],
+    ["apply", "Apply tasks", "Implement tasks from the current change"],
+    ["update", "Update change", "Revise the planning artefacts of an existing change"],
+    ["ff", "Fast-forward", "Create all of a change's planning artefacts in one go"],
+    ["sync", "Sync specs", "Sync change artefacts with specs"],
+    ["archive", "Archive change", "Finalise and archive a completed change"],
+    ["bulk-archive", "Bulk archive", "Archive multiple completed changes together"],
+    ["verify", "Verify change", "Run verification checks against a change"],
+    ["onboard", "Onboard", "Guided onboarding flow for OpenSpec"],
+  ] as const;
+  const checkboxes = workflowOptions.map(([id, label, hint]) => {
+    const target = document.createElement("div");
+    picker.append(target);
+    const handle = mountCheckbox(target, {
+      label,
+      checked: false,
+      disabled: true,
+      onChange: (checked) => {
+        if (!profileReady || applying) return;
+        if (checked) selectedWorkflows.add(id);
+        else selectedWorkflows.delete(id);
+        if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
+          selectedWorkflows.add("sync");
+        paintWorkflows();
+      },
+    });
+    return { id, hint, target, handle };
+  });
+  const applyRoot = document.createElement("div");
+  const apply = mountButton(applyRoot, {
+    label: "Apply",
+    size: "sm",
+    disabled: true,
+    onClick: () => {
+      if (profileReady && !applying) void applyWorkflows();
+    },
+  });
+  workflowSection.append(workflowTitle, workflowDescription, picker, applyRoot);
+  function paintWorkflows() {
+    const required = selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive");
+    for (const { id, hint, target, handle } of checkboxes) {
+      handle.update({
+        checked: selectedWorkflows.has(id),
+        disabled: !profileReady || applying || (id === "sync" && required),
+      });
+      tooltip(
+        target.querySelector("button")!,
+        id === "sync" && required ? "Required by Archive" : hint,
+      );
+    }
+    const changed =
+      savedWorkflows.length !== selectedWorkflows.size ||
+      savedWorkflows.some((workflow) => !selectedWorkflows.has(workflow));
+    apply.update({ disabled: !profileReady || applying || !changed, loading: applying });
+  }
+  function acceptProfile(value: Awaited<ReturnType<Client["settingsConfig"]>>) {
+    telemetry = value.enabled;
+    profileReady = value.profile !== null;
+    selectedWorkflows = new Set(value.profile?.workflows ?? []);
+    if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
+      selectedWorkflows.add("sync");
+    savedWorkflows = [...selectedWorkflows];
+    paintWorkflows();
+    if (!profileReady) notify("error", "The OpenSpec workflow profile is unavailable.");
+  }
+  async function applyWorkflows() {
+    if (!directory) return;
+    const capturedDirectory = directory;
+    const capturedScope = scope;
+    const started = generation;
+    const current = () => !disposed && started === generation;
+    applying = true;
+    paintWorkflows();
+    try {
+      const result = await client.workflows(
+        capturedDirectory,
+        [...selectedWorkflows],
+        capturedScope,
+      );
+      if (!current()) return;
+      notify(
+        result.update.status === "failed" ? "error" : "success",
+        result.update.status === "failed"
+          ? `Workflows saved, but skills were not updated: ${result.update.message}`
+          : result.update.status === "skipped"
+            ? "Workflows saved."
+            : "Workflows saved and skills updated.",
+      );
+      profileReady = false;
+      await callbacks.skillsChanged(capturedScope);
+      const observed = await client.settingsConfig(capturedDirectory);
+      if (current()) acceptProfile(observed);
+    } catch (caught) {
+      if (!current()) return;
+      if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
+        profileReady = false;
+        try {
+          const observed = await client.settingsConfig(capturedDirectory);
+          if (!current()) return;
+          acceptProfile(observed);
+          await callbacks.skillsChanged(capturedScope);
+          if (current())
+            notify("info", "The current workflows and skills were read after an uncertain save.");
+        } catch {
+          if (current())
+            notify(
+              "error",
+              "Outcome is unresolved; reopen Settings to read the profile before another attempt.",
+            );
+        }
+      } else {
+        notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
+      }
+    } finally {
+      applying = false;
+      if (!disposed) paintWorkflows();
+    }
+  }
   const telemetrySwitch = mountSwitch(telemetryRoot, {
     label: "OpenSpec telemetry",
     description:
@@ -197,7 +333,7 @@ export function mountSettings(
   closeRoot.querySelector("button")!.setAttribute("aria-label", "Close settings");
   preferences.append(tooltipRoot, telemetryRoot);
   aboutRoot.append(versionTitle, aboutAlert, versions);
-  body.append(project, preferences, aboutRoot);
+  body.append(project, preferences, workflowSection, aboutRoot);
   const actions = document.createElement("footer");
   actions.className = "dialog-actions";
   actions.append(closeRoot);
@@ -230,13 +366,15 @@ export function mountSettings(
       value: directory ? "Loading version…" : "Select a project to read OpenSpec settings.",
     });
     telemetrySwitch.update({ disabled: true });
+    profileReady = false;
+    paintWorkflows();
     if (!directory) return;
     const captured = directory;
-    void client.telemetry(captured).then(
+    void client.settingsConfig(captured).then(
       (value) => {
         if (started !== generation) return;
-        telemetry = value;
-        telemetrySwitch.update({ checked: value, disabled: false });
+        acceptProfile(value);
+        telemetrySwitch.update({ checked: value.enabled, disabled: false });
       },
       (caught: unknown) => {
         if (started === generation)
@@ -272,9 +410,10 @@ export function mountSettings(
       dialog.showModal();
       closeRoot.querySelector("button")!.focus();
     },
-    update(next: string | null, setupAvailable: boolean) {
+    update(next: string | null, setupAvailable: boolean, nextScope: Scope | null) {
       canSetup = !!next && setupAvailable;
       project.hidden = !canSetup;
+      scope = nextScope;
       if (directory !== next) {
         directory = next;
         generation++;
@@ -288,6 +427,8 @@ export function mountSettings(
       setup.dispose();
       tooltipsSwitch.dispose();
       telemetrySwitch.dispose();
+      checkboxes.forEach(({ handle }) => handle.dispose());
+      apply.dispose();
       cli.dispose();
       extension.dispose();
       versionLinks.forEach((link) => link.dispose());

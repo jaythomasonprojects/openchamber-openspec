@@ -11,11 +11,17 @@ export type Metadata = { goal: string | null; affectedAreas: string[] };
 export type ArchivedChange = ListingEntry & Metadata;
 export const workflowSkills = [
   "openspec-propose",
+  "openspec-ff-change",
+  "openspec-continue-change",
+  "openspec-new-change",
   "openspec-explore",
   "openspec-apply-change",
   "openspec-update-change",
   "openspec-verify-change",
   "openspec-archive-change",
+  "openspec-sync-specs",
+  "openspec-bulk-archive-change",
+  "openspec-onboard",
 ] as const;
 export const configSkills = ["openspec-create-config", "openspec-update-config"] as const;
 export const discoveredSkills = [...workflowSkills, ...configSkills] as const;
@@ -28,7 +34,34 @@ export type ProjectConfigDocument = ProjectConfig & { content: string | null };
 export type BoardScope = Context & { projectId: string; sessionId: string | null };
 export type BoardAction = { action: "create" } | { action: "change"; change: string };
 export type BoardRequest = BoardScope & BoardAction & { requestId: string };
-export type Skills = { location: "project" | "global" | "both" | "none"; skills: string[] };
+export const coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"] as const;
+/** The server account's profile; null when the CLI cannot report it. */
+export type Profile = { name: string; workflows: string[] } | null;
+export const allWorkflows = [
+  "propose",
+  "explore",
+  "new",
+  "continue",
+  "apply",
+  "update",
+  "ff",
+  "sync",
+  "archive",
+  "bulk-archive",
+  "verify",
+  "onboard",
+] as const;
+export type SettingsConfig = { enabled: boolean; profile: Profile };
+export type WorkflowSave = {
+  saved: true;
+  update: { status: "updated" | "skipped" | "failed"; message: string | null };
+};
+export type SkillsCheck = { projectFiles: number; global: boolean };
+export type Skills = {
+  location: "project" | "global" | "both" | "none";
+  skills: string[];
+  profile: Profile;
+};
 export type Version = { version: string };
 export type SettingsVersion = Version & {
   update: {
@@ -206,7 +239,58 @@ export function decodeSkills(value: unknown): Skills {
     new Set(skills).size !== skills.length
   )
     throw new Error("Invalid skills.");
-  return { location: input.location as Skills["location"], skills };
+  return {
+    location: input.location as Skills["location"],
+    skills,
+    profile: decodeProfile(input.profile),
+  };
+}
+
+export function decodeProfile(value: unknown): Profile {
+  if (value === null) return null;
+  const input = record(value);
+  const name = string(input.name);
+  const workflows = names(input.workflows);
+  if (
+    [name, ...workflows].some((item) => item.length > 64) ||
+    workflows.length > 64 ||
+    new Set(workflows).size !== workflows.length
+  )
+    throw new Error("Invalid profile.");
+  return { name, workflows };
+}
+
+export function decodeSettingsConfig(value: unknown): SettingsConfig {
+  const input = record(value);
+  if (typeof input.enabled !== "boolean") throw new Error("Invalid telemetry.");
+  return { enabled: input.enabled, profile: decodeProfile(input.profile) };
+}
+
+export function decodeWorkflowSave(value: unknown): WorkflowSave {
+  const input = record(value);
+  const update = record(input.update);
+  if (
+    input.saved !== true ||
+    typeof update.status !== "string" ||
+    !["updated", "skipped", "failed"].includes(update.status) ||
+    (update.status === "failed"
+      ? typeof update.message !== "string" || !update.message
+      : update.message !== null)
+  )
+    throw new Error("Invalid workflows save.");
+  return {
+    saved: true,
+    update: {
+      status: update.status as WorkflowSave["update"]["status"],
+      message: update.message as string | null,
+    },
+  };
+}
+
+export function decodeSkillsCheck(value: unknown): SkillsCheck {
+  const input = record(value);
+  if (typeof input.global !== "boolean") throw new Error("Invalid skills update location.");
+  return { projectFiles: count(input.projectFiles), global: input.global };
 }
 
 function boundedString(value: unknown, limit = 4096): string {

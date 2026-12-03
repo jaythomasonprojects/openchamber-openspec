@@ -349,8 +349,19 @@
       }
       .field-group {
         display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+        align-items: start;
         gap: 8px;
         min-width: 0;
+      }
+      .workflow-picker {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+        gap: 8px;
+        min-width: 0;
+      }
+      .settings-workflows p {
+        margin: 0;
       }
       /* Closed native dialogues retain their browser-owned visibility. */
       .section-stack:not(dialog),

@@ -70,6 +70,10 @@ an empty workflow selection, new release flags, Work Status, or polling.
 - **Re-read after writes.** Apply, Sync and setup re-read `/project/skills` for the current context
   and discard Project's dry-run result; the board listing is not reloaded. AGENTS.md's board-load
   constraint gains this exception.
+- **Use the listed project root.** Skill discovery scans that root without another CLI process;
+  init, update and its dry run execute there. A selected folder can be below the root, and running
+  init there would create another scaffold. Discovery includes every selectable workflow's skill, so
+  a profile containing only Onboard or Sync is not mistaken for an unconfigured installation.
 - **Setup on an existing root.** The setup route accepts a usable root when a fresh skills read in
   the service finds no OpenSpec skills, and refuses otherwise before writing. It runs the same
   `init --tools opencode`, so the CLI keeps choosing skill location. The confirmation dialog takes

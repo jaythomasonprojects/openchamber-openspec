@@ -20,16 +20,18 @@ Requires:
    npm install --global @fission-ai/openspec@latest
    ```
 
-2. Run `openspec config profile` to keep the core workflows and add **Verify change**.
-3. Run `openspec init --tools opencode` in your project to set up OpenSpec and install its skills.
-4. In OpenChamber's **Settings > Extensions**, add
+2. In OpenChamber's **Settings > Extensions**, add
    `https://github.com/jaythomasonprojects/openchamber-openspec.git`.
-5. Choose **Allow and enable** if you trust the requested permissions:
+3. Choose **Allow and enable** if you trust the requested permissions:
    - `prompt`: prepare workflows in the current chat.
    - `sessions`: read session activity and start workflow sessions or worktrees.
    - `model`: generate goals and labels with your Small Model.
    - `service` (`exec: openspec`): run the CLI with your full user access.
-6. Open **OpenSpec** in the rail or under **Extension pages**.
+4. Open **OpenSpec** in the rail or under **Extension pages**.
+5. Open the board's **Settings**, choose your **Workflows** and click **Apply**. These apply to
+   every project on this OpenChamber server. Add **Verify change** if you want a verification step.
+6. Choose **Set up OpenSpec** in the same Settings dialog. This also installs the saved workflows
+   for a cloned project that already has an `openspec` folder but no skills.
 
 ## Making a change
 
@@ -38,7 +40,7 @@ Requires:
 3. Follow the change and its linked session activity on the board.
 4. Choose **Apply** to implement the plan. Using **New worktree**? Commit the change first. A new
    worktree only gets files already committed on your base branch.
-5. Once complete, choose **Verify** to check the implementation against the plan.
+5. Once complete, choose **Verify**, if enabled, to check the implementation against the plan.
 6. Choose **Archive** to finish the change.
 
 A workflow button prepares a draft in the current chat for you to send; from its arrow, click **New

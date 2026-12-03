@@ -10,6 +10,9 @@ import {
   decodeVersion,
   decodeSettingsVersion,
   discoveredSkills,
+  coreWorkflows,
+  allWorkflows,
+  type Profile,
   type BoardScope,
   type BoardAction,
   type ListingEntry,
@@ -33,6 +36,23 @@ type Document = { artifactId: string; selector: string; label: string };
 const failure = (error: ServiceError): { ok: false; error: ServiceError } => ({ ok: false, error });
 const inside = (path: string, parent: string): boolean =>
   path === parent || path.startsWith(`${parent}${sep}`);
+
+function profileFromConfig(value: Json): Profile {
+  if (value.profile === undefined) return null;
+  const { profile: name, workflows } = value;
+  const valid = (item: unknown) => typeof item === "string" && item.length > 0 && item.length <= 64;
+  if (
+    !valid(name) ||
+    (workflows !== undefined &&
+      (!Array.isArray(workflows) || workflows.length > 64 || !workflows.every(valid)))
+  )
+    throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec profile.", 502);
+  // The core profile ignores the stored custom list.
+  const list = name === "core" ? coreWorkflows : (workflows as string[] | undefined);
+  return list || name === "custom"
+    ? { name: name as string, workflows: [...new Set(list ?? [])] }
+    : null;
+}
 
 export function createOpenSpecAdapter(
   run: CommandRunner = runOpenSpec,
@@ -975,11 +995,12 @@ export function createOpenSpecAdapter(
     }
   }
 
-  async function skills(directory: string): Promise<CliResult> {
+  async function skills(directory: string, projectRoot = directory): Promise<CliResult> {
     validDirectory(directory);
+    validDirectory(projectRoot);
     const home = process.env.HOME || homedir();
     const locations = [
-      [join(directory, ".agents", "skills"), join(directory, ".opencode", "skills")],
+      [join(projectRoot, ".agents", "skills"), join(projectRoot, ".opencode", "skills")],
       [
         join(home, ".agents", "skills"),
         join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "skills"),
@@ -996,9 +1017,12 @@ export function createOpenSpecAdapter(
             if ((caught as NodeJS.ErrnoException).code !== "ENOENT") throw caught;
           }
         }
+    const configured = await profile(directory);
+    if (!configured.ok) return configured;
     return {
       ok: true,
       value: {
+        profile: configured.value.profile,
         location: found[0]!.size
           ? found[1]!.size
             ? "both"
@@ -1009,6 +1033,15 @@ export function createOpenSpecAdapter(
         skills: discoveredSkills.filter((skill) => found.some((set) => set.has(skill))),
       },
     };
+  }
+
+  async function profile(directory: string): Promise<CliResult> {
+    const result = await run(directory, ["config", "list"]);
+    // Older CLIs can reject this read. Operational failures must still reach the caller.
+    if (!result.ok && result.error.code !== "OPENSPEC_ERROR") return result;
+    if (!result.ok || result.value.profile === undefined)
+      return { ok: true, value: { profile: null } };
+    return { ok: true, value: { profile: profileFromConfig(result.value) } };
   }
 
   async function version(
@@ -1082,9 +1115,126 @@ export function createOpenSpecAdapter(
     return read.ok ? { ok: true, value: { id, content: read.value.content } } : read;
   }
 
-  async function setup(directory: string): Promise<CliResult> {
+  async function skillsCheck(
+    directory: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    const result = await run(current.root, ["update", "--dry-run"]);
+    if (!result.ok) return result;
+    const { changes, notes, failures } = result.value;
+    const objects = (value: unknown): value is Json[] =>
+      Array.isArray(value) &&
+      value.every((item) => item && typeof item === "object" && !Array.isArray(item));
+    if (
+      !objects(changes) ||
+      !changes.every((item) => typeof item.path === "string" && item.path.length > 0) ||
+      !objects(notes) ||
+      !notes.every((item) => typeof item.code === "string" && item.code.length > 0) ||
+      !objects(failures) ||
+      !failures.every((item) => typeof item.message === "string" && item.message.length > 0)
+    )
+      throw serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec skills update plan.", 502);
+    if (failures.length)
+      throw serviceError(
+        "SKILLS_CHECK_FAILED",
+        failures.map((item) => item.message).join("\n"),
+        422,
+      );
+    await planningScope(current.root, current.planning);
+    return {
+      ok: true,
+      value: {
+        projectFiles: changes.length,
+        global: notes.some((note) => note.code === "global-skills"),
+      },
+    };
+  }
+
+  async function sync(
+    directory: string,
+    expectedRoot: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    const current = await scoped(directory, expectedRoot, expectedPlanning);
+    await planningScope(current.root, current.planning);
+    const result = await run(current.root, ["update"], undefined, { json: false });
+    if (!result.ok) return result;
+    await planningScope(current.root, current.planning);
+    return { ok: true, value: { updated: true } };
+  }
+
+  async function workflows(
+    directory: string,
+    value: unknown,
+    expectedRoot?: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
+    validDirectory(directory);
+    if (
+      !Array.isArray(value) ||
+      value.some((item) => !(allWorkflows as readonly unknown[]).includes(item)) ||
+      new Set(value).size !== value.length
+    )
+      throw serviceError("BAD_REQUEST", "Invalid OpenSpec workflows.");
+    const selected = value as string[];
+    if (
+      (selected.includes("archive") || selected.includes("bulk-archive")) &&
+      !selected.includes("sync")
+    )
+      selected.push("sync");
+    const current = expectedRoot ? await scoped(directory, expectedRoot, expectedPlanning) : null;
+    const core =
+      selected.length === coreWorkflows.length &&
+      coreWorkflows.every((workflow) => selected.includes(workflow));
+    for (const [key, setting] of [
+      ["workflows", JSON.stringify(selected)],
+      ["profile", core ? "core" : "custom"],
+    ]) {
+      const result = await run(directory, ["config", "set", key!, setting!], undefined, {
+        json: false,
+      });
+      if (!result.ok) return result;
+    }
+    if (!current)
+      return { ok: true, value: { saved: true, update: { status: "skipped", message: null } } };
+    await scoped(directory, current.root, current.planning);
+    const updated = await run(current.root, ["update"], undefined, { json: false });
+    await planningScope(current.root, current.planning);
+    return {
+      ok: true,
+      value: {
+        saved: true,
+        update: {
+          status: updated.ok ? "updated" : "failed",
+          message: updated.ok ? null : updated.error.message,
+        },
+      },
+    };
+  }
+
+  async function setup(
+    directory: string,
+    expectedRoot?: string,
+    expectedPlanning?: string,
+  ): Promise<CliResult> {
     validDirectory(directory);
     const canonical = await realpath(directory);
+    if (expectedRoot) {
+      const current = await scoped(canonical, expectedRoot, expectedPlanning);
+      const installed = await skills(canonical, current.root);
+      if (!installed.ok) return installed;
+      if (installed.value.location !== "none")
+        throw serviceError("SETUP_REFUSED", "OpenSpec skills are already installed.", 409);
+      await scoped(canonical, current.root, current.planning);
+      const result = await run(current.root, ["init", "--tools", "opencode"], undefined, {
+        json: false,
+      });
+      if (!result.ok) return result;
+      await planningScope(current.root, current.planning);
+      return { ok: true, value: { root: current.root } };
+    }
     try {
       await lstat(join(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);
@@ -1141,7 +1291,10 @@ export function createOpenSpecAdapter(
     const value = (telemetry as Json | undefined)?.enabled;
     if (value !== undefined && typeof value !== "boolean")
       throw serviceError("BAD_CLI_OUTPUT", "Invalid telemetry enabled setting.", 502);
-    return { ok: true, value: { enabled: value ?? true } };
+    return {
+      ok: true,
+      value: { enabled: value ?? true, profile: profileFromConfig(result.value) },
+    };
   }
 
   async function settingsVersion(directory: string): Promise<CliResult> {
@@ -1234,6 +1387,9 @@ export function createOpenSpecAdapter(
     metadata,
     getMetadata,
     skills,
+    skillsCheck,
+    sync,
+    workflows,
     version,
     specs,
     spec,

@@ -10,6 +10,9 @@ import {
   decodeSettingsVersion,
   decodeSpecs,
   decodeSkills,
+  decodeSettingsConfig,
+  decodeWorkflowSave,
+  decodeSkillsCheck,
   decodeProjectConfig,
   decodeProjectConfigDocument,
   decodeBoardRequest,
@@ -207,8 +210,28 @@ export function createClient(host: HostClient) {
       mutation("/metadata", { ...scoped(scope), change, field, value }, decodeMetadata),
     getMetadata: async (scope: Scope, change: string): Promise<Metadata> =>
       decode(await request("/metadata/get", { ...scoped(scope), change }), decodeMetadata),
-    skills: async (scope: Pick<Scope, "directory">) =>
-      decode(await request("/project/skills", { directory: scope.directory }), decodeSkills),
+    skills: async (scope: Pick<Scope, "directory"> & Partial<Pick<Scope, "root">>) =>
+      decode(
+        await request("/project/skills", {
+          directory: scope.directory,
+          ...(scope.root ? { expectedRoot: scope.root } : {}),
+        }),
+        decodeSkills,
+      ),
+    skillsCheck: async (scope: Scope) =>
+      decode(await request("/project/skills-check", scoped(scope)), decodeSkillsCheck),
+    sync: async (scope: Scope): Promise<void> =>
+      mutation("/project/sync", scoped(scope), (value) => {
+        if (record(value).updated !== true) throw invalid();
+      }),
+    settingsConfig: async (directory: string) =>
+      decode(await request("/settings/telemetry", { directory }), decodeSettingsConfig),
+    workflows: async (directory: string, workflows: string[], scope: Scope | null) =>
+      mutation(
+        "/settings/workflows",
+        { directory, workflows, ...(scope ? scoped(scope) : {}) },
+        decodeWorkflowSave,
+      ),
     projectVersion: async (scope: Scope) =>
       decode(await request("/project/version", scoped(scope)), decodeVersion),
     specs: async (scope: Scope) => decode(await request("/specs", scoped(scope)), decodeSpecs),
@@ -217,9 +240,9 @@ export function createClient(host: HostClient) {
       if (value.id !== id || typeof value.content !== "string") throw invalid();
       return value.content;
     },
-    setup: async (directory: string): Promise<void> =>
-      mutation("/setup", { directory }, (value) => {
-        if (record(value).root !== directory) throw invalid();
+    setup: async (directory: string, scope: Scope | null = null): Promise<void> =>
+      mutation("/setup", { directory, ...(scope ? scoped(scope) : {}) }, (value) => {
+        if (record(value).root !== (scope?.root ?? directory)) throw invalid();
       }),
     telemetry: async (directory: string, enabled?: boolean): Promise<boolean> =>
       enabled === undefined

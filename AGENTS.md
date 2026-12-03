@@ -66,7 +66,9 @@
 ## Behaviour constraints
 
 - Load the board only on initial/context loads, explicit Refresh, and after the panel's own create
-  or delete. Do not add polling, visibility revalidation, TTL, or board-wide document prefetch.
+  or delete. Apply, Sync and setup re-read skills and discard Project's dry-run check without
+  reloading the listing (initial setup still loads the new board). Do not add polling, visibility
+  revalidation, TTL, or board-wide document prefetch.
 - Retained reads do not authorise writes or recovery. Reconcile uncertain writes with a fresh
   listing in the original context; do not retry the mutation automatically.
 - Deletion checks the active parent and target after its final CLI context check. These checks and

@@ -5,23 +5,23 @@ a disposable `HOME`/`XDG_CONFIG_HOME`; never change the developer's OpenSpec pro
 
 ## 1. Adopt PR #14's profile-aware board
 
-- [ ] 1.1 At `test/service.test.mjs` and `test/contracts.test.mjs`, adapt the contributor's profile
+- [x] 1.1 At `test/service.test.mjs` and `test/contracts.test.mjs`, adapt the contributor's profile
       cases and confirm the current service and decoder fail them. Integrate profile discovery,
       decoding and Fast-forward/Continue skill discovery. Verify core ignores a stored custom list,
       custom reports its list, a rejected or absent profile gives null, and timeouts, a missing CLI
       and malformed output stay errors.
-- [ ] 1.2 At the plain-data and fake-host `test/panel.test.mjs` seam, adapt the contributor's
+- [x] 1.2 At the plain-data and fake-host `test/panel.test.mjs` seam, adapt the contributor's
       selection and menu tests and confirm fixed actions fail them. Integrate `stageWorkflows` in
       cards, detail, More and the controller guard. Verify default and empty-stage fallbacks, first
       available primary, no single-item More, matching destinations and rejected stale actions.
-- [ ] 1.3 In the same fake-host seam, pin Fast-forward and Continue prompts before integrating them:
+- [x] 1.3 In the same fake-host seam, pin Fast-forward and Continue prompts before integrating them:
       existing change, named skill, recorded goal, no new scaffold, no implementation, Continue
       stopping after one artefact, unsent current-chat drafts, new-chat launch and Apply-only
       worktrees. Do not adopt the PR's Project `Workflows` property.
 
 ## 2. Multi-column field groups
 
-- [ ] 2.1 At the fake-host `test/panel.test.mjs` seam, pin Goal and Labels side by side and
+- [x] 2.1 At the fake-host `test/panel.test.mjs` seam, pin Goal and Labels side by side and
       top-aligned in a wide Change view, stacked at 360px, and Settings About and New change single
       column at default dialog width. Add the `.field-group` column rule to `panel/index.html`.
       Verify the tests pass, a multi-line goal still auto-sizes at column width and existing
@@ -29,27 +29,27 @@ a disposable `HOME`/`XDG_CONFIG_HOME`; never change the developer's OpenSpec pro
 
 ## 3. Settings Workflows
 
-- [ ] 3.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin the profile in the
+- [x] 3.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin the profile in the
       Settings config read and the workflows write: core derivation for the core six, custom lists,
       `openspec update` run only with a usable root, a saved-but-update-failed reply, and `update`
       counted as a mutation for uncertain outcomes. Implement the service route and the
       checked-runner change; extend `test/contracts.test.mjs` for the new replies.
-- [ ] 3.2 At the fake-host `test/panel.test.mjs` seam, pin the Workflows section: section text,
+- [x] 3.2 At the fake-host `test/panel.test.mjs` seam, pin the Workflows section: section text,
       checkbox labels and order, core checked state, tooltips, Sync specs forced by either archive
       workflow, multiple columns at default width, Apply enabled only for a changed set and while
       idle. Implement the section with SDK checkboxes and button. Verify passing tests.
-- [ ] 3.3 In the same seam, pin Apply outcomes: success toast and skills re-read that adds Verify to
+- [x] 3.3 In the same seam, pin Apply outcomes: success toast and skills re-read that adds Verify to
       board actions without a listing reload, profile-write failure keeping the draft, update
       failure toast after saving, and a lost response re-read without dispatching again. Implement
       them and verify passing tests.
 
 ## 4. Project skills alert and Sync
 
-- [ ] 4.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin the dry-run check:
+- [x] 4.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin the dry-run check:
       in sync, account skills out of date (`global-skills` note), a project with its own skills
       (project file count), failures and malformed output as errors. Pin Sync running
       `openspec update` in the project. Implement both routes and their contracts.
-- [ ] 4.2 At the fake-host `test/panel.test.mjs` seam, pin Project with only Planning root, the
+- [x] 4.2 At the fake-host `test/panel.test.mjs` seam, pin Project with only Planning root, the
       alert states (no skills found with no Sync, out of sync with Sync and its location wording,
       absent when in sync), the 16px gap, retained and discarded reads, and Sync success, failure
       and lost responses. Replace the Skills property and `skillGuidance`'s core text, keeping the
@@ -57,19 +57,19 @@ a disposable `HOME`/`XDG_CONFIG_HOME`; never change the developer's OpenSpec pro
 
 ## 5. Setup on an existing root
 
-- [ ] 5.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin setup on a usable
+- [x] 5.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin setup on a usable
       root without skills: it installs skills without changing repository files, and refuses before
       writing when skills appear or the root changes. Implement the service change.
-- [ ] 5.2 At the fake-host `test/panel.test.mjs` seam, pin Settings offering `Set up OpenSpec` for a
+- [x] 5.2 At the fake-host `test/panel.test.mjs` seam, pin Settings offering `Set up OpenSpec` for a
       root without skills and not for one with skills, the existing-root confirmation copy, and the
       skills re-read after success. Implement and verify passing tests.
 
 ## 6. Integration and documentation
 
-- [ ] 6.1 Pin the profile in `test/integration.test.mjs` as the contributor does. Verify one extra
+- [x] 6.1 Pin the profile in `test/integration.test.mjs` as the contributor does. Verify one extra
       `config list` per skills read, one dry run per Project open in a context, no new board listing
       loads or polling, and preserved scoped documents and workflows.
-- [ ] 6.2 Update AGENTS.md's board-load constraint with the skills re-read after Apply, Sync and
+- [x] 6.2 Update AGENTS.md's board-load constraint with the skills re-read after Apply, Sync and
       setup. Replace README setup steps 2 and 3 with choosing workflows and setting up from
       Settings. Verify by reading both against the specs.
 - [ ] 6.3 Resolve PR #14's same-path planning files against this change without overwriting it.

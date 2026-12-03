@@ -1,6 +1,6 @@
 import { mountButton, mountTabs, mountTextField } from "@openchamber/sdk/ui";
-import type { Skills } from "../contracts.js";
-import type { Client, Scope } from "./client.js";
+import type { Skills, SkillsCheck } from "../contracts.js";
+import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import type { createResources, ReadState } from "./resources.js";
 import { mountDocumentLayout } from "./layout.js";
 import { mountWorkflowButton } from "./workflow-button.js";
@@ -11,18 +11,6 @@ import { type ProjectAction, type Destination } from "./workflow.js";
 import { mountAlert, mountBackButton, skillGuidance, type Notify } from "./presentation.js";
 import releaseFeatures from "../release-features.json";
 
-export function skillsText(value: Skills | null, error: string | null) {
-  if (error) return "Unavailable";
-  if (!value) return "Loading skills…";
-  const labels = {
-    project: "Project",
-    global: "Global",
-    both: "Project and global",
-    none: "Not found",
-  };
-  return labels[value.location];
-}
-
 export function mountProjectView(
   root: HTMLElement,
   client: Client,
@@ -32,6 +20,7 @@ export function mountProjectView(
     close: () => void;
     refresh: () => void;
     openUrl: (url: string) => void;
+    skillsChanged: (scope: Scope) => Promise<void>;
   },
 ) {
   const layout = mountDocumentLayout(root, "project-page");
@@ -45,7 +34,7 @@ export function mountProjectView(
   titleRow.append(backRoot, title);
   const fieldsRoot = layout.properties;
   const values = new Map<string, ReturnType<typeof mountTextField>>();
-  for (const label of ["Planning root", "Skills"]) {
+  for (const label of ["Planning root"]) {
     const target = document.createElement("div");
     fieldsRoot.append(target);
     values.set(
@@ -129,6 +118,54 @@ export function mountProjectView(
     run: (action: ProjectAction, destination: Destination) => void;
   } | null = null;
   let availableSkills: Skills | null = null;
+  let skillsCheck: ReadState<SkillsCheck> | null = null;
+  let checkGeneration = 0;
+  let syncing = false;
+  function readSkillsCheck() {
+    if (!scope) return;
+    const captured = scope;
+    const started = checkGeneration;
+    const read = resources.retained(captured, "skills-check", "", () =>
+      client.skillsCheck(captured),
+    );
+    skillsCheck = read.state;
+    paintAlert();
+    if (read.completion)
+      void read.completion.then((state) => {
+        if (scope !== captured || checkGeneration !== started) return;
+        skillsCheck = state;
+        paintAlert();
+      });
+  }
+  async function syncSkills() {
+    if (!scope || syncing) return;
+    const captured = scope;
+    const started = generation;
+    syncing = true;
+    paintAlert();
+    try {
+      await client.sync(captured);
+      if (scope !== captured || generation !== started) return;
+      callbacks.notify("success", "OpenSpec skills synced.");
+      await callbacks.skillsChanged(captured);
+    } catch (caught) {
+      if (scope !== captured || generation !== started) return;
+      if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
+        await callbacks.skillsChanged(captured);
+        if (scope === captured)
+          callbacks.notify("info", "The current skills were read after an uncertain Sync.");
+      } else
+        callbacks.notify(
+          "error",
+          caught instanceof Error ? caught.message : "Skills could not be synced.",
+        );
+    } finally {
+      if (scope === captured) {
+        syncing = false;
+        paintAlert();
+      }
+    }
+  }
   function linkTabs() {
     tabRoot.querySelectorAll<HTMLElement>('[role="tab"]').forEach((tab, index) => {
       tab.id = `project-document-tab-${index}`;
@@ -201,16 +238,55 @@ export function mountProjectView(
           ? "openspec-create-config"
           : "openspec-update-config"
         : undefined;
-    const guidance = skillGuidance(availableSkills?.skills ?? null, custom);
+    const extra = skillGuidance(availableSkills?.skills ?? null, custom);
+    const check = skillsCheck?.value;
+    const noSkills = availableSkills?.location === "none";
+    const outOfSync = !noSkills && !!check && (check.global || check.projectFiles > 0);
+    const locations = check
+      ? [
+          check.projectFiles
+            ? `${check.projectFiles} project ${check.projectFiles === 1 ? "file" : "files"}`
+            : "",
+          check.global ? "OpenSpec skills kept for this machine" : "",
+        ]
+          .filter(Boolean)
+          .join(" and ")
+      : "";
+    const guidance = [
+      noSkills
+        ? "No OpenSpec skills found. Open Settings to set up OpenSpec."
+        : outOfSync
+          ? `Skills are out of sync with the workflows or CLI version. Sync updates ${locations}.`
+          : "",
+      extra,
+    ]
+      .filter(Boolean)
+      .join("\n");
     alert.update(
       guidance
         ? {
             tone: "warning",
-            title: "Missing skills",
+            title: noSkills
+              ? "Set up OpenSpec"
+              : outOfSync
+                ? "Skills out of sync"
+                : "Missing skills",
             body: guidance,
+            ...(outOfSync
+              ? {
+                  action: {
+                    label: "Sync",
+                    onClick: () => {
+                      void syncSkills();
+                    },
+                  },
+                }
+              : {}),
           }
         : null,
     );
+    const button = notices.querySelector("button");
+    if (button) button.disabled = syncing;
   }
   function paintActions() {
     const configActionId = config?.value?.config === null ? "create config" : "update config";
@@ -350,6 +426,9 @@ export function mountProjectView(
   }
   function clear() {
     generation++;
+    checkGeneration++;
+    skillsCheck = null;
+    syncing = false;
     documentPanel.reset();
     configPanel.reset();
     files.clear();
@@ -377,11 +456,11 @@ export function mountProjectView(
       }
       title.textContent = show ? (next?.directory.split("/").filter(Boolean).at(-1) ?? "") : "";
       values.get("Planning root")!.update({ value: planningRoot });
-      values.get("Skills")!.update({ value: skillsText(skills, skillsError) });
       actionState = actions;
       availableSkills = skills;
       if (show && (!visible || replaced)) {
         readSpecs();
+        readSkillsCheck();
         readConfig();
         if (activeTab === "config") readConfigDocument();
         for (const id of documentPanel.expanded()) readSpec(id);
@@ -393,13 +472,24 @@ export function mountProjectView(
       generation++;
       specs = null;
       config = null;
+      checkGeneration++;
+      skillsCheck = null;
       for (const entry of files.values()) entry.state = null;
       if (visible) {
         readSpecs();
+        readSkillsCheck();
         readConfig();
         if (activeTab === "config" || configDocument) readConfigDocument();
         for (const id of documentPanel.expanded()) readSpec(id);
       }
+    },
+    skillsChanged() {
+      if (!scope) return;
+      resources.invalidateRetained(scope, "skills-check");
+      checkGeneration++;
+      skillsCheck = null;
+      if (visible) readSkillsCheck();
+      else paintAlert();
     },
     dispose() {
       clear();

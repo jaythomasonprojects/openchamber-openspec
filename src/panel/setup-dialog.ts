@@ -1,11 +1,16 @@
 import { mountButton } from "@openchamber/sdk/ui";
-import { ServiceRequestError, type Client } from "./client.js";
+import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import type { Notify } from "./presentation.js";
 
 export function mountSetupDialog(
   root: HTMLElement,
   client: Client,
-  callbacks: { notify: Notify; current: () => string | null; ready: (directory: string) => void },
+  callbacks: {
+    notify: Notify;
+    current: () => string | null;
+    scope: () => Scope | null;
+    ready: (directory: string) => void;
+  },
 ) {
   const dialog = document.createElement("dialog");
   const title = document.createElement("h2");
@@ -21,6 +26,7 @@ export function mountSetupDialog(
   const confirmRoot = document.createElement("span");
   const retryRoot = document.createElement("span");
   let target: string | null = null;
+  let targetScope: Scope | null = null;
   let pending = false;
   let disposed = false;
   const unresolved = new Set<string>();
@@ -68,7 +74,9 @@ export function mountSetupDialog(
     pending = true;
     paint();
     try {
-      await client.list(origin);
+      await client.list(origin, targetScope?.root, targetScope?.planning);
+      if (targetScope && (await client.skills(targetScope)).location === "none")
+        throw new Error("No OpenSpec skills were found.");
       unresolved.delete(origin);
       if (!disposed && callbacks.current() === origin) {
         dialog.close();
@@ -88,7 +96,7 @@ export function mountSetupDialog(
     message = "";
     paint();
     try {
-      await client.setup(origin);
+      await client.setup(origin, targetScope);
       if (!disposed && callbacks.current() === origin) {
         dialog.close();
         callbacks.ready(origin);
@@ -109,8 +117,11 @@ export function mountSetupDialog(
   return {
     open() {
       target = callbacks.current();
+      targetScope = callbacks.scope();
       if (!target || dialog.open) return;
-      description.textContent = `Create openspec/ in ${target}, with a config file, changes folder and specs folder, and install OpenCode skills. The CLI may install skills for your account.`;
+      description.textContent = targetScope
+        ? `Install OpenCode skills for the saved workflows in ${target}. The CLI may install skills for your account. This leaves the openspec folder unchanged.`
+        : `Create openspec/ in ${target}, with a config file, changes folder and specs folder, and install OpenCode skills. The CLI may install skills for your account.`;
       message = unresolved.has(target)
         ? "The previous setup outcome is unresolved. Read the original project before another attempt."
         : "";
@@ -119,7 +130,7 @@ export function mountSetupDialog(
       cancelRoot.querySelector("button")!.focus();
     },
     update() {
-      if (target && callbacks.current() !== target) {
+      if (target && (callbacks.current() !== target || callbacks.scope() !== targetScope)) {
         dialog.close();
         target = null;
       }

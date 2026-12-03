@@ -78,6 +78,15 @@ for (const shared of [false, true])
         "integration-token",
         async (cwd, args, remaining, options) => {
           cliCalls.push(args[0]);
+          // Pin board actions independently of the developer's profile; service tests use real config.
+          if (args[0] === "config")
+            return {
+              ok: true,
+              value: {
+                profile: "custom",
+                workflows: ["propose", "explore", "apply", "update", "verify", "archive"],
+              },
+            };
           const result = await runOpenSpec(cwd, args, remaining, options);
           if (result.ok && args[0] === "instructions" && args[1] === "apply")
             cliTasks = result.value.tasks;
@@ -126,6 +135,7 @@ for (const shared of [false, true])
         const html = `<!doctype html><script>
        const ready = ${JSON.stringify(ready)};
        window.__requests = [];
+       window.__completed = [];
        window.__hostRequests = [];
        const storage = new Map();
        const guests = new Set();
@@ -181,7 +191,9 @@ for (const shared of [false, true])
           window.__requests.push({ path: message.payload.path, body: JSON.parse(message.payload.body) });
           try {
             const response = await fetch("/service" + message.payload.path, { method: "POST", headers: { "content-type": "application/json" }, body: message.payload.body });
-            reply({ status: response.status, body: await response.text() });
+             const body = await response.text();
+             window.__completed.push(message.payload.path);
+             reply({ status: response.status, body });
           } catch (error) { event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: false, error: { code: "NETWORK", message: String(error) } }, "*"); }
           return;
         }
@@ -280,9 +292,10 @@ for (const shared of [false, true])
         assert.equal(initial.filter((path) => path === "/board-request/claim").length, 1);
         assert.equal(
           cliCalls.length,
-          10,
-          "board uses 4 processes plus 1 scoped mailbox claim; detail uses 1 + 4 documents",
+          11,
+          "board uses 5 processes including profile plus 1 scoped mailbox claim; detail uses 1 + 4 documents",
         );
+        assert.equal(cliCalls.filter((command) => command === "config").length, 1);
         assert.equal(cliCalls.filter((command) => command === "instructions").length, 1);
         assert.equal(cliCalls.filter((command) => command === "context").length, 2);
         assert.equal(
@@ -503,6 +516,25 @@ for (const shared of [false, true])
           await realpath(join(directory, "openspec")),
         );
         await panelFrame.locator(".project-page pre").filter({ hasText: fallbackConfig }).waitFor();
+        await page.waitForFunction(
+          () => __completed.filter((path) => path === "/project/skills-check").length === 1,
+        );
+        assert.equal(cliCalls.filter((command) => command === "update").length, 1);
+        const listingsOnProject = await page.evaluate(
+          () => __requests.filter((r) => r.path === "/changes").length,
+        );
+        await panelFrame.getByRole("button", { name: "Back to changes", exact: true }).click();
+        await panelFrame.getByRole("button", { name: "Project and specs", exact: true }).click();
+        assert.equal(
+          await page.evaluate(
+            () => __requests.filter((r) => r.path === "/project/skills-check").length,
+          ),
+          1,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          listingsOnProject,
+        );
         await t.test(
           "disabled Project authoring leaves read-only documents without controls",
           {
