@@ -32,8 +32,9 @@ Use the pinned touch commits in proposal.md, excluding their Work Status stylesh
       the possible host-provided Android inset duplication rather than add OS heuristics.
 
 Full acceptance, including `npm run check`, Chromium/Firefox/WebKit, native CI and the loopback
-host, is tracked once in `../fix-panel-identity-for-side-by-side-installs/tasks.md`, section 3.
-Record any unavailable physical-device checks separately from browser emulation.
+host, is tracked once in
+[shared acceptance](../../fix-panel-identity-for-side-by-side-installs/tasks.md), section 3. Record
+any unavailable physical-device checks separately from browser emulation.
 
 ## Workflow follow-up
 
@@ -51,5 +52,7 @@ disabled-Project-authoring skip. Independent Sol review found no blockers.
 Exact slice commands and limits are in `/tmp/opencode/mobile-rc-touch/acceptance-notes.md`; combined
 commands, output and static checks are in `/tmp/opencode/mobile-rc-integration/`. These are
 fake-host results, not real-host or physical-device acceptance. The host may already reserve its
-reported bottom inset, causing cosmetic extra Android spacing; no platform heuristic is added. Full
-release acceptance remains open.
+reported bottom inset, causing cosmetic extra Android spacing; no platform heuristic is added.
+Combined full-suite, browser, CLI-floor, native CI and partial loopback-host results are recorded in
+the shared acceptance's Combined evidence and remaining limits section. Physical-device, nonzero
+live keyboard/inset, model-backed and post-push dev CI coverage is not established.

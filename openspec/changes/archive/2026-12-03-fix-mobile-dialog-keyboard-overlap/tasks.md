@@ -31,7 +31,8 @@ current dev rather than importing the donor's rc.2 source or bundles wholesale.
       inset while typing, no inline-editor scrolling sweep and no service/permission/flag changes.
 
 Full acceptance, including `npm run check`, Chromium/Firefox/WebKit, native CI and the loopback
-host, is tracked once in `../fix-panel-identity-for-side-by-side-installs/tasks.md`, section 3.
+host, is tracked once in
+[shared acceptance](../../fix-panel-identity-for-side-by-side-installs/tasks.md), section 3.
 Physical Safari/native-app results must be identified as device evidence, not inferred from the
 emulated host.
 
@@ -50,7 +51,9 @@ layout owner and resize listener, no inline-editor scrolling sweep, and unchange
 permissions and release flags. Independent Sol review found no blockers.
 
 Exact commands, output and static checks are in `/tmp/opencode/mobile-rc-integration/`; slice
-RED/GREEN evidence is in `/tmp/opencode/mobile-rc-keyboard/evidence.md`. Full-suite, cross-browser,
-native CI, loopback-host and physical-device acceptance remain open. Keyboard-sized unrelated frame
-shrink can be misclassified by the bounded geometry heuristic; keyboard-close ordering can retain a
-stale offset until the next report or resize.
+RED/GREEN evidence is in `/tmp/opencode/mobile-rc-keyboard/evidence.md`. Combined full-suite,
+browser, CLI-floor, native CI and partial loopback-host results are recorded in the shared
+acceptance's Combined evidence and remaining limits section. Physical-device, nonzero live
+keyboard/inset, model-backed and post-push dev CI coverage is not established. Keyboard-sized
+unrelated frame shrink can be misclassified by the bounded geometry heuristic; keyboard-close
+ordering can retain a stale offset until the next report or resize.

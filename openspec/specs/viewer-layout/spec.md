@@ -112,53 +112,54 @@ Each bottom bar SHALL place utility controls at its left end and action controls
 - **WHEN** this feature is used within its applicable release scope
 - **THEN** the following constraints apply:
 
-The board SHALL show settings, help and refresh at the left, and `Archive all` then `New change` at
-the right. The change view SHALL show delete, refresh, then a small muted absolute refresh date/time
-at the left, and its workflow buttons at the right with the stage default last. The project page
-SHALL show refresh at the left; its right-side authoring controls SHALL remain absent while their
-release constant is false.
+The board SHALL show settings, help and refresh at the left, and Archive all then New change at the
+right. Change SHALL show delete, refresh, then a muted absolute refresh date/time at the left, and
+workflows at the right with the primary last. Project SHALL show refresh at the left; its right-side
+authoring controls SHALL remain absent while their release constant is false.
 
-At Board/Change panel widths up to 640 CSS pixels, the refresh time SHALL be hidden, restoring above
-that width without a read. Use the SDK compact horizontal button metrics and 4px group gaps to keep
-the widest three-workflow set alongside utilities on one row at 360px at the reference text scale.
-Keep native touch heights, labels, keyboard focus and all arrow-menu destinations. Larger user text
-scales or smaller widths SHALL retain wrapping rather than clipping controls.
+At Board/Change widths up to 640 CSS pixels, the refresh time SHALL be hidden, restoring above that
+width without a read. Compact horizontal metrics and 4px group gaps SHALL remain. Fine-pointer
+controls SHALL retain the one-row 360px reference layout. Coarse-pointer controls SHALL preserve the
+44px minimum, wrapping groups when necessary rather than shrinking hit areas. Labels, keyboard
+focus, action order and all arrow-menu destinations SHALL remain. Larger text or smaller widths
+SHALL wrap rather than clip.
 
 #### Scenario: Narrow Change footer
 
-- **WHEN** the Change view is 360 CSS pixels wide with Ready's three workflow buttons
-- **THEN** its timestamp is hidden and utilities and actions fit one row at the reference text scale
-- **WHEN** the panel grows beyond 640 CSS pixels
+- **WHEN** Change is 360px wide at the reference text scale
+- **THEN** its timestamp is hidden and fine-pointer utilities and actions retain their one-row
+  layout
+- **AND** touch controls wrap if necessary to retain their minimum targets
+- **WHEN** the panel grows beyond 640px
 - **THEN** the retained refresh time is visible again without another read
 
 #### Scenario: Compare the board and change view
 
-- **WHEN** the user opens a change from the board
-- **THEN** refresh stays at the bottom left and the bottom right switches from `Archive all` and
-  `New change` to the change's workflow buttons
+- **WHEN** a user opens a change from the board
+- **THEN** Refresh stays bottom left and the bottom-right actions switch from Archive all and New
+  change to the change's workflows
 
 #### Scenario: Open the project page
 
-- **WHEN** the user opens the project page
-- **THEN** its bottom bar shows refresh at the left and no authoring controls while they are
-  deferred
+- **WHEN** the user opens Project
+- **THEN** its bottom bar shows Refresh at the left and no deferred authoring controls
 
 ### Requirement: Bottom bar controls have equal vertical spacing
 
-Every bottom bar SHALL leave 12 CSS pixels between its top edge and the top of its control row, and
-12 CSS pixels between the bottom of its control row and its bottom edge. A one-pixel separator SHALL
-remain visible immediately above the bar without adding height to it.
+Every bottom bar SHALL leave 12 CSS pixels above its control row and 12px below it, plus the
+applicable bottom safe-area reservation. A one-pixel separator SHALL remain immediately above the
+bar without adding height to it.
 
 #### Scenario: Show one control row
 
-- **WHEN** a bottom bar shows its controls in one row
-- **THEN** the controls have equal 12px gaps to the bar's top and bottom edges
-- **AND** the separator remains visible above the bar
+- **WHEN** the bar has one control row and no applicable safe-area inset
+- **THEN** its controls have equal 12px top and bottom spacing and the separator remains visible
 
 #### Scenario: Wrap controls at narrow widths
 
-- **WHEN** the bottom bar's controls wrap onto multiple rows at a narrow viewport width
-- **THEN** the first row has a 12px gap above it and the last row has a 12px gap below it
+- **WHEN** controls wrap at a narrow viewport width
+- **THEN** the first row has 12px above it and the last row has 12px plus the applicable safe area
+  below it
 - **AND** all controls remain reachable without horizontal page overflow
 
 ### Requirement: The board top bar shows identity, counts and the search row
@@ -326,17 +327,175 @@ scrolling, with every tab reachable at narrow widths and larger user text scales
 ### Requirement: Workflow groups share consistent gaps
 
 Workflow groups on cards and in the Change footer SHALL have 6 CSS pixels between groups. Footers at
-widths up to 640 CSS pixels SHALL use 4px between groups. Each split button SHALL remain joined to
-its own dropdown. Existing action ordering, keyboard access, touch heights and wrapping SHALL remain
-intact.
+widths up to 640px SHALL use 4px. Each split button SHALL remain joined to its own dropdown.
+Existing ordering and keyboard access SHALL remain; coarse-pointer minimum targets SHALL take
+precedence over retaining one footer row.
 
 #### Scenario: Compare card and Change workflows
 
 - **WHEN** a card and a Change footer wider than 640px show multiple workflow groups
-- **THEN** each has 6px between workflow groups and no gap inside a split button
+- **THEN** groups have 6px gaps and there is no gap inside a split button
 
 #### Scenario: Fit the narrow footer
 
-- **WHEN** a 360px Change view shows Ready's three workflow groups at the reference text scale
-- **THEN** groups have 4px gaps and fit beside utilities on one row
-- **AND** larger text scales or smaller widths wrap controls rather than clipping them
+- **WHEN** a 360px Change view shows its workflow groups at the reference text scale
+- **THEN** groups have 4px gaps and fine-pointer controls fit beside utilities on one row
+- **AND** touch controls, larger text or smaller widths wrap as needed without reducing targets or
+  clipping controls
+
+### Requirement: Touch navigation returns focus without entering Search
+
+On a touch device, successful deletion and Back from a Change view with no available return card
+SHALL focus the existing Project and specs control instead of Search changes. Touch SHALL mean a
+host-reported coarse pointer or phone. Without a device report, existing focus behaviour SHALL
+remain unchanged.
+
+#### Scenario: Delete on a touch device
+
+- **WHEN** a user confirms deletion and the board returns on a touch device
+- **THEN** focus moves to Project and specs without focusing Search
+- **AND** the originating board's search text and normal post-delete refresh remain unchanged
+
+#### Scenario: Back when the card has left the board
+
+- **WHEN** a touch user leaves Change and its card is no longer available
+- **THEN** focus moves to Project and specs instead of Search
+
+#### Scenario: Return to an available card
+
+- **WHEN** the return card remains available
+- **THEN** Back restores that card's focus on touch and non-touch devices
+
+#### Scenario: Fine pointer or absent report
+
+- **WHEN** deletion succeeds or Back has no available card on a fine-pointer device or without a
+  device report
+- **THEN** Search receives focus as before
+
+#### Scenario: Intentionally search
+
+- **WHEN** a touch user activates Search directly
+- **THEN** it receives focus and accepts input normally
+
+### Requirement: Modal dialogues fit above the keyboard
+
+An open native modal dialogue SHALL fit within the frame region not covered by the on-screen
+keyboard. When its contents exceed that region, they SHALL scroll so inputs and actions remain
+reachable. New change SHALL retain its content, focus policy, validation, Cancel, Escape and scoped
+creation behaviour.
+
+#### Scenario: Full-height phone frame
+
+- **WHEN** a 390×844 frame stays full height with New change open and a reported 336px keyboard
+- **THEN** the dialogue's visible lower edge stays at or above y 508
+- **AND** Create and Cancel remain reachable by scrolling within the dialogue if required
+
+#### Scenario: Short visible region
+
+- **WHEN** the visible region cannot contain all dialogue content at the user's text size
+- **THEN** the dialogue scrolls rather than placing its actions permanently under the keyboard
+- **AND** focusing or typing does not create a change
+
+#### Scenario: Close the keyboard
+
+- **WHEN** the keyboard closes
+- **THEN** the dialogue returns to ordinary available-height layout without losing its draft
+
+### Requirement: Keyboard compensation excludes host-resized space
+
+Keyboard compensation SHALL exclude the space already removed by the host shrinking the frame at the
+same width. A fully keyboard-resized frame SHALL receive no second lift. Device reports and frame
+resizes SHALL both update the layout, regardless of their arrival order.
+
+#### Scenario: Report before resize
+
+- **WHEN** the host reports a 336px keyboard over a 390×844 frame and then resizes it to 390×508
+- **THEN** the resulting keyboard compensation is zero and the dialogue is not compressed twice
+
+#### Scenario: Resize before report
+
+- **WHEN** the host resizes a 390×844 frame to 390×508 before reporting its 336px keyboard
+- **THEN** the resulting compensation is also zero
+
+#### Scenario: Partial resize after the report
+
+- **WHEN** a keyboard covers 336px and the host has removed only 100px through resizing
+- **THEN** the remaining 236px is treated as covered
+
+#### Scenario: Smaller closed frame
+
+- **WHEN** a non-keyboard layout change reduces the closed frame by less than the later keyboard
+  height and the keyboard then covers that full frame
+- **THEN** the smaller closed size is used and the full reported overlap is compensated
+
+#### Scenario: Unknown closed size
+
+- **WHEN** the frame opens with the keyboard up or changes width while the keyboard is up
+- **THEN** the reported overlap is treated as covering the frame until comparable size evidence
+  exists
+- **AND** content remains scrollable rather than assuming the keyboard covers nothing
+
+#### Scenario: Device report absent
+
+- **WHEN** the host supplies no device metrics
+- **THEN** ordinary dialogue layout is preserved without inferred keyboard offsets
+
+### Requirement: Coarse-pointer controls have usable touch targets
+
+On coarse pointers, extension-owned buttons, split arrows, text inputs, tabs, disclosures, switches
+and menu or choice items SHALL have visible interactive targets at least 44 CSS pixels high and
+wide. Fine-pointer sizing SHALL remain unchanged. Larger user text SHALL not be constrained to a
+fixed 44px height.
+
+#### Scenario: Inspect phone views
+
+- **WHEN** Board, Change, Project or their dialogues are shown at 390×844 with a coarse pointer and
+  14px root text
+- **THEN** their visible interactive controls meet the 44×44px minimum
+- **AND** split arrows and adjacent primary buttons remain separate usable targets
+
+#### Scenario: Reveal menus and disclosures
+
+- **WHEN** a touch user opens More, a destination menu or a document disclosure
+- **THEN** its interactive targets also meet the minimum
+- **AND** closed or deliberately collapsed content is not treated as a visible target
+
+#### Scenario: Partially clipped target
+
+- **WHEN** a non-scrolling ancestor clips part of a control
+- **THEN** the remaining interactive area, not its unclipped box, must meet the minimum
+- **AND** the implementation does not hide a failing target to satisfy the check
+
+#### Scenario: Larger text and narrow width
+
+- **WHEN** root text grows above the reference size or the viewport narrows to 320px
+- **THEN** controls can grow and footer groups can wrap without clipping or horizontal page overflow
+- **AND** every tab, menu destination and document end remains reachable
+
+#### Scenario: Fine-pointer presentation
+
+- **WHEN** the same view uses a fine pointer
+- **THEN** existing compact sizing and text scaling remain unchanged
+
+### Requirement: Bottom controls reserve the reported safe area
+
+When the keyboard is closed, bottom bars SHALL add the reported bottom safe-area inset to their
+ordinary bottom spacing. An absent or zero inset SHALL add no space. When the keyboard is open, the
+safe-area inset SHALL not be added again above it. Safe-area updates SHALL retain mounted controls,
+scroll and focus.
+
+#### Scenario: Phone home indicator
+
+- **WHEN** the host reports a 34px bottom inset with the keyboard closed
+- **THEN** the bar reserves that inset beneath its ordinary 12px bottom control spacing
+- **AND** no bottom action occupies the reported home-indicator region
+
+#### Scenario: Keyboard replaces the indicator region
+
+- **WHEN** the keyboard opens while the host still reports a bottom inset
+- **THEN** keyboard layout does not also add the closed-keyboard safe-area padding
+
+#### Scenario: Rotate or return to desktop
+
+- **WHEN** a later report changes the bottom inset or reports zero
+- **THEN** spacing updates to that value without remounting controls or reading board data

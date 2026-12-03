@@ -26,8 +26,9 @@ proposal.md; do not import its broader New change/metadata focus sweep.
       the combined narrow-panel focus cases after the touch sizing changes.
 
 Full acceptance, including `npm run check`, Chromium/Firefox/WebKit, native CI and the loopback
-host, is tracked once in `../fix-panel-identity-for-side-by-side-installs/tasks.md`, section 3. Do
-not claim physical-phone keyboard acceptance from headless focus assertions.
+host, is tracked once in
+[shared acceptance](../../fix-panel-identity-for-side-by-side-installs/tasks.md), section 3. Do not
+claim physical-phone keyboard acceptance from headless focus assertions.
 
 ## Workflow follow-up
 
@@ -75,5 +76,7 @@ skip. Narrow Delete/Back focus, intentional Search, retained caret, context repl
 ordering, safe-area updates and touch sizing passed together. Diff inspection confirms this slice
 adds no layout owner, metric listener or service call. Independent Sol review found no blockers.
 
-Exact commands, output and static checks are in `/tmp/opencode/mobile-rc-integration/`. Full-suite,
-cross-browser, native CI, loopback-host and physical-device acceptance remain open.
+Exact focused commands, output and static checks are in `/tmp/opencode/mobile-rc-integration/`.
+Combined full-suite, browser, CLI-floor, native CI and partial loopback-host results are recorded in
+the shared acceptance's Combined evidence and remaining limits section. Physical-device,
+model-backed and post-push dev CI coverage is not established.
