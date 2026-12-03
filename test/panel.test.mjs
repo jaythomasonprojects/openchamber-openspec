@@ -1498,7 +1498,7 @@ test("a build under another manifest panel id references only that id", async ()
       );
     },
   };
-  for (const entry of ["src/panel.ts", "src/status.ts"]) {
+  for (const entry of ["src/panel.ts", "src/status.ts", "src/attach.ts"]) {
     const result = await build({
       entryPoints: [entry],
       bundle: true,

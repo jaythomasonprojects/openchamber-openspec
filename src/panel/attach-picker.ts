@@ -10,6 +10,7 @@ import { createClient, ServiceRequestError, type BoardScope, type Listing } from
 import { inspectChatDestination } from "./worktree.js";
 import { attachCandidates, linkedChanges } from "./attach-candidates.js";
 import { changeItem, changeLink } from "./prompts.js";
+import { PANEL_ID } from "./panel-id.js";
 import { createNotifier } from "./presentation.js";
 
 type State =
@@ -35,7 +36,7 @@ function requestedChange(item: GuestItem | null): Named | { url: string } | null
     if (item.url && new URL(item.url).pathname !== changeLinkPath) return { url: item.url };
     return isChangeName(item.identifier) ? { change: item.identifier } : null;
   }
-  if (!isGuestAttachItem(item) || item.providerId !== "openspec-board") return null;
+  if (!isGuestAttachItem(item) || item.providerId !== PANEL_ID) return null;
   const data = item.data;
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const { change, root, planning } = data;
@@ -283,7 +284,7 @@ export function mountAttachPicker(host: HostClient, root: HTMLElement) {
         await client.cancelBoardRequest(board, requestId).catch(() => {});
         return;
       }
-      await host.openSurface("plugin:openspec-board");
+      await host.openSurface(`plugin:${PANEL_ID}`);
       // A newer item or a change of chat arrived meanwhile: withdraw this request, so the board
       // cannot claim it later, and let the newer item open next instead of being closed away.
       if (!valid()) {
