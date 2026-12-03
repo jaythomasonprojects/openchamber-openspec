@@ -11395,11 +11395,28 @@ test("readiness-only summary changes update focused tab names without losing foc
     await panel.getByRole("button", { name: "first-change" }).click();
     const proposal = panel.getByRole("tab", { name: /Proposal · Written/ });
     await proposal.focus();
-    await page.waitForFunction(
-      () =>
-        __requests.some((item) => item.path === "/tasks") &&
-        __requests.some((item) => item.path === "/document"),
-    );
+    // Proposal completion queues Specs reads, so every fixture read must start before sampling.
+    await page.waitForFunction(() => {
+      const reads = __requests.filter((item) => ["/tasks", "/document"].includes(item.path));
+      return (
+        reads.length === 5 &&
+        reads.some((item) => item.path === "/tasks" && item.body.change === "first-change") &&
+        [
+          ["proposal", "proposal.md"],
+          ["specs", "specs/1.md"],
+          ["specs", "specs/2.md"],
+          ["specs", "specs/3.md"],
+        ].every(([artifactId, selector]) =>
+          reads.some(
+            (item) =>
+              item.path === "/document" &&
+              item.body.change === "first-change" &&
+              item.body.artifactId === artifactId &&
+              item.body.selector === selector,
+          ),
+        )
+      );
+    });
     const before = await page.evaluate(
       () => __requests.filter((item) => ["/tasks", "/document"].includes(item.path)).length,
     );
