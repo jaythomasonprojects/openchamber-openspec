@@ -46,9 +46,10 @@ treating its checked boxes as local completion.
       Inspect the diff for no installer, Settings management, permission or release-flag changes.
 
 Full acceptance, including `npm run check`, Chromium/Firefox/WebKit, CLI 2.0 floor, native CI and
-the loopback host, is tracked once in `../fix-panel-identity-for-side-by-side-installs/tasks.md`,
-section 3. It must cover the combined candidate before release/archival; focused success alone is
-not release acceptance.
+the loopback host, is tracked once in
+`../archive/2026-12-03-fix-panel-identity-for-side-by-side-installs/tasks.md`, section 3. It must
+cover the combined candidate before release/archival; focused success alone is not release
+acceptance.
 
 ## Workflow follow-up
 

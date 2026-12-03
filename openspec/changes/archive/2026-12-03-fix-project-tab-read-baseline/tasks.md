@@ -22,7 +22,8 @@ add helpers, new tests, retries, delays, longer timeouts or CI changes.
 ## Workflow follow-up
 
 - Combined full-suite, browser, CLI-floor, native macOS/Windows and partial live-host results are
-  recorded in [shared acceptance](../../fix-panel-identity-for-side-by-side-installs/tasks.md),
-  section 3 and Combined evidence and remaining limits. Those results include this baseline fix;
+  recorded in
+  [shared acceptance](../2026-12-03-fix-panel-identity-for-side-by-side-installs/tasks.md), section
+  3 and Combined evidence and remaining limits. Those results include this baseline fix;
   physical-device, model-backed and post-push dev CI limitations remain explicit. The release target
   does not authorise publication.

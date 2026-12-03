@@ -25,10 +25,10 @@ for the named evidence on the tested implementation revision.
 ## 3. Combined 1.4.0 release acceptance
 
 The tested five-bug candidate contains identity,
-[Project-tab baseline](../archive/2026-12-03-fix-project-tab-read-baseline/tasks.md),
-[navigation focus](../archive/2026-12-03-avoid-mobile-search-focus-after-navigation/tasks.md),
-[keyboard overlap](../archive/2026-12-03-fix-mobile-dialog-keyboard-overlap/tasks.md), and
-[touch targets/safe areas](../archive/2026-12-03-improve-mobile-touch-targets-and-safe-areas/tasks.md).
+[Project-tab baseline](../2026-12-03-fix-project-tab-read-baseline/tasks.md),
+[navigation focus](../2026-12-03-avoid-mobile-search-focus-after-navigation/tasks.md),
+[keyboard overlap](../2026-12-03-fix-mobile-dialog-keyboard-overlap/tasks.md), and
+[touch targets/safe areas](../2026-12-03-improve-mobile-touch-targets-and-safe-areas/tasks.md).
 Profile workflows are outside this candidate. Their shared-checklist reference requires the
 applicable gates to be rerun after profiles are integrated; these results do not accept that
 feature.
@@ -42,7 +42,7 @@ feature.
       with their documented build prerequisites. Run the documented local CLI 2.0 floor check.
       Record exact revisions, commands, results and unavailable coverage; do not add browser
       runners, test helpers or all-on feature builds to complete this gate.
-- [ ] 3.3 Update/reinstall the combined candidate in the loopback-only development host and Disable/
+- [x] 3.3 Update/reinstall the combined candidate in the loopback-only development host and Disable/
       Enable it. Verify Enabled, the renamed-build identity and Project guidance, touch Delete/Back
       focus, New change keyboard layout, 44px controls, safe-area footer spacing and retained
       documents at narrow widths. Ask before creating real sessions/worktrees. Distinguish desktop
@@ -51,7 +51,7 @@ feature.
       Follow AGENTS.md's exact-branch workflow procedure and require passing Windows/macOS checks,
       including existing standalone/launcher coverage. Retest evidenced fixes and remove the
       temporary trigger from the permanent workflow. Record the final native run and revision.
-- [ ] 3.5 Review implementation against all five plans and inspect fresh generated bundles, release
+- [x] 3.5 Review implementation against all five plans and inspect fresh generated bundles, release
       labels and acceptance evidence. Resolve gaps, confirm every applicable gate is passed or
       explicitly reported blocked, and present the candidate for user dogfooding without tagging,
       publishing, merging PRs or moving main without separate authority.
@@ -90,8 +90,8 @@ feature.
 - Supporting reports: `/tmp/opencode/mobile-rc-candidate/report.md`,
   `/tmp/opencode/mobile-rc-native/report.md`, `/tmp/opencode/live-9158040/evidence/README.md`.
   Historical setup cause 2.1 remains unknown; partial host coverage, post-push dev CI and final
-  acceptance leave 3.3/3.4/3.5 unchecked. The four ready bugs were selected for archive with these
-  reported limitations; identity remains active and its three deltas remain unsynced.
+  acceptance left 3.3/3.4/3.5 unchecked at the first four-bug archive. Identity was retained active
+  with its three deltas unsynced until the manual acceptance recorded below.
 
 ## Archive validation
 
@@ -115,8 +115,35 @@ checks confirmed intact artefacts, non-nested destinations and resolving checkli
 mobile deltas were synced inline in navigation, keyboard, touch order: five added and three modified
 viewer-layout requirements, with its title, Purpose and unrelated content preserved. All 19 other
 main specs, the eight other active change trees and every tracked file outside `openspec/` remain
-byte-identical to the tested implementation. Scoped Prettier and diff checks passed. Identity
-remains active at 4/8; no identity delta was synced.
+byte-identical to the tested implementation. Scoped Prettier and diff checks passed. Identity was
+retained active at 4/8 at that archive; no identity delta was synced then.
+
+## Manual acceptance and final archive preparation
+
+On Thursday 3 December, the user confirmed that both installed instances independently track changes
+and successfully run workflows. Touch Delete, ordinary mobile New change, physical-phone portrait
+Create/Cancel reachability and bottom-action clearance above Android navigation after Cancel passed.
+The existing implementation review, source/bundle proof and this dogfooding support 3.3 and 3.5.
+
+Landscape rotation with the keyboard open remains cramped and not fully usable in the small
+viewport. The user explicitly accepted dismissing the keyboard as the workaround and requested no
+further implementation fix or retest. Screenshots: `Screenshot_20261203-115738.png` and
+`Screenshot_20261203-115722-2.png`. This does not establish individual New worktree, Archive all,
+submitted-composer URL or Small Model generation coverage; the earlier isolated-host observations
+remain distinct from the user's manual evidence.
+
+The user approved syncing the three installation-identity additions and archiving at 6/8, as an
+explicit exception to the combined-acceptance prerequisite below. Task 2.1 remains open because the
+historical setup cause is unknown. Task 3.4 remains open at archive because exact post-push dev CI
+is still required before the approved RC publication. The accepted landscape limitation and other
+unverified variants remain reported rather than treated as passing checks.
+
+Final identity sync added one requirement each to change-workflows, session-activity and
+session-change-section, preserving every existing main-spec byte before the appended requirement.
+Strict identity-delta and session main-spec checks passed. Normal whole-spec validation passed all
+20 specs with the same 18 baseline warnings; change-workflows' strict check retained its eight
+existing long-description warnings and gained none. Archive metadata, 6/8 task counts, non-nesting
+and repaired checklist links were verified.
 
 ## Workflow follow-up
 

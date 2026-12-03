@@ -32,7 +32,7 @@ current dev rather than importing the donor's rc.2 source or bundles wholesale.
 
 Full acceptance, including `npm run check`, Chromium/Firefox/WebKit, native CI and the loopback
 host, is tracked once in
-[shared acceptance](../../fix-panel-identity-for-side-by-side-installs/tasks.md), section 3.
+[shared acceptance](../2026-12-03-fix-panel-identity-for-side-by-side-installs/tasks.md), section 3.
 Physical Safari/native-app results must be identified as device evidence, not inferred from the
 emulated host.
 

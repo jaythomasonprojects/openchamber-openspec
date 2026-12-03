@@ -27,8 +27,8 @@ proposal.md; do not import its broader New change/metadata focus sweep.
 
 Full acceptance, including `npm run check`, Chromium/Firefox/WebKit, native CI and the loopback
 host, is tracked once in
-[shared acceptance](../../fix-panel-identity-for-side-by-side-installs/tasks.md), section 3. Do not
-claim physical-phone keyboard acceptance from headless focus assertions.
+[shared acceptance](../2026-12-03-fix-panel-identity-for-side-by-side-installs/tasks.md), section 3.
+Do not claim physical-phone keyboard acceptance from headless focus assertions.
 
 ## Workflow follow-up
 

@@ -62,4 +62,4 @@ bundles, not removal of installed skills.
 Use existing panel/service/contracts/integration tests. Real CLI coverage is for the new profile
 output only; the integration fixture pins its profile so it is independent of personal setup.
 Browser and loopback-host acceptance join the combined gate in
-`../fix-panel-identity-for-side-by-side-installs/tasks.md`.
+`../archive/2026-12-03-fix-panel-identity-for-side-by-side-installs/tasks.md`.

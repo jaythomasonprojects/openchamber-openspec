@@ -33,8 +33,8 @@ Use the pinned touch commits in proposal.md, excluding their Work Status stylesh
 
 Full acceptance, including `npm run check`, Chromium/Firefox/WebKit, native CI and the loopback
 host, is tracked once in
-[shared acceptance](../../fix-panel-identity-for-side-by-side-installs/tasks.md), section 3. Record
-any unavailable physical-device checks separately from browser emulation.
+[shared acceptance](../2026-12-03-fix-panel-identity-for-side-by-side-installs/tasks.md), section 3.
+Record any unavailable physical-device checks separately from browser emulation.
 
 ## Workflow follow-up
 
