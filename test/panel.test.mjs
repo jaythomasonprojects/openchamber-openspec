@@ -3522,7 +3522,25 @@ test("Project sync alerts use location wording, retain reads and reconcile Sync 
       );
       if (mode === "reject")
         await alert.getByRole("button", { name: "Sync", exact: true }).waitFor();
-      else await alert.waitFor({ state: "hidden" });
+      else {
+        await alert
+          .getByRole("button", { name: "Sync", exact: true })
+          .locator(":scope:not(:disabled)")
+          .waitFor();
+        assert.match(await alert.innerText(), /Lost workflow reply/);
+        assert.match(await alert.innerText(), /Sync outcome was uncertain/);
+        assert.equal(
+          await page.evaluate(() =>
+            __requests.some(
+              (r) =>
+                r.path === "toast" &&
+                r.body.kind === "error" &&
+                r.body.message.includes("Lost workflow reply"),
+            ),
+          ),
+          true,
+        );
+      }
     }
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path === "/project/sync").length),
