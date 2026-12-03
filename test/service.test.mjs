@@ -2354,25 +2354,54 @@ async function withService(run, runner, options) {
   }
 }
 
-test("one request deadline stops a sequence of individually short commands", async () => {
+test("one request deadline stops a sequence of individually short commands", async (t) => {
   const root = await mockProject("openspec-budget-");
   const calls = [];
+  const remainingBudgets = [];
+  const durations = [];
+  let firstStarted, secondStarted;
+  const firstCommand = new Promise((resolve) => (firstStarted = resolve));
+  const secondCommand = new Promise((resolve) => (secondStarted = resolve));
   try {
     await withService(
       async (url) => {
-        const response = await fetch(`${url}/tasks`, {
-          method: "POST",
-          headers: { authorization: "Bearer test-token" },
-          body: JSON.stringify({ directory: root, expectedRoot: root, change: "budget-change" }),
-          signal: AbortSignal.timeout(2000),
-        });
-        assert.equal(response.status, 504);
-        assert.equal((await response.json()).error.code, "CLI_TIMEOUT");
-        assert.deepEqual(calls, ["instructions", "list"]);
+        t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+        try {
+          const request = fetch(`${url}/tasks`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root, expectedRoot: root, change: "budget-change" }),
+            signal: AbortSignal.timeout(2000),
+          });
+          // Advance only at runner entry so real HTTP and filesystem work cannot consume the budget.
+          await firstCommand;
+          t.mock.timers.tick(45);
+          await secondCommand;
+          assert.deepEqual(remainingBudgets, [70, 25]);
+          t.mock.timers.tick(25);
+          const response = await request;
+          assert.equal(response.status, 504);
+          assert.equal((await response.json()).error.code, "CLI_TIMEOUT");
+          assert.deepEqual(calls, ["instructions", "list"]);
+          assert.deepEqual(durations, [45]);
+          // The timed-out request must not continue dispatching after its runner completes late.
+          t.mock.timers.tick(20);
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.deepEqual(durations, [45, 45]);
+          assert.deepEqual(calls, ["instructions", "list"]);
+        } finally {
+          t.mock.timers.reset();
+        }
       },
-      async (_directory, args) => {
+      async (_directory, args, remainingMs) => {
         calls.push(args[0]);
-        await new Promise((resolve) => setTimeout(resolve, 45));
+        remainingBudgets.push(remainingMs);
+        const started = Date.now();
+        const delay = new Promise((resolve) => setTimeout(resolve, 45));
+        if (args[0] === "instructions") firstStarted();
+        else secondStarted();
+        await delay;
+        durations.push(Date.now() - started);
         if (args[0] === "instructions")
           return {
             ok: false,
