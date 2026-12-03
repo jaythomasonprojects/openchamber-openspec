@@ -1,0 +1,34 @@
+{
+  "checkedAt": "2026-12-03T02:55:23.523745+00:00",
+  "allowlistedSourceFiles": 51,
+  "indexedEvidenceFiles": 53,
+  "gzipFilesDecodedAndVerified": 17,
+  "manifestReferencesResolve": true,
+  "storedAndDecodedSha256Verified": true,
+  "sourceCopiesByteIdentical": true,
+  "nativeOrderedEventCount": 193,
+  "secretScan": {
+    "patterns": [
+      "github-token",
+      "private-key",
+      "bearer",
+      "provider-key",
+      "credential-url",
+      "sensitive-assignment"
+    ],
+    "potentialUnmaskedSecrets": 0,
+    "redactions": 0,
+    "githubMaskedValuesPreserved": true,
+    "limitations": "Heuristic pattern scan, not a guarantee of exhaustive secret detection."
+  },
+  "evidenceStoredBytes": 692847,
+  "evidenceDecodedBytes": 2113817,
+  "notPerformed": [
+    "tests",
+    "CI runs",
+    "code fixes",
+    "staging",
+    "commits",
+    "publication"
+  ]
+}

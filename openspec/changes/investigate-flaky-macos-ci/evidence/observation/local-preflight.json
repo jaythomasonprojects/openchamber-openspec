@@ -1,0 +1,66 @@
+{
+  "eventCount": 195,
+  "types": {
+    "after-final-enter": 2,
+    "after-final-escape": 2,
+    "after-final-visible": 2,
+    "before-final-focus": 2,
+    "click": 30,
+    "focusin": 54,
+    "focusout": 52,
+    "keydown": 4,
+    "keyup": 4,
+    "menu-added": 10,
+    "menu-removed": 10,
+    "observer-ready": 4,
+    "resize": 12,
+    "root-style": 4,
+    "scroll": 3
+  },
+  "markers": [
+    {
+      "type": "before-final-focus",
+      "hasTouch": false,
+      "nodeTime": 2026.563725
+    },
+    {
+      "type": "after-final-enter",
+      "hasTouch": false,
+      "nodeTime": 2048.682442
+    },
+    {
+      "type": "after-final-visible",
+      "hasTouch": false,
+      "nodeTime": 2054.391641
+    },
+    {
+      "type": "after-final-escape",
+      "hasTouch": false,
+      "nodeTime": 2071.884543
+    },
+    {
+      "type": "before-final-focus",
+      "hasTouch": true,
+      "nodeTime": 3479.335564
+    },
+    {
+      "type": "after-final-enter",
+      "hasTouch": true,
+      "nodeTime": 3498.172867
+    },
+    {
+      "type": "after-final-visible",
+      "hasTouch": true,
+      "nodeTime": 3504.321565
+    },
+    {
+      "type": "after-final-escape",
+      "hasTouch": true,
+      "nodeTime": 3516.710075
+    }
+  ],
+  "pageErrors": [],
+  "capped": false,
+  "tapSummary": "# Subtest: workflows retain current and new-chat launches with worktrees only for Apply\nok 1 - workflows retain current and new-chat launches with worktrees only for Apply\n  ---\n  duration_ms: 3098.028756\n  type: 'test'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 3596.579039\n",
+  "interruptedAttempt": "Initial build-plus-preflight shell was mistakenly given a 1-second background deadline. Builds completed byte-identically; focused process was terminated after TAP header, before observations. Retained interrupted log. This completed local run was not a CI retry."
+}

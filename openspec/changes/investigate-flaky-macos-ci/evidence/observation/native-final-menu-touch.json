@@ -1,0 +1,612 @@
+[
+  {
+    "type": "focusin",
+    "seq": 72,
+    "time": 1384.2000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      1280,
+      720
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "menus": 0,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "related": "BUTTON.card-main:",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2059860Z "
+  },
+  {
+    "type": "resize",
+    "seq": 2,
+    "time": 1419.7999999999884,
+    "origin": 1796265567801.5,
+    "hasTouch": true,
+    "frame": "host",
+    "viewport": [
+      1076,
+      700
+    ],
+    "active": "IFRAME.:",
+    "menus": 0,
+    "target": "window",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": null,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2241530Z "
+  },
+  {
+    "type": "resize",
+    "seq": 73,
+    "time": 1401.7999999999884,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      1076,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "menus": 0,
+    "target": "window",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": null,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2270840Z "
+  },
+  {
+    "type": "resize",
+    "seq": 3,
+    "time": 1441.2999999999884,
+    "origin": 1796265567801.5,
+    "hasTouch": true,
+    "frame": "host",
+    "viewport": [
+      640,
+      700
+    ],
+    "active": "IFRAME.:",
+    "menus": 0,
+    "target": "window",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": null,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2446330Z "
+  },
+  {
+    "type": "resize",
+    "seq": 74,
+    "time": 1423.2000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      640,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "menus": 0,
+    "target": "window",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": null,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2460850Z "
+  },
+  {
+    "type": "resize",
+    "seq": 4,
+    "time": 1447.9000000000233,
+    "origin": 1796265567801.5,
+    "hasTouch": true,
+    "frame": "host",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "IFRAME.:",
+    "menus": 0,
+    "target": "window",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": null,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2524350Z "
+  },
+  {
+    "type": "resize",
+    "seq": 75,
+    "time": 1429.7000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "menus": 0,
+    "target": "window",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": null,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2538210Z "
+  },
+  {
+    "type": "root-style",
+    "seq": 76,
+    "time": 1441.899999999965,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "menus": 0,
+    "fontSize": "20px",
+    "mutationCount": 78,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2633830Z "
+  },
+  {
+    "type": "before-final-focus",
+    "hasTouch": true,
+    "nodeTime": 178869.887458,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2700650Z "
+  },
+  {
+    "type": "focusout",
+    "seq": 77,
+    "time": 1452.7999999999884,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BODY.:",
+    "menus": 0,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "related": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2751490Z "
+  },
+  {
+    "type": "focusin",
+    "seq": 78,
+    "time": 1453.2000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "menus": 0,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "related": "BUTTON.oc-sdk oc-sdk-btn:Back to changes",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2758740Z "
+  },
+  {
+    "type": "keydown",
+    "seq": 79,
+    "time": 1459.0999999999767,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "menus": 0,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "related": "null",
+    "key": "Enter",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2807530Z "
+  },
+  {
+    "type": "click",
+    "seq": 80,
+    "time": 1459.2999999999884,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "menus": 0,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2816370Z "
+  },
+  {
+    "type": "focusout",
+    "seq": 81,
+    "time": 1460.399999999965,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BODY.:",
+    "menus": 1,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "related": "DIV.oc-sdk oc-sdk-popup:menu",
+    "outsideMenu": true,
+    "relatedOutsideWrapper": false,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2820530Z "
+  },
+  {
+    "type": "focusin",
+    "seq": 82,
+    "time": 1460.5999999999767,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "DIV.oc-sdk oc-sdk-popup:menu",
+    "menus": 1,
+    "target": "DIV.oc-sdk oc-sdk-popup:menu",
+    "related": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "outsideMenu": false,
+    "relatedOutsideWrapper": false,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2835750Z "
+  },
+  {
+    "type": "menu-added",
+    "seq": 83,
+    "time": 1460.7000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "DIV.oc-sdk oc-sdk-popup:menu",
+    "menus": 1,
+    "menu": "DIV.oc-sdk oc-sdk-popup:menu",
+    "connected": true,
+    "visible": true,
+    "box": [
+      214,
+      529,
+      138,
+      104
+    ],
+    "items": 2,
+    "newChat": 1,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2841020Z "
+  },
+  {
+    "type": "keyup",
+    "seq": 84,
+    "time": 1461.5999999999767,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "DIV.oc-sdk oc-sdk-popup:Run Apply in",
+    "menus": 1,
+    "target": "DIV.oc-sdk oc-sdk-popup:Run Apply in",
+    "related": "null",
+    "key": "Enter",
+    "outsideMenu": false,
+    "relatedOutsideWrapper": true,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2844340Z "
+  },
+  {
+    "type": "after-final-enter",
+    "hasTouch": true,
+    "nodeTime": 178883.317333,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2846710Z "
+  },
+  {
+    "type": "after-final-visible",
+    "hasTouch": true,
+    "nodeTime": 178888.275041,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2887900Z "
+  },
+  {
+    "type": "focusout",
+    "seq": 85,
+    "time": 1472.2000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BODY.:",
+    "menus": 1,
+    "target": "DIV.oc-sdk oc-sdk-popup:Run Apply in",
+    "related": "BUTTON.oc-sdk-option:menuitem",
+    "outsideMenu": false,
+    "relatedOutsideWrapper": false,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2939430Z "
+  },
+  {
+    "type": "focusin",
+    "seq": 86,
+    "time": 1472.399999999965,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk-option:menuitem",
+    "menus": 1,
+    "target": "BUTTON.oc-sdk-option:menuitem",
+    "related": "DIV.oc-sdk oc-sdk-popup:Run Apply in",
+    "outsideMenu": false,
+    "relatedOutsideWrapper": false,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2961970Z "
+  },
+  {
+    "type": "keydown",
+    "seq": 87,
+    "time": 1473.5999999999767,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk-option:menuitem",
+    "menus": 1,
+    "target": "BUTTON.oc-sdk-option:menuitem",
+    "related": "null",
+    "key": "Escape",
+    "outsideMenu": false,
+    "relatedOutsideWrapper": true,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2965890Z "
+  },
+  {
+    "type": "focusout",
+    "seq": 88,
+    "time": 1474,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BODY.:",
+    "menus": 1,
+    "target": "BUTTON.oc-sdk-option:menuitem",
+    "related": "null",
+    "outsideMenu": false,
+    "relatedOutsideWrapper": true,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2969930Z "
+  },
+  {
+    "type": "focusin",
+    "seq": 89,
+    "time": 1474.7000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "menus": 0,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "related": "null",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2972500Z "
+  },
+  {
+    "type": "menu-removed",
+    "seq": 90,
+    "time": 1474.7000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "menus": 0,
+    "menu": "DIV.oc-sdk oc-sdk-popup:Run Apply in",
+    "connected": false,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.2975480Z "
+  },
+  {
+    "type": "keyup",
+    "seq": 91,
+    "time": 1475.2000000000116,
+    "origin": 1796265567819.6,
+    "hasTouch": true,
+    "frame": "panel",
+    "viewport": [
+      360,
+      700
+    ],
+    "active": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "menus": 0,
+    "target": "BUTTON.oc-sdk oc-sdk-btn:Run Apply in",
+    "related": "null",
+    "key": "Escape",
+    "outsideMenu": null,
+    "relatedOutsideWrapper": null,
+    "scroll": [
+      0,
+      0
+    ],
+    "targetScroll": [
+      0,
+      0
+    ],
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.3081530Z "
+  },
+  {
+    "type": "after-final-escape",
+    "hasTouch": true,
+    "nodeTime": 178896.752666,
+    "logPrefix": "Native (macos-latest)\tRun npm test\t2026-12-03T02:39:29.3115150Z "
+  }
+]

@@ -1,9 +1,0 @@
-schema: spec-driven
-created: 2026-12-02
-goal:
-  "Explore Settings controls for configuring profiles and synchronising OpenSpec skills, building on
-  offer-profile-workflows (PR #14, planned for 1.4.0). UI management is a separate, unscheduled
-  idea; running OpenSpec installers is outside it. Roadmap:
-  https://github.com/jaythomasonprojects/openchamber-openspec/issues/5"
-affected_areas:
-  - feature

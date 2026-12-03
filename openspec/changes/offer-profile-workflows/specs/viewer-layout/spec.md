@@ -16,12 +16,12 @@ The bars SHALL fill the viewport width, and the content SHALL scroll without hor
 overflow. Opening a modal dialog SHALL dim the bars with the rest of the viewport.
 
 In Change, the order SHALL be title row, Goal, Labels, artefact tabs, then document/tasks content.
-In Project, the order SHALL be title row, optional notices, Planning root, Skills, Workflows,
-artefact tabs, then document content. In both document views, only the title row and footer SHALL
-remain outside the shared scroller. Each toolbar SHALL follow the properties and stick to the
-scroller's top once reached, with an opaque panel background. The tablist SHALL be outside the
-document/tasks region carrying `role="tabpanel"` and its controlled id. Tabs and that panel SHALL
-retain their reciprocal ARIA links, keyboard focus and ordinary-render scroll retention.
+In Project, the order SHALL be title row, optional notices, Planning root, artefact tabs, then
+document content. In both document views, only the title row and footer SHALL remain outside the
+shared scroller. Each toolbar SHALL follow the properties and stick to the scroller's top once
+reached, with an opaque panel background. The tablist SHALL be outside the document/tasks region
+carrying `role="tabpanel"` and its controlled id. Tabs and that panel SHALL retain their reciprocal
+ARIA links, keyboard focus and ordinary-render scroll retention.
 
 Board, Change and Project SHALL use one 16px gap from the fixed header's content edge to the first
 scrolling row, supplied by header bottom padding alone. Scroller top padding and the Change body top
@@ -71,3 +71,62 @@ spacing SHALL be 16px. Horizontal/bottom padding and fixed footer behaviour SHAL
 - **AND** selecting another tab and returning to the initial tab uses the same pinned document-start
   position in both views, including short, empty or loading content
 - **AND** the tablist and controlled panel keep their accessibility links and keyboard focus
+
+### Requirement: Field rows use compact shared spacing
+
+Change, Project, Settings and New change SHALL use 8 CSS pixel gaps within field groups and 16 CSS
+pixel gaps between sections, including visible warnings and following fields. Hidden warnings SHALL
+leave no extra gap. Document properties SHALL retain 16 CSS pixels before the artefact toolbar. SDK
+field internals SHALL remain unchanged.
+
+#### Scenario: Compare property groups
+
+- **WHEN** Change shows Goal and Labels and Project shows Planning root
+- **THEN** both groups have 8px field gaps and a 16px gap before their artefact toolbar
+- **AND** SDK spacing inside each field remains unchanged
+
+#### Scenario: Compare dialogue field groups
+
+- **WHEN** Settings shows its preferences and About version fields, and New change shows name and
+  goal
+- **THEN** consecutive rows within each field group have an 8px gap
+- **AND** headings, groups and footer sections remain separated by 16px
+- **AND** SDK label/input spacing and descriptions remain unchanged
+
+#### Scenario: Show and hide a warning above fields
+
+- **WHEN** Project or Settings About shows a warning above a field group
+- **THEN** the warning and field group have a 16px gap
+- **AND** hiding the warning removes its layout space without doubling the remaining section gap
+
+#### Scenario: Retain spacing through ordinary updates
+
+- **WHEN** these field groups receive theme or data updates, or their view is reopened
+- **THEN** the 8px field gaps and 16px section gaps remain
+- **AND** ordinary updates retain mounted controls and keyboard focus
+
+## ADDED Requirements
+
+### Requirement: Field groups flow into columns
+
+Field groups in Change, Project, Settings and New change SHALL place their fields in as many equal
+columns as fit, each at least 260 CSS pixels wide, in reading order, and use one column when
+narrower. Each field SHALL keep its own label above its control, fields in a row SHALL align to the
+top, and columns and rows SHALL be 8 CSS pixels apart.
+
+#### Scenario: Wide Change view
+
+- **WHEN** Change is wider than two 260px columns plus their gap
+- **THEN** Goal and Labels sit side by side, top-aligned, each with its own label
+- **AND** a multi-line goal does not stretch Labels or move the artefact toolbar above the taller
+  field
+
+#### Scenario: Phone width
+
+- **WHEN** Change is 360px wide
+- **THEN** Goal and Labels stack in one column as before, without horizontal overflow
+
+#### Scenario: Dialogs at their default width
+
+- **WHEN** Settings About or New change opens at its default dialog width
+- **THEN** its fields stay in one column because two 260px columns do not fit

@@ -1,0 +1,63 @@
+--- /tmp/opencode/rcpublication-diagnosis/original-panel.test.mjs	2026-12-03 13:01:45.062986358 +1100
++++ /tmp/opencode/rcpublication-diagnosis/exact/test/panel.test.mjs	2026-12-03 13:00:57.389696673 +1100
+@@ -1447,6 +1447,46 @@
+         newPage: async (...args) => {
+           const page = await browser.newPage(...args);
+           page.on("pageerror", (error) => pageErrors.push(error.message));
++          page.on("pageerror", (error) => console.log("DIAG pageerror", error.message));
++          page.on("console", (message) => {
++            if (message.text().startsWith("DIAG")) console.log(message.text());
++          });
++          await page.addInitScript(() => {
++            if (window === window.top) return;
++            const describe = (node) =>
++              node instanceof Element
++                ? `${node.tagName}.${node.className}:${node.getAttribute("aria-label") ?? node.getAttribute("role") ?? ""}`
++                : String(node);
++            for (const type of [
++              "resize",
++              "scroll",
++              "focusin",
++              "focusout",
++              "keydown",
++              "keyup",
++              "click",
++            ]) {
++              window.addEventListener(
++                type,
++                (event) =>
++                  console.log(
++                    "DIAG",
++                    JSON.stringify({
++                      time: performance.now(),
++                      type,
++                      target: describe(event.target),
++                      related: describe(event.relatedTarget),
++                      key: event.key,
++                      menus: document.querySelectorAll('[role="menu"]').length,
++                      active: describe(document.activeElement),
++                      scroll: [scrollX, scrollY],
++                      frame: [innerWidth, innerHeight],
++                    }),
++                  ),
++                true,
++              );
++            }
++          });
+           return page;
+         },
+       },
+@@ -11185,10 +11225,13 @@
+         true,
+       );
+       const menu = footer.getByRole("button", { name: "Run Apply in", exact: true });
++      console.log("DIAG begin final menu", { hasTouch });
+       await menu.focus();
+       await menu.press("Enter");
+       await panel.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
++      console.log("DIAG menu visible", { hasTouch });
+       await panel.getByRole("menuitem", { name: "New chat", exact: true }).press("Escape");
++      console.log("DIAG escape completed", { hasTouch });
+       await page.close();
+     }
+   });

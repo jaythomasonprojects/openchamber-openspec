@@ -1,10 +1,11 @@
 schema: spec-driven
 created: 2026-12-02
 goal:
-  "Adopt Daniel's profile-aware workflow actions for 1.4.0, without profile editing or skill
-  synchronisation controls. Issue:
-  https://github.com/jaythomasonprojects/openchamber-openspec/issues/13 Proposed implementation:
-  https://github.com/jaythomasonprojects/openchamber-openspec/pull/14"
+  "Offer the workflows the user's OpenSpec profile provides (Daniel's PR #14), choose them in
+  Settings, and keep each project's skills in sync from Project, with multi-column field rows.
+  Issue: https://github.com/jaythomasonprojects/openchamber-openspec/issues/13 Proposed
+  implementation: https://github.com/jaythomasonprojects/openchamber-openspec/pull/14 Roadmap:
+  https://github.com/jaythomasonprojects/openchamber-openspec/issues/5"
 affected_areas:
-  - improvement
+  - feature
   - 1.4.0

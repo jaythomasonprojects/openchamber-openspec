@@ -1,0 +1,122 @@
+[
+  {
+    "revision": "b68b039bfec041979101b5eb9d7b7c1b3ac71240",
+    "directory": "/tmp/opencode/setup-investigation-base-wdyc4qi3",
+    "command": [
+      "npm",
+      "run",
+      "build:service",
+      "--",
+      "--preserve-symlinks"
+    ],
+    "trial": 0,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-base-0.log"
+  },
+  {
+    "revision": "b68b039bfec041979101b5eb9d7b7c1b3ac71240",
+    "directory": "/tmp/opencode/setup-investigation-base-wdyc4qi3",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=setup installs OpenCode skills",
+      "test/service.test.mjs"
+    ],
+    "trial": 1,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-base-1.log"
+  },
+  {
+    "revision": "b68b039bfec041979101b5eb9d7b7c1b3ac71240",
+    "directory": "/tmp/opencode/setup-investigation-base-wdyc4qi3",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=setup installs OpenCode skills",
+      "test/service.test.mjs"
+    ],
+    "trial": 2,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-base-2.log"
+  },
+  {
+    "revision": "3a961a639d48d37b5a684a33bc310d7bd0e3d176",
+    "directory": "/tmp/opencode/setup-investigation-pr-62bqm5d1",
+    "command": [
+      "npm",
+      "run",
+      "build:service",
+      "--",
+      "--preserve-symlinks"
+    ],
+    "trial": 0,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-pr-0.log"
+  },
+  {
+    "revision": "3a961a639d48d37b5a684a33bc310d7bd0e3d176",
+    "directory": "/tmp/opencode/setup-investigation-pr-62bqm5d1",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=setup installs OpenCode skills",
+      "test/service.test.mjs"
+    ],
+    "trial": 1,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-pr-1.log"
+  },
+  {
+    "revision": "3a961a639d48d37b5a684a33bc310d7bd0e3d176",
+    "directory": "/tmp/opencode/setup-investigation-pr-62bqm5d1",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=setup installs OpenCode skills",
+      "test/service.test.mjs"
+    ],
+    "trial": 2,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-pr-2.log"
+  },
+  {
+    "revision": "7297ff6e27e4b8389479f9298ec1c79d72994e95",
+    "directory": "/tmp/opencode/setup-investigation-deliverable-gc4w38ij",
+    "command": [
+      "npm",
+      "run",
+      "build:service",
+      "--",
+      "--preserve-symlinks"
+    ],
+    "trial": 0,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-deliverable-0.log"
+  },
+  {
+    "revision": "7297ff6e27e4b8389479f9298ec1c79d72994e95",
+    "directory": "/tmp/opencode/setup-investigation-deliverable-gc4w38ij",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=setup installs OpenCode skills",
+      "test/service.test.mjs"
+    ],
+    "trial": 1,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-deliverable-1.log"
+  },
+  {
+    "revision": "7297ff6e27e4b8389479f9298ec1c79d72994e95",
+    "directory": "/tmp/opencode/setup-investigation-deliverable-gc4w38ij",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=setup installs OpenCode skills",
+      "test/service.test.mjs"
+    ],
+    "trial": 2,
+    "exit_status": 0,
+    "log": "/tmp/opencode/setup-investigation-deliverable-2.log"
+  }
+]

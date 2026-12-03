@@ -214,14 +214,14 @@ launches while pending SHALL be disabled.
 
 ### Requirement: Warn about missing workflow skills
 
-Missing skills for offered workflows SHALL be named only in Project's shared optional top alert,
-with `openspec config profile`, then `openspec update` as guidance. Buttons SHALL have no
+Skills that differ from the profile SHALL be reported only by Project's skills alert, defined in
+`project-overview`, which offers Sync or directs the user to Settings. Buttons SHALL have no
 missing-skill icons, descriptions or tooltips. Change and Board SHALL show no missing-skill
 notification. Existing pending and context guards SHALL remain.
 
 #### Scenario: Verify skill missing
 
-- **WHEN** Verify is offered but its skill is missing and the user opens Project
-- **THEN** Project's alert names the missing skill and both commands
+- **WHEN** the profile configures Verify, its skill is not installed and the user opens Project
+- **THEN** Project's skills alert reports that skills are out of sync and offers Sync
 - **AND** Change and workflow controls show no missing-skill notification
 - **AND** activating Verify still prepares its prompt

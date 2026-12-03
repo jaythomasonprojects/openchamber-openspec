@@ -4,9 +4,9 @@
 
 ### Requirement: The project page shows its properties
 
-The project page SHALL show the project name in its fixed top bar, then Planning root, Skills and
-Workflows in stacked disabled SDK text fields, using the same default field presentation as New
-change, followed by tabs. Properties and documents SHALL share one scroller beneath the fixed title.
+The project page SHALL show the project name in its fixed top bar, then `Planning root` in a
+disabled SDK text field, using the same default field presentation as New change, followed by tabs.
+Properties and documents SHALL share one scroller beneath the fixed title.
 
 #### Scenario: Apply the the project page shows its properties constraints
 
@@ -14,73 +14,133 @@ change, followed by tabs. Properties and documents SHALL share one scroller bene
 - **THEN** the following constraints apply:
 
 No property grid or shared label column SHALL remain. Optional helper details SHALL wrap beneath the
-value; failed reads SHALL use host-native toasts. Planning root SHALL use the board's latest
-listing. Version information SHALL appear only in Settings.
+value; failed reads SHALL use host-native toasts. `Planning root` SHALL use the board's latest
+listing. Version information and the workflow profile SHALL appear only in Settings. Project SHALL
+show no skill-location or workflow property.
 
 Project SHALL reuse Change's SDK artefact tab strip and shared keyed document-panel renderer, not a
 bespoke Project disclosure style. Config SHALL be first and initially selected, followed by Specs
 with its count, with no invented Proposal, Design or Tasks tabs. Config SHALL show the single
-effective planning-root config as a source document or No config yet when absent. Documents SHALL
+effective planning-root config as a source document or `No config yet` when absent. Documents SHALL
 retain lazy scoped reads and mounted focus/scroll through ordinary updates and reopening.
 
 Properties SHALL precede the tab toolbar in the shared scroller, using the document-view spacing
-defined in viewer-layout. A visible warning SHALL be separated from Planning root by 16 CSS pixels;
-a hidden warning SHALL leave no empty space. Config/Specs tabs SHALL stick to the scroller's top
-after the properties scroll away. The project title and footer SHALL stay fixed. The additional
-property SHALL NOT trigger document reads or remount other property fields.
+defined in `viewer-layout`. A visible warning SHALL be separated from Planning root by 16 CSS
+pixels; a hidden warning SHALL leave no empty space. Config/Specs tabs SHALL stick to the scroller's
+top after the properties scroll away. The project title and footer SHALL stay fixed. Moving the
+properties SHALL NOT trigger additional reads or change their disabled presentation.
 
 #### Scenario: Open the project page
 
-- **WHEN** Project is opened for a root at `/work/app/openspec`
-- **THEN** Planning root shows that path, followed by Skills and Workflows, then Config and Specs
-- **AND** no version property or profile-editing control appears
+- **WHEN** the user opens the project page for a project whose root is `/work/app/openspec`
+- **THEN** the page shows `Planning root` as `/work/app/openspec`, then Config before Specs
+- **AND** no version, skills or workflows property appears
 
 #### Scenario: Read a long document and return to a tab
 
-- **WHEN** the user scrolls a long Project document, switches tabs and returns
-- **THEN** properties can scroll away while tabs remain below the fixed title
-- **AND** each switch, including returning to initial Config, starts content beneath tabs pinned
-  flush to the scroller top instead of restoring a page offset
-- **AND** scoped reads and mounted panels remain retained, and the final content stays reachable
+- **WHEN** the user scrolls a long project document, switches between Config and Specs, then returns
+  to the first tab
+- **THEN** properties can scroll out of view while tabs remain available below the fixed title
+- **AND** selecting either tab, including returning to the initial Config tab, starts the selected
+  document beneath tabs pinned flush to the scroller top instead of restoring a saved page offset
+- **AND** each tab retains its scoped reads and mounted document panels
+- **AND** the final document content is reachable above the fixed footer
 
 #### Scenario: Toggle missing-skills guidance
 
-- **WHEN** Project shows missing-skills guidance above Planning root
-- **THEN** the warning and first field have a 16px gap
-- **AND** hiding guidance restores normal spacing without remounting fields or reading documents
+- **WHEN** Project shows its skills alert above Planning root
+- **THEN** the alert and first field have a 16px gap
+- **AND** when the alert is absent, Planning root starts at the normal first scrolling-row position
+- **AND** changing the alert does not remount the property field or add document reads
 
 #### Scenario: Select a tab without scrolling the initial view
 
-- **WHEN** the user enters Project and switches Config to Specs and back without scrolling first
-- **THEN** initial entry shows properties, and each tab switch pins content beneath the toolbar
-- **AND** pointer, touch and keyboard selection share that behaviour for short or loading content
+- **WHEN** the user opens Project and switches Config to Specs and back without scrolling first
+- **THEN** initial entry shows the project properties
+- **AND** each tab switch pins the tabs at the scroller top and starts the selected document below
+  them
+- **AND** the rule applies to pointer, touch and keyboard selection, including short or loading
+  content
 
 #### Scenario: Preserve scroll without a tab switch
 
-- **WHEN** the user scrolls a Project document, changes theme, refreshes or reopens the same context
-  without selecting another tab
-- **THEN** ordinary updates preserve scroll and mounted focus
-- **AND** tab selection alone causes no extra document reads
+- **WHEN** the user scrolls the selected Project document, changes theme, refreshes or reopens
+  Project in the same context without selecting another tab
+- **THEN** ordinary updates preserve the current view's scroll and mounted focus
+- **AND** a tab switch alone does not cause extra document reads
 
 ### Requirement: The Project top alert names missing workflows
 
-Skills SHALL report Project, Global, Project and global or Not found from installed-skill discovery.
-Workflows SHALL identify the profile and its configured workflows, or explain that the profile is
-unavailable and default actions are shown. The optional top alert SHALL name missing skills only for
-offered workflows. Project SHALL have no controls to edit profiles or synchronise skills.
+Project's shared optional top alert SHALL report the project's OpenSpec skills. With no OpenSpec
+skills found for the project or the server account, it SHALL direct the user to Settings to set up
+OpenSpec. When `openspec update` would change skills for the project or account, it SHALL say what
+Sync changes and offer a `Sync` button. Otherwise it SHALL be absent.
 
 #### Scenario: Core profile installed globally
 
-- **WHEN** the profile is core, its skills exist globally and Verify's skill does not
-- **THEN** Skills shows Global, Workflows names core and its workflows, and the alert is absent
+- **WHEN** the profile is core, its skills are installed for the account and match the installed CLI
+  version, and `openspec-verify-change` is not installed
+- **THEN** Project shows no skills alert
+
+#### Scenario: Profile changed outside the panel
+
+- **WHEN** the user adds Verify with `openspec config profile` and opens Project
+- **THEN** the alert reports that skills are out of sync with the workflows and offers Sync
+- **AND** it says whether Sync changes files in this project, skills kept for the machine, or both
+
+#### Scenario: Project keeps its own skills
+
+- **WHEN** the project keeps OpenSpec skills in the repository and they differ from the profile
+- **THEN** the alert states how many project files Sync changes
 
 #### Scenario: No skills found
 
-- **WHEN** no OpenSpec skills exist in either supported location
-- **THEN** Skills shows Not found and the alert names missing skills for every offered workflow
+- **WHEN** no OpenSpec skills exist for the project or the server account
+- **THEN** the alert directs the user to Settings to set up OpenSpec and offers no Sync button
 
-#### Scenario: Profile unavailable
+### Requirement: Project page reads load on open and are kept until refresh
 
-- **WHEN** the CLI cannot report a profile
-- **THEN** Workflows shows `OpenSpec profile unavailable; showing default actions`
-- **AND** missing-skills guidance follows the default offered actions
+The project page SHALL read its specs data and run the CLI's dry-run update check when first opened
+in a context, and reuse those reads when reopened in the same context. The skills alert SHALL also
+use the skills read made with the board load. Refresh on the project page or the board SHALL discard
+them. A context change SHALL discard them and close the project page. Apply in Settings, setup and
+Sync SHALL discard the skills read and dry-run check. Each read that fails or returns unexpected
+output SHALL report a host-native error toast without hiding other properties. The existing Refresh
+control SHALL permit another read.
+
+#### Scenario: Reopen the project page
+
+- **WHEN** the user opens the project page, returns to the board and opens it again
+- **THEN** the page shows the same data and skills alert without new reads
+
+#### Scenario: Specs listing fails
+
+- **WHEN** the specs listing fails and the other reads succeed
+- **THEN** a native toast reports the error, Refresh permits recovery, and other properties still
+  show
+
+#### Scenario: Skills check fails
+
+- **WHEN** the dry-run check fails or returns unexpected output
+- **THEN** a native toast reports the error, Planning root and documents still show, and Refresh
+  permits a new check
+
+## ADDED Requirements
+
+### Requirement: Sync updates the project's skills
+
+Activating `Sync` SHALL run `openspec update` in the project, disable Sync while pending, and report
+the outcome with a host-native toast. Success SHALL re-read the skills and Project's sync check
+without reloading the board listing. Failure SHALL keep the alert. A lost response SHALL be
+reconciled by re-reading, never by running Sync again.
+
+#### Scenario: Sync after a profile change
+
+- **WHEN** the alert offers Sync and the user activates it
+- **THEN** the skills match the profile, the alert disappears and a success toast appears
+- **AND** the board's offered workflows follow the re-read skills
+
+#### Scenario: Sync fails
+
+- **WHEN** `openspec update` fails
+- **THEN** an error toast shows the CLI's message and the alert keeps offering Sync

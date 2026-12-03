@@ -1,0 +1,1027 @@
+--- /tmp/opencode/rcpublication-diagnosis/stable/test/panel.test.mjs	2026-12-03 08:37:37.000000000 +1100
++++ /tmp/opencode/rcpublication-diagnosis/exact/test/panel.test.mjs	2026-12-03 12:35:06.000000000 +1100
+@@ -1,8 +1,10 @@
+ import assert from "node:assert/strict";
+ import { createServer } from "node:http";
+ import { readFile } from "node:fs/promises";
++import { fileURLToPath } from "node:url";
+ import { chromium, firefox, webkit } from "playwright";
+ import test from "node:test";
++import { build } from "esbuild";
+ import releaseFeatures from "../src/release-features.json" with { type: "json" };
+ 
+ const projectAuthoringDisabled =
+@@ -339,6 +341,16 @@
+       surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
+       connection: { connected: true, account: "" }, settings: {}, item: null };
+     window.__features = value => { ready.features = value; __surface(ready.surface); };
++    window.__device = (pointer, formFactor = pointer === "coarse" ? "phone" : "desktop") => {
++      ready.device = { formFactor, pointer, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: 0 };
++      __surface(ready.surface);
++    };
++    window.__keyboard = (keyboard, bottom = 34) => {
++      if (keyboard === null) delete ready.device;
++      else ready.device = { formFactor: "phone", pointer: "coarse",
++        insets: { top: 47, right: 0, bottom, left: 0 }, keyboard };
++      __surface(ready.surface);
++    };
+     window.__fontSize = value => { ready.theme.tokens.fontSize = value; __surface(ready.surface); };
+     addEventListener("message", (event) => {
+       const message = event.data;
+@@ -723,6 +735,679 @@
+   </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : "panel"}" src="/panel/${status ? "status" : "index"}.html" title="OpenSpec test panel"></iframe>`;
+ }
+ 
++const deviceBundle = await build({
++  entryPoints: ["src/panel/device.ts"],
++  bundle: true,
++  format: "esm",
++  platform: "node",
++  write: false,
++});
++const { deviceLayout } = await import(
++  `data:text/javascript;base64,${Buffer.from(deviceBundle.outputFiles[0].text).toString("base64")}`
++);
++
++test("safe-area mapping uses the reported keyboard, not remaining overlap", () => {
++  const closed = { tallest: { width: 390, height: 844 }, latest: { width: 390, height: 844 } };
++  for (const [keyboard, bottom, expected] of [
++    [0, 34, 34],
++    [0, -1, 0],
++    [0, 0, 0],
++    [336, 34, 0],
++  ]) {
++    assert.equal(
++      deviceLayout({ keyboard, insets: { bottom } }, { width: 390, height: 508 }, closed)
++        .insetBottom,
++      expected,
++    );
++  }
++  assert.equal(deviceLayout(undefined, { width: 390, height: 844 }, closed).insetBottom, 0);
++});
++
++test("safe-area footer updates in place without reads, scroll or focus loss", async () => {
++  await withPanel(async (browser, url) => {
++    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
++    await page.goto(url);
++    const panel = page.frameLocator("iframe");
++    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
++    await page.evaluate(() =>
++      __document(
++        "proposal.md",
++        "# First version of proposal\n\n" + "Reading position paragraph.\n\n".repeat(80),
++      ),
++    );
++    await panel.getByRole("button", { name: "first-change", exact: true }).click();
++    await panel.getByText("First version of proposal").waitFor();
++    const refresh = panel
++      .locator(".detail-footer")
++      .getByRole("button", { name: "Refresh", exact: true });
++    await refresh.focus();
++    const retained = await refresh.elementHandle();
++    const scroll = panel.locator(".detail .view-scroll");
++    await scroll.evaluate((node) => {
++      node.scrollTop = 20;
++    });
++    const position = await scroll.evaluate((node) => node.scrollTop);
++    assert.ok(position > 0, "the document has a reading position to preserve");
++    const reads = await page.evaluate(
++      () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
++    );
++    for (const [keyboard, bottom, expected] of [
++      [0, 34, 46],
++      [336, 34, 12],
++      [0, 20, 32],
++      [0, 0, 12],
++      [null, 34, 12],
++    ]) {
++      await page.evaluate(([keyboard, bottom]) => __keyboard(keyboard, bottom), [keyboard, bottom]);
++      await panel
++        .locator(".detail-footer")
++        .evaluate((node) => new Promise((resolve) => requestAnimationFrame(() => resolve(node))));
++      assert.equal(
++        await panel
++          .locator(".detail-footer")
++          .evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom)),
++        expected,
++      );
++      assert.equal(
++        await panel
++          .locator(".detail-footer")
++          .evaluate((node) => parseFloat(getComputedStyle(node).paddingTop)),
++        12,
++      );
++      assert.equal(
++        await retained.evaluate((node) => node.isConnected && node === document.activeElement),
++        true,
++      );
++      assert.equal(await scroll.evaluate((node) => node.scrollTop), position);
++      assert.equal(
++        await page.evaluate(
++          () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
++        ),
++        reads,
++      );
++    }
++    await panel.getByRole("button", { name: "Back to changes" }).click();
++    await panel.getByRole("button", { name: "New change", exact: true }).click();
++    const dialog = panel.locator("dialog[open]");
++    const input = dialog.getByLabel("Change name", { exact: true });
++    await input.fill("retained-draft");
++    await input.evaluate((node) => node.setSelectionRange(2, 7));
++    const field = await input.elementHandle();
++    await page.setViewportSize({ width: 320, height: 508 });
++    await page.evaluate(() => __keyboard(200));
++    await panel.locator('html[style*="--oc-keyboard: 200px"]').waitFor();
++    await dialog.evaluate((node) => {
++      node.scrollTop = 20;
++    });
++    let dialogScroll = await dialog.evaluate((node) => node.scrollTop);
++    assert.ok(dialogScroll > 0, "the constrained dialogue remains scrollable");
++    const combinedReads = await page.evaluate(
++      () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
++    );
++    for (const [keyboard, bottom] of [
++      [210, 34],
++      [200, 20],
++      [200, 0],
++      [0, 34],
++      [200, 34],
++    ]) {
++      await page.evaluate(([keyboard, bottom]) => __keyboard(keyboard, bottom), [keyboard, bottom]);
++      await panel
++        .locator("html")
++        .evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
++      assert.deepEqual(
++        await field.evaluate((node) => ({
++          connected: node.isConnected,
++          focused: node === document.activeElement,
++          value: node.value,
++          start: node.selectionStart,
++          end: node.selectionEnd,
++        })),
++        { connected: true, focused: true, value: "retained-draft", start: 2, end: 7 },
++      );
++      // Closing the keyboard can remove the scroll range, but must not reset a retained range.
++      dialogScroll = await dialog.evaluate(
++        (node, previous) => Math.min(previous, node.scrollHeight - node.clientHeight),
++        dialogScroll,
++      );
++      assert.equal(await dialog.evaluate((node) => node.scrollTop), dialogScroll);
++      assert.equal(
++        await page.evaluate(
++          () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
++        ),
++        combinedReads,
++      );
++    }
++    await page.keyboard.press("Escape");
++    await page.close();
++  });
++});
++
++// Prose links are not standalone controls. Collapsed Add label fields are revealed by their box.
++function smallTouchTargets() {
++  const selector =
++    'button,a[href],input:not([type=hidden]),textarea,select,summary,[role="button"],[role="tab"],[role="switch"],[role="menuitem"],[role="option"],[role="checkbox"],[tabindex]:not([tabindex="-1"])';
++  const modal = document.querySelector("dialog:modal");
++  return [...(modal ?? document).querySelectorAll(selector)]
++    .filter(
++      (node) =>
++        !node.closest(".document-content p, .document-content li, .document-content td") &&
++        node.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
++    )
++    .flatMap((node) => {
++      const field = node.closest(".metadata-label-box > .oc-sdk-field");
++      if (field && field.getBoundingClientRect().height === 0) return [];
++      let { left, top, right, bottom } = node.getBoundingClientRect();
++      // Reachable scrolling content is not permanently clipped. Hidden/clip ancestors are.
++      for (let box = node.parentElement; box; box = box.parentElement) {
++        const { overflowX, overflowY } = getComputedStyle(box);
++        if ([overflowX, overflowY].some((value) => value === "auto" || value === "scroll")) break;
++        const clip = box.getBoundingClientRect();
++        if (["hidden", "clip"].includes(overflowX)) {
++          left = Math.max(left, clip.left);
++          right = Math.min(right, clip.right);
++        }
++        if (["hidden", "clip"].includes(overflowY)) {
++          top = Math.max(top, clip.top);
++          bottom = Math.min(bottom, clip.bottom);
++        }
++      }
++      const width = Math.max(0, right - left),
++        height = Math.max(0, bottom - top);
++      if (width >= 43.5 && height >= 43.5) return [];
++      const name =
++        node.getAttribute("aria-label") ||
++        node.textContent.trim().slice(0, 30) ||
++        node.getAttribute("placeholder") ||
++        node.className;
++      return [`${node.tagName.toLowerCase()} "${name}" ${Math.round(width)}x${Math.round(height)}`];
++    });
++}
++
++test("coarse pointers give every visible control in the main views and dialogues a 44px touch target", async () => {
++  await withPanel(async (browser, url) => {
++    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
++    const small = {};
++    const sweep = async (view) => {
++      await panel.locator("html").evaluate(async () => {
++        await Promise.all(
++          document
++            .getAnimations()
++            .filter((animation) => animation.effect.getTiming().iterations !== Infinity)
++            .map((animation) => animation.finished.catch(() => {})),
++        );
++      });
++      const found = await panel.locator("html").evaluate(smallTouchTargets);
++      if (found.length) small[view] = found;
++    };
++    await page.goto(url);
++    const panel = page.frameLocator("iframe");
++    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
++    await page.evaluate(() => {
++      __areas("first-change", ["alpha", "beta"]);
++      __archived([
++        { id: "2026-01-01-old", goal: "Old", affectedAreas: [], completedTasks: 1, totalTasks: 1 },
++      ]);
++      __addChanges([{ id: "done-change", goal: "Done", completedTasks: 2, totalTasks: 2 }]);
++    });
++    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
++    await panel.locator(".area-label").first().waitFor();
++    await panel
++      .locator(".change-card")
++      .filter({ hasText: "first-change" })
++      .getByRole("button", { name: "Apply", exact: true })
++      .click();
++    await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
++    await page.evaluate(() =>
++      __sessions([
++        {
++          id: "touch-activity",
++          title: "Working",
++          projectId: "origin-project",
++          directory,
++          parentId: null,
++          createdAt: 1,
++          updatedAt: 1,
++          archivedAt: null,
++          worktree: null,
++          activity: "running",
++          outcome: null,
++          items: [__requests.find((item) => item.path === "attach").body],
++        },
++      ]),
++    );
++    await panel.getByRole("button", { name: "Running: Working", exact: true }).waitFor();
++    await sweep("board");
++    await panel.getByRole("searchbox", { name: "Search changes" }).fill("change");
++    await sweep("board-search");
++    await panel.getByRole("searchbox", { name: "Search changes" }).fill("");
++    await panel.locator(".change-card").first().getByRole("button", { name: "More" }).click();
++    await panel.getByRole("menuitem").first().waitFor();
++    await sweep("board-menu");
++    await page.keyboard.press("Escape");
++    for (const [name, view] of [
++      ["New change", "create"],
++      ["Archive all", "archive-all"],
++      ["Settings", "settings"],
++    ]) {
++      await panel.getByRole("button", { name, exact: true }).click();
++      await panel.locator("dialog[open]").waitFor();
++      await sweep(view);
++      await page.keyboard.press("Escape");
++    }
++    await panel.getByRole("button", { name: "first-change", exact: true }).click();
++    await panel.getByText("First version of proposal").waitFor();
++    await sweep("detail");
++    await panel.getByRole("tab", { name: /^Specs/ }).click();
++    await panel.locator("summary").filter({ hasText: "specs/1.md" }).click();
++    await panel.getByText("Content of specs/1.md").waitFor();
++    await sweep("detail-specs");
++    await panel.getByRole("tab", { name: /^Tasks/ }).click();
++    await sweep("detail-tasks");
++    await panel.locator(".view-footer .oc-sdk-menu > button").last().click();
++    await panel.getByRole("menuitem").first().waitFor();
++    await sweep("detail-menu");
++    await page.keyboard.press("Escape");
++    await panel.getByRole("button", { name: "Delete change", exact: true }).click();
++    await panel.locator("dialog[open]").waitFor();
++    await sweep("delete");
++    await page.keyboard.press("Escape");
++    await panel.getByRole("button", { name: "Back to changes" }).click();
++    await panel.getByRole("button", { name: "done-change", exact: true }).click();
++    await panel.getByRole("button", { name: "Archive", exact: true }).waitFor();
++    await sweep("done-detail");
++    await panel.getByRole("button", { name: "Back to changes" }).click();
++    await panel.getByRole("button", { name: /^Archived/ }).click();
++    await sweep("board-archived-open");
++    await panel.getByRole("button", { name: "2026-01-01-old", exact: true }).click();
++    await panel.getByRole("button", { name: "Back to changes" }).waitFor();
++    await sweep("archived-detail");
++    await panel.getByRole("button", { name: "Back to changes" }).click();
++    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
++    await panel.getByRole("tab", { name: "Config" }).waitFor();
++    await sweep("project");
++    await panel.getByRole("tab", { name: /^Specs/ }).click();
++    await panel.locator(".project-page summary").filter({ hasText: "search" }).click();
++    await panel.getByText("Project requirements").first().waitFor();
++    await sweep("project-specs");
++    assert.deepEqual(small, {});
++    await page.close();
++  });
++});
++
++test("coarse narrow typography retains targets, split joins, scrolling tabs and document ends", async () => {
++  await withPanel(async (browser, url) => {
++    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
++    await page.goto(url);
++    const panel = page.frameLocator("iframe");
++    await panel.getByRole("button", { name: "first-change", exact: true }).click();
++    await panel.getByText("First version of proposal").waitFor();
++    const more = panel.locator(".detail-footer").getByRole("button", { name: "More", exact: true });
++    const retained = await more.elementHandle();
++    for (const width of [320, 390]) {
++      await page.setViewportSize({ width, height: 844 });
++      for (const fontSize of [14, 16, 20]) {
++        await page.evaluate((size) => __fontSize(`${size}px`), fontSize);
++        await panel.locator(`html[style*="font-size: ${fontSize}px"]`).waitFor();
++        await more.focus();
++        assert.deepEqual(
++          await panel.locator("html").evaluate(smallTouchTargets),
++          [],
++          `${width}/${fontSize}`,
++        );
++        assert.equal(
++          await retained.evaluate((node) => node.isConnected && node === document.activeElement),
++          true,
++        );
++        assert.equal(
++          await panel.locator("html").evaluate((node) => node.scrollWidth <= node.clientWidth),
++          true,
++        );
++        assert.equal(
++          await panel.locator(".detail-footer").evaluate((node) =>
++            [...node.querySelectorAll(".workflow-button")].every((group) => {
++              const [main, arrow] = group.querySelectorAll("button");
++              return (
++                Math.abs(main.getBoundingClientRect().right - arrow.getBoundingClientRect().left) <
++                1
++              );
++            }),
++          ),
++          true,
++        );
++        const tabs = panel.getByRole("tab");
++        for (const tab of await tabs.all()) {
++          await tab.click();
++          assert.equal(await tab.getAttribute("aria-selected"), "true");
++          await tab.evaluate((node) =>
++            node.scrollIntoView({ block: "nearest", inline: "nearest" }),
++          );
++          assert.equal(
++            await tab.evaluate((node) => {
++              const rect = node.getBoundingClientRect(),
++                parent = node.parentElement.getBoundingClientRect();
++              return rect.left >= parent.left - 1 && rect.right <= parent.right + 1;
++            }),
++            true,
++          );
++        }
++        await panel.getByRole("tab", { name: /^Specs/ }).click();
++        const summary = panel.locator("summary").filter({ hasText: "specs/1.md" });
++        if (!(await summary.evaluate((node) => node.parentElement.open))) await summary.click();
++        await panel.getByText("Content of specs/1.md").waitFor();
++        await summary.focus();
++        assert.deepEqual(await panel.locator("html").evaluate(smallTouchTargets), []);
++        await panel.locator(".detail .view-scroll").evaluate((node) => {
++          node.scrollTop = node.scrollHeight;
++        });
++        assert.equal(
++          await panel
++            .getByText("Content of specs/1.md")
++            .evaluate(
++              (node) =>
++                node.getBoundingClientRect().bottom <=
++                document.querySelector(".detail-footer").getBoundingClientRect().top + 1,
++            ),
++          true,
++        );
++        await panel.getByRole("tab", { name: /^Proposal/ }).click();
++      }
++    }
++    await panel.getByRole("button", { name: "Back to changes" }).click();
++    for (const view of ["board", "project"]) {
++      if (view === "project") {
++        await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
++        await panel.getByRole("tab", { name: "Config", exact: true }).waitFor();
++      }
++      for (const width of [320, 390]) {
++        await page.setViewportSize({ width, height: 844 });
++        for (const fontSize of [14, 16, 20]) {
++          await page.evaluate((size) => __fontSize(`${size}px`), fontSize);
++          await panel.locator(`html[style*="font-size: ${fontSize}px"]`).waitFor();
++          assert.deepEqual(
++            await panel.locator("html").evaluate(smallTouchTargets),
++            [],
++            `${view}/${width}/${fontSize}`,
++          );
++          assert.equal(
++            await panel.locator("html").evaluate((node) => node.scrollWidth <= node.clientWidth),
++            true,
++          );
++          if (view === "project") {
++            await panel.getByRole("tab", { name: /^Specs/ }).click();
++            const summary = panel.locator(".project-page summary").filter({ hasText: "search" });
++            if (!(await summary.evaluate((node) => node.parentElement.open))) await summary.click();
++            await panel.getByText("Project requirements").first().waitFor();
++            assert.deepEqual(await panel.locator("html").evaluate(smallTouchTargets), []);
++            await panel.locator(".project-page .view-scroll").evaluate((node) => {
++              node.scrollTop = node.scrollHeight;
++            });
++            assert.equal(
++              await panel
++                .getByText("Project requirements")
++                .first()
++                .evaluate(
++                  (node) =>
++                    node.getBoundingClientRect().bottom <=
++                    document.querySelector(".project-page .view-footer").getBoundingClientRect()
++                      .top +
++                      1,
++                ),
++              true,
++            );
++            await panel.getByRole("tab", { name: "Config", exact: true }).click();
++          }
++        }
++      }
++    }
++    await page.close();
++  });
++});
++
++for (const [name, steps, expected] of [
++  [
++    "full height",
++    [
++      [0, 390, 844],
++      [336, 390, 844],
++    ],
++    336,
++  ],
++  [
++    "report before resize",
++    [
++      [0, 390, 844],
++      [336, 390, 844],
++      [336, 390, 508],
++    ],
++    0,
++  ],
++  [
++    "resize before report",
++    [
++      [0, 390, 844],
++      [0, 390, 508],
++      [336, 390, 508],
++    ],
++    0,
++  ],
++  [
++    "partial shrink",
++    [
++      [0, 390, 844],
++      [336, 390, 744],
++    ],
++    236,
++  ],
++  [
++    "smaller closed frame",
++    [
++      [0, 390, 844],
++      [0, 390, 794],
++      [336, 390, 794],
++    ],
++    336,
++  ],
++  [
++    "width change",
++    [
++      [0, 390, 844],
++      [200, 844, 300],
++    ],
++    200,
++  ],
++  ["unknown closed size", [[336, 390, 508]], 336],
++  [
++    "absent report",
++    [
++      [0, 390, 844],
++      [undefined, 390, 508],
++    ],
++    0,
++  ],
++]) {
++  test(`keyboard layout: ${name}`, () => {
++    let closed = { tallest: null, latest: null };
++    let keyboard;
++    for (const [reported, width, height] of steps)
++      ({ closed, keyboard } = deviceLayout(
++        reported === undefined
++          ? undefined
++          : { keyboard: reported, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
++        { width, height },
++        closed,
++      ));
++    assert.equal(keyboard, expected);
++  });
++}
++
++test("keyboard full-height dialogue keeps actions above the visible boundary", async () => {
++  await withPanel(async (browser, url) => {
++    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
++    await page.goto(url);
++    const panel = page.frameLocator("iframe");
++    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
++    await page.evaluate(() => __keyboard(0));
++    await panel.getByRole("button", { name: "New change", exact: true }).click();
++    const dialog = panel.getByRole("dialog", { name: "New change" });
++    await dialog.getByLabel("Change name", { exact: true }).fill("keyboard-draft");
++    await page.evaluate(() => __keyboard(336));
++    await page.waitForFunction(
++      () => {
++        const frame = document.querySelector("iframe").contentDocument;
++        return frame.querySelector("dialog[open]").getBoundingClientRect().bottom <= 508;
++      },
++      undefined,
++      { timeout: 2000 },
++    );
++    for (const name of ["Create", "Cancel"]) {
++      const button = dialog.getByRole("button", { name, exact: true });
++      await button.scrollIntoViewIfNeeded();
++      const box = await button.boundingBox();
++      assert.ok(box.y >= 0 && box.y + box.height <= 508);
++    }
++    assert.equal(
++      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
++      0,
++    );
++    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
++    await dialog.waitFor({ state: "hidden" });
++  });
++});
++
++for (const order of ["report before resize", "resize before report", "partial shrink"]) {
++  test(`keyboard browser ordering: ${order}`, async () => {
++    await withPanel(async (browser, url) => {
++      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
++      await page.goto(url);
++      const panel = page.frameLocator("iframe");
++      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
++      await page.evaluate(() => __keyboard(0));
++      await panel.getByRole("button", { name: "New change", exact: true }).click();
++      const dialog = panel.getByRole("dialog");
++      const originalHeight = (await dialog.boundingBox()).height;
++      if (order !== "resize before report") {
++        await page.evaluate(() => __keyboard(336));
++        await page.waitForFunction(
++          () =>
++            document
++              .querySelector("iframe")
++              .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "336px",
++        );
++      }
++      const height = order === "partial shrink" ? 744 : 508;
++      await page.evaluate((height) => {
++        document.querySelector("iframe").style.height = `${height}px`;
++        const frame = document.querySelector("iframe").contentWindow;
++        return new Promise((done) =>
++          frame.requestAnimationFrame(() => frame.requestAnimationFrame(done)),
++        );
++      }, height);
++      if (order === "resize before report") await page.evaluate(() => __keyboard(336));
++      const expected = order === "partial shrink" ? "236px" : "0px";
++      await page.waitForFunction(
++        (expected) =>
++          document
++            .querySelector("iframe")
++            .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === expected,
++        expected,
++        { timeout: 2000 },
++      );
++      const box = await dialog.boundingBox();
++      assert.ok(box.y >= 0 && box.y + box.height <= 508);
++      assert.ok(Math.abs(box.height - originalHeight) < 1);
++    });
++  });
++}
++
++test("keyboard lifecycle preserves drafts and ordinary layout without a report", async () => {
++  await withPanel(async (browser, url) => {
++    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
++    await page.goto(url);
++    const panel = page.frameLocator("iframe");
++    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
++    await panel.getByRole("button", { name: "New change", exact: true }).click();
++    const dialog = panel.getByRole("dialog");
++    const ordinary = await dialog.boundingBox();
++    await dialog.getByLabel("Change name", { exact: true }).fill("retained-draft");
++    await dialog.getByLabel("Goal", { exact: true }).fill("Retained goal");
++    await page.evaluate(() => __keyboard(336));
++    await page.waitForFunction(
++      () =>
++        document
++          .querySelector("iframe")
++          .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "336px",
++    );
++    for (const keyboard of [0, 336, null]) {
++      await page.evaluate((keyboard) => __keyboard(keyboard), keyboard);
++      await page.waitForFunction(
++        (expected) =>
++          document
++            .querySelector("iframe")
++            .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === expected,
++        `${keyboard ?? 0}px`,
++      );
++    }
++    assert.deepEqual(await dialog.boundingBox(), ordinary);
++    assert.equal(
++      await dialog.getByLabel("Change name", { exact: true }).inputValue(),
++      "retained-draft",
++    );
++    assert.equal(await dialog.getByLabel("Goal", { exact: true }).inputValue(), "Retained goal");
++    assert.equal(
++      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
++      0,
++    );
++    await dialog.press("Escape");
++    await dialog.waitFor({ state: "hidden" });
++  });
++});
++
++test("keyboard unknown baseline scrolls and pagehide releases the layout listener", async () => {
++  await withPanel(async (browser, url) => {
++    const page = await browser.newPage({ viewport: { width: 390, height: 508 } });
++    await page.goto(url + "?hold-ready");
++    await page.waitForFunction(() => typeof __releaseReady === "function");
++    await page.evaluate(() => {
++      __keyboard(336);
++      __releaseReady();
++    });
++    const panel = page.frameLocator("iframe");
++    await panel.getByRole("button", { name: "New change", exact: true }).click();
++    const dialog = panel.getByRole("dialog");
++    await page.waitForFunction(
++      () =>
++        document
++          .querySelector("iframe")
++          .contentDocument.documentElement.style.getPropertyValue("--oc-keyboard") === "336px",
++    );
++    const geometry = await dialog.evaluate((node) => ({
++      bottom: node.getBoundingClientRect().bottom,
++      overflow: getComputedStyle(node).overflowY,
++      scrolls: node.scrollHeight > node.clientHeight,
++    }));
++    assert.ok(geometry.bottom <= 172);
++    assert.equal(geometry.overflow, "auto");
++    assert.equal(geometry.scrolls, true);
++    for (const name of ["Create", "Cancel"]) {
++      const button = dialog.getByRole("button", { name, exact: true });
++      await button.scrollIntoViewIfNeeded();
++      const box = await button.boundingBox();
++      assert.ok(box.y >= 0 && box.y + box.height <= 172);
++    }
++    await page.evaluate(() => {
++      const frame = document.querySelector("iframe").contentWindow;
++      frame.dispatchEvent(new Event("pagehide"));
++      frame.document.documentElement.style.setProperty("--oc-keyboard", "17px");
++      frame.dispatchEvent(new Event("resize"));
++    });
++    assert.equal(
++      await panel.locator("html").evaluate((node) => node.style.getPropertyValue("--oc-keyboard")),
++      "17px",
++    );
++  });
++});
++
+ async function withPanel(run) {
+   const [html, js] = await Promise.all([
+     readFile(new URL("../panel/index.html", import.meta.url)),
+@@ -780,6 +1465,101 @@
+   }
+ }
+ 
++const manifestPath = fileURLToPath(new URL("../package.json", import.meta.url));
++
++test("a build under another manifest panel id references only that id", async () => {
++  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
++  const releaseId = manifest.openchamber.contributes.panel.id;
++  manifest.openchamber.contributes.panel.id = "side-by-side-copy";
++  const alternateManifest = {
++    name: "alternate-manifest",
++    setup(build) {
++      build.onLoad({ filter: /package\.json$/ }, (args) =>
++        args.path === manifestPath
++          ? { contents: JSON.stringify(manifest), loader: "json" }
++          : undefined,
++      );
++    },
++  };
++  for (const entry of ["src/panel.ts", "src/status.ts"]) {
++    const result = await build({
++      entryPoints: [entry],
++      bundle: true,
++      format: "iife",
++      platform: "browser",
++      write: false,
++      plugins: [alternateManifest],
++    });
++    const text = result.outputFiles[0].text;
++    assert.ok(text.includes('"side-by-side-copy"'), entry);
++    assert.ok(!text.includes(releaseId), `${entry} still names ${releaseId}`);
++    if (entry === "src/panel.ts") {
++      await withPanel(async (browser, url) => {
++        const page = await browser.newPage();
++        await page.route("**/panel/main.js", (route) =>
++          route.fulfill({ contentType: "text/javascript", body: text }),
++        );
++        await page.goto(url);
++        const panel = page.frameLocator("iframe");
++        const card = panel
++          .locator(".change-card")
++          .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
++        await card.getByRole("button", { name: "Apply", exact: true }).click();
++        await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
++        const attachment = await page.evaluate(
++          () => __requests.find((r) => r.path === "attach").body,
++        );
++        assert.equal(attachment.providerId, "side-by-side-copy");
++        assert.deepEqual(attachment.data, {
++          directory,
++          root,
++          planning: "fixture-planning",
++          change: "first-change",
++          collection: "active",
++        });
++        await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
++        await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
++        await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
++        const launch = await page.evaluate(
++          () => __requests.find((r) => r.path === "start-session").body,
++        );
++        assert.equal(launch.providerId, attachment.providerId);
++        assert.deepEqual(launch.data, attachment.data);
++        assert.equal(launch.worktree, undefined);
++        await page.evaluate(() =>
++          __startResult({
++            sessionId: "apply-session",
++            directory: "/apply-tree",
++            worktree: { name: "first-change", directory: "/apply-tree" },
++            sent: "sent",
++            linked: true,
++          }),
++        );
++        await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
++        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
++        await page.waitForFunction(
++          () => __requests.filter((r) => r.path === "start-session").length === 2,
++        );
++        const worktree = await page.evaluate(
++          () => __requests.filter((r) => r.path === "start-session").at(-1).body,
++        );
++        assert.equal(worktree.providerId, attachment.providerId);
++        assert.deepEqual(worktree.data, attachment.data);
++        assert.deepEqual(worktree.worktree, { kind: "new", name: "first-change" });
++        await readyArchive(page, url);
++        await confirmArchive(panel);
++        await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
++        const archive = await page.evaluate(
++          () => __requests.find((r) => r.path === "start-session").body,
++        );
++        assert.equal(archive.providerId, "side-by-side-copy");
++        assert.equal(archive.id, "archive-all");
++        assert.equal(archive.navigation, "preserve");
++      });
++    }
++  }
++});
++
+ test("board card bounds previews and top-aligns natural cards with footers at their own bottoms", async () => {
+   await withPanel(async (browser, url) => {
+     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+@@ -2034,12 +2814,18 @@
+         const scroll = project.locator(".view-scroll");
+         assert.equal(await scroll.evaluate((node) => node.scrollTop), 0);
+         const original = await project.locator('[role="tabpanel"]').elementHandle();
++        await page.waitForFunction(() =>
++          ["/specs", "/project/config/document"].every((path) =>
++            __requests.some((r) => r.path === path),
++          ),
++        );
+         const reads = await page.evaluate(
+           () =>
+             __requests.filter((r) =>
+               ["/project/config/document", "/specs", "/spec"].includes(r.path),
+             ).length,
+         );
++        assert.equal(reads, 2);
+         for (const mode of ["dark", "light"]) {
+           await page.evaluate((mode) => __theme(mode), mode);
+           await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+@@ -4881,7 +5667,8 @@
+           fontSize + "px",
+         );
+         const before = await refresh.boundingBox();
+-        assert.ok(Math.abs(before.height - ((hasTouch ? 36 : 28) * fontSize) / 14) < 0.05);
++        const native = ((hasTouch ? 36 : 28) * fontSize) / 14;
++        assert.ok(Math.abs(before.height - (hasTouch ? Math.max(44, native) : native)) < 0.05);
+         assert.equal(
+           await refresh.locator("svg").evaluate((node) => node.getBoundingClientRect().width),
+           fontSize,
+@@ -8239,6 +9026,90 @@
+   });
+ });
+ 
++for (const [device, pointer, formFactor, touch] of [
++  ["absent", undefined, undefined, false],
++  ["fine desktop", "fine", "desktop", false],
++  ["coarse desktop", "coarse", "desktop", true],
++  ["fine phone", "fine", "phone", true],
++]) {
++  for (const navigation of ["missing-card Back", "Delete"]) {
++    test(`board focus after ${navigation} with ${device} device report`, async () => {
++      await withPanel(async (browser, url) => {
++        const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
++        await page.goto(url);
++        const panel = page.frameLocator("iframe");
++        await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
++        if (pointer)
++          await page.evaluate(
++            ([pointer, formFactor]) => __device(pointer, formFactor),
++            [pointer, formFactor],
++          );
++        const search = panel.getByRole("searchbox", { name: "Search changes" });
++        await search.click();
++        await search.pressSequentially("change");
++        assert.equal(await search.evaluate((node) => node === document.activeElement), true);
++        assert.equal(await search.inputValue(), "change");
++        await panel.getByRole("button", { name: "first-change", exact: true }).click();
++        const deleteChange = panel
++          .locator(".detail .view-utilities")
++          .getByRole("button", { name: "Delete change" });
++        const listings = await page.evaluate(
++          () => __requests.filter((r) => r.path === "/changes").length,
++        );
++
++        if (navigation === "missing-card Back") {
++          await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
++          assert.equal(await panel.locator(":focus").getAttribute("class"), "card-main");
++          assert.equal(await panel.locator(":focus").innerText(), "first-change");
++          await panel.getByRole("button", { name: "first-change", exact: true }).click();
++          await page.evaluate(() => __remove("first-change"));
++          await panel
++            .locator(".detail")
++            .getByRole("button", { name: "Refresh", exact: true })
++            .click();
++          await deleteChange.and(panel.locator(":disabled")).waitFor();
++          await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
++        } else {
++          await deleteChange.click();
++          const dialog = panel.getByRole("dialog", { name: /Delete first-change/ });
++          await dialog.getByRole("button", { name: "Delete", exact: true }).click();
++          await dialog.waitFor({ state: "hidden" });
++          assert.deepEqual(
++            await page.evaluate(() =>
++              __requests.filter((r) => r.path === "/delete").map((r) => r.body),
++            ),
++            [
++              {
++                directory,
++                root,
++                planning: "fixture-planning",
++                expectedRoot: root,
++                expectedPlanning: "fixture-planning",
++                change: "first-change",
++              },
++            ],
++          );
++        }
++        assert.equal(
++          await panel.locator(":focus").getAttribute("aria-label"),
++          touch ? "Project and specs" : "Search changes",
++          `${navigation} focus target`,
++        );
++        assert.equal(await search.inputValue(), "change");
++        assert.equal(
++          await panel.getByRole("button", { name: "first-change", exact: true }).count(),
++          0,
++        );
++        assert.equal(
++          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
++          listings + 1,
++        );
++        await page.close();
++      });
++    });
++  }
++}
++
+ test("confirmed deletion invalidates old actions while its next listing is held or fails", async () => {
+   await withPanel(async (browser, url) => {
+     for (const mode of ["held", "failed"]) {
+@@ -8493,6 +9364,7 @@
+     const panel = page.frameLocator("iframe");
+     await panel.getByRole("button", { name: "first-change" }).click();
+     await page.evaluate(() => {
++      __device("coarse");
+       __holdDelete();
+       __unknownDelete();
+     });
+@@ -8506,6 +9378,13 @@
+       .click();
+     await page.waitForFunction(() => __requests.some((r) => r.path === "/delete"));
+     await page.evaluate(() => __directory("/tmp/other-project"));
++    await panel.getByRole("heading", { name: "other-project" }).waitFor();
++    const search = panel.getByRole("searchbox", { name: "Search changes" });
++    await search.fill("retained");
++    const listings = await page.evaluate(
++      () =>
++        __requests.filter((r) => r.path === "/changes" && r.body.directory === directory).length,
++    );
+     await page.evaluate(() => __releaseDelete());
+     await page.waitForFunction(() =>
+       __requests.some(
+@@ -8515,6 +9394,15 @@
+           r.body.expectedRoot === root,
+       ),
+     );
++    await page.waitForFunction(
++      (count) =>
++        __requests.filter((r) => r.path === "/changes" && r.body.directory === directory).length >
++        count,
++      listings,
++    );
++    await panel.locator("html").evaluate(() => new Promise(requestAnimationFrame));
++    assert.equal(await search.evaluate((node) => document.activeElement === node), true);
++    assert.equal(await search.inputValue(), "retained");
+     assert.equal(await panel.getByRole("heading", { name: "No project selected" }).count(), 0);
+     assert.equal(
+       await page.evaluate(() => __requests.filter((r) => r.path === "/delete").length),
+@@ -9396,7 +10284,10 @@
+     await page.goto(url);
+     const panel = page.frameLocator("iframe");
+     await panel.getByRole("button", { name: "first-change" }).click();
+-    await page.evaluate(() => __remove("first-change"));
++    await page.evaluate(() => {
++      __device("coarse");
++      __remove("first-change");
++    });
+     await panel.locator(".detail").getByRole("button", { name: "Refresh", exact: true }).click();
+     await panel.locator(".detail .workflow-main:disabled").first().waitFor();
+     await panel
+@@ -9418,7 +10309,12 @@
+       __directory("/tmp/other-project");
+     });
+     await panel.getByRole("button", { name: "Back to changes" }).waitFor({ state: "hidden" });
++    const search = panel.getByRole("searchbox", { name: "Search changes" });
++    await search.fill("retained");
+     await page.evaluate(() => __releaseListing());
++    await panel.getByRole("heading", { name: "other-project" }).waitFor();
++    assert.equal(await search.evaluate((node) => document.activeElement === node), true);
++    assert.equal(await search.inputValue(), "retained");
+     assert.equal(await panel.locator(".detail").isVisible(), false);
+     assert.equal(await panel.locator(".board-shell").getByText("first-change").count(), 0);
+     await page.close();
+@@ -10177,6 +11073,7 @@
+       const attachment = await page.evaluate(
+         () => __requests.filter((item) => item.path === "attach").at(-1).body,
+       );
++      assert.equal(attachment.providerId, "openspec-board");
+       assert.equal(attachment.id, "first-change");
+       assert.equal(attachment.data.change, "first-change");
+       await card.getByRole("button", { name: "More", exact: true }).click();
+@@ -10185,6 +11082,7 @@
+       const chat = await page.evaluate(
+         () => __requests.filter((item) => item.path === "start-session").at(-1).body,
+       );
++      assert.equal(chat.providerId, "openspec-board");
+       assert.equal(chat.worktree, undefined);
+       assert.match(chat.text, /openspec-verify-change/);
+       assert.deepEqual(chat.data, attachment.data);
+@@ -10271,13 +11169,13 @@
+         });
+         assert.equal(geometry.gap, width <= 640 ? "4px" : "6px");
+         assert.equal(geometry.joined, true);
+-        assert.equal(geometry.rows, 1);
++        if (!hasTouch || width > 640) assert.equal(geometry.rows, 1);
+         assert.equal(
+           await footer
+             .locator("button")
+             .first()
+             .evaluate((n) => n.getBoundingClientRect().height),
+-          hasTouch ? 36 : 28,
++          hasTouch ? 44 : 28,
+         );
+       }
+       await page.evaluate(() => __fontSize("20px"));
