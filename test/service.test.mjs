@@ -2373,10 +2373,18 @@ test("one request deadline stops a sequence of individually short commands", asy
             body: JSON.stringify({ directory: root, expectedRoot: root, change: "budget-change" }),
             signal: AbortSignal.timeout(2000),
           });
+          const requestFinished = request.then(
+            () => {
+              throw new Error("Request completed before expected command entry.");
+            },
+            (error) => {
+              throw error;
+            },
+          );
           // Advance only at runner entry so real HTTP and filesystem work cannot consume the budget.
-          await firstCommand;
+          await Promise.race([firstCommand, requestFinished]);
           t.mock.timers.tick(45);
-          await secondCommand;
+          await Promise.race([secondCommand, requestFinished]);
           assert.deepEqual(remainingBudgets, [70, 25]);
           t.mock.timers.tick(25);
           const response = await request;
