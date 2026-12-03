@@ -43,8 +43,8 @@ Requires:
 5. Once complete, choose **Verify**, if enabled, to check the implementation against the plan.
 6. Choose **Archive** to finish the change.
 
-A workflow button prepares a draft in the current chat for you to send; from its arrow, click **New
-chat** and **New worktree** to start the workflow separately.
+A workflow button prepares a draft in the current chat for you to send. Its arrow offers **New
+chat**; **Apply** also offers **New worktree**.
 
 ## The tour
 

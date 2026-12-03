@@ -54,7 +54,10 @@ an empty workflow selection, new release flags, Work Status, or polling.
   result separately so the panel can say "saved, but skills were not updated".
 - **Mutation tracking.** Add `update` without `--dry-run` to the checked runner's mutation list. A
   timeout after dispatch is an uncertain outcome: the panel re-reads profile and skills and never
-  repeats Apply, Sync or setup.
+  repeats Apply, Sync or setup. A view re-open or Refresh replaces reads, not the captured scope's
+  pending write: its completion must still invalidate pre-write observations. A failed profile save
+  retains the submitted selection when the fresh effective profile does not match it, and keeps the
+  CLI's error message.
 - **Sync check.** A new private `/project/skills-check` route runs
   `openspec update --dry-run --json` in the project. Decode only `changes[].path`, `notes[].code`
   and `failures[].message`. Out of sync when `changes` is non-empty or a note has code

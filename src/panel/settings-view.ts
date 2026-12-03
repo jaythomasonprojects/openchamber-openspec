@@ -91,6 +91,7 @@ export function mountSettings(
   let telemetry = true;
   let directory: string | null = null;
   let generation = 0;
+  let profileGeneration = 0;
   let scope: Scope | null = null;
   let savedWorkflows: string[] = [];
   let selectedWorkflows = new Set<string>();
@@ -166,6 +167,7 @@ export function mountSettings(
   }
   function acceptProfile(value: Awaited<ReturnType<Client["settingsConfig"]>>) {
     telemetry = value.enabled;
+    telemetrySwitch.update({ checked: value.enabled, disabled: false });
     profileReady = value.profile !== null;
     selectedWorkflows = new Set(value.profile?.workflows ?? []);
     if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
@@ -178,16 +180,12 @@ export function mountSettings(
     if (!directory) return;
     const capturedDirectory = directory;
     const capturedScope = scope;
-    const started = generation;
-    const current = () => !disposed && started === generation;
+    const submitted = [...selectedWorkflows];
+    const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
     applying = true;
     paintWorkflows();
     try {
-      const result = await client.workflows(
-        capturedDirectory,
-        [...selectedWorkflows],
-        capturedScope,
-      );
+      const result = await client.workflows(capturedDirectory, submitted, capturedScope);
       if (!current()) return;
       notify(
         result.update.status === "failed" ? "error" : "success",
@@ -199,27 +197,39 @@ export function mountSettings(
       );
       profileReady = false;
       await callbacks.skillsChanged(capturedScope);
+      const observation = ++profileGeneration;
       const observed = await client.settingsConfig(capturedDirectory);
-      if (current()) acceptProfile(observed);
+      if (current() && observation === profileGeneration) acceptProfile(observed);
     } catch (caught) {
       if (!current()) return;
       if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
         profileReady = false;
+        selectedWorkflows = new Set(submitted);
         try {
-          const observed = await client.settingsConfig(capturedDirectory);
-          if (!current()) return;
-          acceptProfile(observed);
           await callbacks.skillsChanged(capturedScope);
-          if (current())
-            notify("info", "The current workflows and skills were read after an uncertain save.");
+          const observation = ++profileGeneration;
+          const observed = await client.settingsConfig(capturedDirectory);
+          if (!current() || observation !== profileGeneration) return;
+          acceptProfile(observed);
+          const confirmed =
+            savedWorkflows.length === submitted.length &&
+            savedWorkflows.every((workflow) => submitted.includes(workflow));
+          if (!confirmed) selectedWorkflows = new Set(submitted);
+          notify(
+            confirmed ? "info" : "error",
+            confirmed
+              ? `The current workflow profile was read after an uncertain save. ${caught.message}`
+              : `Workflow save was not confirmed. Your selection was kept. ${caught.message}`,
+          );
         } catch {
           if (current())
             notify(
               "error",
-              "Outcome is unresolved; reopen Settings to read the profile before another attempt.",
+              `Outcome is unresolved; reopen Settings to read the profile before another attempt. ${caught.message}`,
             );
         }
       } else {
+        selectedWorkflows = new Set(submitted);
         notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
       }
     } finally {
@@ -361,6 +371,7 @@ export function mountSettings(
   }
   function read() {
     const started = ++generation;
+    const profileRead = ++profileGeneration;
     alert.update(null);
     cli.update({
       value: directory ? "Loading version…" : "Select a project to read OpenSpec settings.",
@@ -372,12 +383,11 @@ export function mountSettings(
     const captured = directory;
     void client.settingsConfig(captured).then(
       (value) => {
-        if (started !== generation) return;
+        if (started !== generation || profileRead !== profileGeneration) return;
         acceptProfile(value);
-        telemetrySwitch.update({ checked: value.enabled, disabled: false });
       },
       (caught: unknown) => {
-        if (started === generation)
+        if (started === generation && profileRead === profileGeneration)
           notify(
             "error",
             caught instanceof Error

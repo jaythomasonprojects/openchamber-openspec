@@ -1430,6 +1430,43 @@ test("settings version preserves reported update commands and legacy install rou
   }
 });
 
+test("both profile config writes preserve their CLI failure and uncertain service outcome", async () => {
+  for (const failedWrite of [1, 2]) {
+    const calls = [];
+    await withService(
+      async (url) => {
+        const response = await fetch(`${url}/settings/workflows`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-token" },
+          body: JSON.stringify({ directory: tempDirectory, workflows: ["verify"] }),
+        });
+        assert.equal(response.status, 422);
+        const value = await response.json();
+        assert.deepEqual(value.error, {
+          code: "OPENSPEC_ERROR",
+          message: failedWrite === 1 ? "Cannot write workflows" : "Cannot write profile",
+          status: 422,
+          outcome: "unknown",
+        });
+        assert.equal(calls.length, failedWrite);
+      },
+      async (_directory, args) => {
+        calls.push(args);
+        return calls.length === failedWrite
+          ? {
+              ok: false,
+              error: {
+                code: "OPENSPEC_ERROR",
+                message: failedWrite === 1 ? "Cannot write workflows" : "Cannot write profile",
+                status: 422,
+              },
+            }
+          : { ok: true, value: {} };
+      },
+    );
+  }
+});
+
 test("telemetry failures after dispatch retain an unknown mutation outcome", async () => {
   const calls = [];
   await withService(
@@ -2949,6 +2986,31 @@ process.stdout.write(JSON.stringify({ args: process.argv.slice(2), cwd: process.
     assert.equal(failed.error.message, "Operation refused");
     const missing = await runOpenSpec(root, [], 2000, { binary: join(root, "absent") });
     assert.equal(missing.error.code, "CLI_UNAVAILABLE");
+    for (const output of ["{", "[]", "null", '"text"', "1"]) {
+      await writeFile(
+        script,
+        `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(output)});\n`,
+      );
+      const malformed = await runOpenSpec(root, ["config", "list"], 2000, { binary: script });
+      await withService(
+        async (url) => {
+          const response = await fetch(`${url}/project/skills`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root }),
+          });
+          assert.equal(
+            response.status,
+            502,
+            `Successful malformed stdout ${output} must not select legacy defaults`,
+          );
+          assert.equal((await response.json()).error.code, "BAD_CLI_OUTPUT");
+        },
+        (cwd, args, remaining, options) =>
+          runOpenSpec(cwd, args, remaining, { ...options, binary: script }),
+      );
+      assert.equal(malformed.error.code, "BAD_CLI_OUTPUT");
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

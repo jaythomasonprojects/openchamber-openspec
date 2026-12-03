@@ -2531,6 +2531,7 @@ ${GUEST_UI_LOOK_CSS}`;
       try {
         return decode(await request(path, body), decoder);
       } catch (caught) {
+        if (caught instanceof ServiceRequestError && caught.outcome === "unknown") throw caught;
         if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
           throw caught;
         throw new ServiceRequestError(

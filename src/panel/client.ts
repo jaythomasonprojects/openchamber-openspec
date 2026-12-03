@@ -105,6 +105,7 @@ export function createClient(host: HostClient) {
     try {
       return decode(await request(path, body), decoder);
     } catch (caught) {
+      if (caught instanceof ServiceRequestError && caught.outcome === "unknown") throw caught;
       if (
         caught instanceof ServiceRequestError &&
         caught.outcome !== "unknown" &&

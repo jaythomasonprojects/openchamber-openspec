@@ -107,6 +107,7 @@ export function mountProjectView(
     : null;
   let scope: Scope | null = null;
   let generation = 0;
+  let scopeGeneration = 0;
   let visible = false;
   let specs: ReadState<string[]> | null = null;
   let specCount = 0;
@@ -140,27 +141,31 @@ export function mountProjectView(
   async function syncSkills() {
     if (!scope || syncing) return;
     const captured = scope;
-    const started = generation;
+    const started = scopeGeneration;
+    const current = () => scope === captured && scopeGeneration === started;
     syncing = true;
     paintAlert();
     try {
       await client.sync(captured);
-      if (scope !== captured || generation !== started) return;
+      if (!current()) return;
       callbacks.notify("success", "OpenSpec skills synced.");
       await callbacks.skillsChanged(captured);
     } catch (caught) {
-      if (scope !== captured || generation !== started) return;
+      if (!current()) return;
       if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
         await callbacks.skillsChanged(captured);
-        if (scope === captured)
-          callbacks.notify("info", "The current skills were read after an uncertain Sync.");
+        if (current())
+          callbacks.notify(
+            "info",
+            "Sync outcome was uncertain. Skills reads were requested again.",
+          );
       } else
         callbacks.notify(
           "error",
           caught instanceof Error ? caught.message : "Skills could not be synced.",
         );
     } finally {
-      if (scope === captured) {
+      if (current()) {
         syncing = false;
         paintAlert();
       }
@@ -426,6 +431,7 @@ export function mountProjectView(
   }
   function clear() {
     generation++;
+    scopeGeneration++;
     checkGeneration++;
     skillsCheck = null;
     syncing = false;

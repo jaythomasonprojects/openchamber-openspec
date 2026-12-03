@@ -429,6 +429,9 @@ function hostHtml(status = false) {
         }
         if (path === "/settings/workflows" || path === "/project/sync") {
           const finish = () => {
+            if (path === "/settings/workflows" && ["first-write-failed", "second-write-failed"].includes(writeMode)) {
+              send({error: {code: "OPENSPEC_ERROR", message: writeMode === "first-write-failed" ? "Cannot write workflows" : "Cannot write profile", outcome: "unknown"}}, 422); return;
+            }
             if (writeMode === "reject") { send({error: {code: "CLI_UNAVAILABLE", message: "Workflow write failed"}}, 503); return; }
             if (path === "/settings/workflows") {
               const core = body.workflows.length === 6 && coreProfile.workflows.every(w => body.workflows.includes(w));
@@ -2420,6 +2423,259 @@ test("Apply keeps rejected drafts, reports saved update failures and reconciles 
         await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
         1,
       );
+    });
+  }
+});
+
+test("Apply reconciles actual service-shaped profile write failures without discarding submitted selections", async () => {
+  for (const mode of ["first-write-failed", "second-write-failed"]) {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await page.waitForFunction(() =>
+        ["/summaries", "/project/skills"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      await panel.getByRole("button", { name: "Settings", exact: true }).click();
+      const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+      const verify = dialog.getByRole("checkbox", { name: "Verify change", exact: true });
+      await verify.check();
+      await page.evaluate((mode) => __workflowWriteMode(mode), mode);
+      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(
+        () => __completed.filter((p) => p === "/settings/telemetry").length === 2,
+      );
+      await dialog
+        .getByRole("button", { name: "Apply", exact: true })
+        .locator(':scope[aria-busy="false"]')
+        .waitFor();
+      assert.equal(await verify.isChecked(), true, mode);
+      assert.equal(
+        await dialog.getByRole("button", { name: "Apply", exact: true }).isEnabled(),
+        true,
+        mode,
+      );
+      const message =
+        mode === "first-write-failed" ? "Cannot write workflows" : "Cannot write profile";
+      assert.equal(
+        await page.evaluate(
+          (message) =>
+            __requests.some((r) => r.path === "toast" && r.body.message.includes(message)),
+          message,
+        ),
+        true,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/settings/workflows").length,
+        ),
+        1,
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        1,
+      );
+    });
+  }
+});
+
+test("reopening Settings during held Apply reconciles after an earlier profile read", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await page.waitForFunction(() =>
+      ["/summaries", "/project/skills"].every(
+        (path) => __completed.filter((p) => p === path).length === 1,
+      ),
+    );
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+    const verify = dialog.getByRole("checkbox", { name: "Verify change", exact: true });
+    await verify.check();
+    await page.evaluate(() => __holdWorkflowWrites());
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+    await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/settings/telemetry").length === 2,
+    );
+    assert.equal(await verify.isChecked(), false, "the read finishes before the held write");
+    assert.equal(
+      await dialog.getByRole("button", { name: "Apply", exact: true }).isDisabled(),
+      true,
+    );
+    await page.evaluate(() => __releaseWorkflowWrites());
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/settings/telemetry").length === 3,
+    );
+    assert.equal(await verify.isChecked(), true);
+    assert.equal(
+      await dialog.getByRole("button", { name: "Apply", exact: true }).isDisabled(),
+      true,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/settings/workflows").length),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/project/skills").length),
+      2,
+    );
+  });
+});
+
+test("Project Refresh during held Sync discards its pre-write check after completion", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await page.waitForFunction(() =>
+      ["/summaries", "/project/skills"].every(
+        (path) => __completed.filter((p) => p === path).length === 1,
+      ),
+    );
+    await page.evaluate(() => __skillsCheck({ projectFiles: 2, global: false }));
+    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    const alert = panel.locator(".project-notices");
+    await alert.getByRole("button", { name: "Sync", exact: true }).waitFor();
+    await page.waitForFunction(() =>
+      ["/specs", "/project/config/document", "/project/skills-check"].every(
+        (path) => __completed.filter((p) => p === path).length === 1,
+      ),
+    );
+    await page.evaluate(() => __holdWorkflowWrites());
+    await alert.getByRole("button", { name: "Sync", exact: true }).click();
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(() =>
+      [
+        "/changes",
+        "/summaries",
+        "/project/skills",
+        "/specs",
+        "/project/config/document",
+        "/project/skills-check",
+      ].every((path) => __completed.filter((p) => p === path).length === 2),
+    );
+    assert.equal(await alert.getByRole("button", { name: "Sync", exact: true }).isDisabled(), true);
+    await page.evaluate(() => __releaseWorkflowWrites());
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/project/skills-check").length === 3,
+    );
+    await alert.waitFor({ state: "hidden" });
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/project/sync").length),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      2,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/project/skills").length),
+      3,
+    );
+  });
+});
+
+test("held workflow completions do not reconcile into a replacement context", async () => {
+  for (const operation of ["apply", "sync"]) {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await page.waitForFunction(() =>
+        ["/summaries", "/project/skills"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      await page.evaluate(() => __holdWorkflowWrites());
+      if (operation === "apply") {
+        await panel.getByRole("button", { name: "Settings", exact: true }).click();
+        await panel.getByRole("checkbox", { name: "Verify change", exact: true }).check();
+        await panel
+          .getByRole("dialog", { name: "Settings", exact: true })
+          .getByRole("button", { name: "Apply", exact: true })
+          .click();
+      } else {
+        await page.evaluate(() => __skillsCheck({ projectFiles: 2, global: false }));
+        await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+        await panel
+          .locator(".project-notices")
+          .getByRole("button", { name: "Sync", exact: true })
+          .click();
+      }
+      await page.evaluate(() => __directory("/replacement"));
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "/project/skills" && r.body.directory === "/replacement"),
+      );
+      if (operation === "apply") {
+        await page.waitForFunction(
+          () => __completed.filter((p) => p === "/settings/telemetry").length === 2,
+        );
+        assert.equal(
+          await panel.getByRole("checkbox", { name: "Verify change", exact: true }).isChecked(),
+          false,
+        );
+      }
+      await page.evaluate(() => __releaseWorkflowWrites());
+      await page.waitForFunction(
+        (operation) =>
+          __completed.filter(
+            (p) => p === (operation === "apply" ? "/settings/workflows" : "/project/sync"),
+          ).length === 1,
+        operation,
+      );
+      await panel
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      assert.equal(
+        await page.evaluate(
+          () =>
+            __requests.filter(
+              (r) => r.path === "/project/skills" && r.body.directory === "/tmp/fixture-project",
+            ).length,
+        ),
+        1,
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some(
+            (r) =>
+              r.path === "toast" && /Workflows saved|OpenSpec skills synced/.test(r.body.message),
+          ),
+        ),
+        false,
+      );
+      if (operation === "apply") {
+        assert.equal(
+          await panel.getByRole("checkbox", { name: "Verify change", exact: true }).isChecked(),
+          false,
+        );
+        assert.equal(
+          await page.evaluate(
+            () => __requests.filter((r) => r.path === "/settings/telemetry").length,
+          ),
+          2,
+        );
+      } else {
+        assert.equal(await panel.locator(".project-page").isVisible(), false);
+        assert.equal(
+          await page.evaluate(
+            () => __requests.filter((r) => r.path === "/project/skills-check").length,
+          ),
+          1,
+        );
+      }
     });
   }
 });

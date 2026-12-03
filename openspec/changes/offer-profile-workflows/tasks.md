@@ -57,10 +57,10 @@ a disposable `HOME`/`XDG_CONFIG_HOME`; never change the developer's OpenSpec pro
 
 ## 5. Setup on an existing root
 
-- [x] 5.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin setup on a usable
+- [ ] 5.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin setup on a usable
       root without skills: it installs skills without changing repository files, and refuses before
       writing when skills appear or the root changes. Implement the service change.
-- [x] 5.2 At the fake-host `test/panel.test.mjs` seam, pin Settings offering `Set up OpenSpec` for a
+- [ ] 5.2 At the fake-host `test/panel.test.mjs` seam, pin Settings offering `Set up OpenSpec` for a
       root without skills and not for one with skills, the existing-root confirmation copy, and the
       skills re-read after success. Implement and verify passing tests.
 

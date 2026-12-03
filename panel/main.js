@@ -3076,6 +3076,7 @@ ${GUEST_UI_LOOK_CSS}`;
       try {
         return decode(await request(path, body), decoder);
       } catch (caught) {
+        if (caught instanceof ServiceRequestError && caught.outcome === "unknown") throw caught;
         if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
           throw caught;
         throw new ServiceRequestError(
@@ -9586,6 +9587,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const specsAction = release_features_default.projectAuthoring ? mountWorkflowButton(specsActionRoot) : null;
     let scope = null;
     let generation = 0;
+    let scopeGeneration = 0;
     let visible = false;
     let specs = null;
     let specCount = 0;
@@ -9618,27 +9620,31 @@ Check archival prerequisites, including verification and spec synchronisation; d
     async function syncSkills() {
       if (!scope || syncing) return;
       const captured = scope;
-      const started = generation;
+      const started = scopeGeneration;
+      const current = () => scope === captured && scopeGeneration === started;
       syncing = true;
       paintAlert();
       try {
         await client.sync(captured);
-        if (scope !== captured || generation !== started) return;
+        if (!current()) return;
         callbacks.notify("success", "OpenSpec skills synced.");
         await callbacks.skillsChanged(captured);
       } catch (caught) {
-        if (scope !== captured || generation !== started) return;
+        if (!current()) return;
         if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
           await callbacks.skillsChanged(captured);
-          if (scope === captured)
-            callbacks.notify("info", "The current skills were read after an uncertain Sync.");
+          if (current())
+            callbacks.notify(
+              "info",
+              "Sync outcome was uncertain. Skills reads were requested again."
+            );
         } else
           callbacks.notify(
             "error",
             caught instanceof Error ? caught.message : "Skills could not be synced."
           );
       } finally {
-        if (scope === captured) {
+        if (current()) {
           syncing = false;
           paintAlert();
         }
@@ -9868,6 +9874,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     function clear() {
       generation++;
+      scopeGeneration++;
       checkGeneration++;
       skillsCheck = null;
       syncing = false;
@@ -10017,6 +10024,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let telemetry = true;
     let directory = null;
     let generation = 0;
+    let profileGeneration = 0;
     let scope = null;
     let savedWorkflows = [];
     let selectedWorkflows = /* @__PURE__ */ new Set();
@@ -10089,6 +10097,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     function acceptProfile(value) {
       telemetry = value.enabled;
+      telemetrySwitch.update({ checked: value.enabled, disabled: false });
       profileReady = value.profile !== null;
       selectedWorkflows = new Set(value.profile?.workflows ?? []);
       if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
@@ -10101,16 +10110,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
       if (!directory) return;
       const capturedDirectory = directory;
       const capturedScope = scope;
-      const started = generation;
-      const current = () => !disposed && started === generation;
+      const submitted = [...selectedWorkflows];
+      const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
       applying = true;
       paintWorkflows();
       try {
-        const result = await client.workflows(
-          capturedDirectory,
-          [...selectedWorkflows],
-          capturedScope
-        );
+        const result = await client.workflows(capturedDirectory, submitted, capturedScope);
         if (!current()) return;
         notify(
           result.update.status === "failed" ? "error" : "success",
@@ -10118,27 +10123,35 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
         profileReady = false;
         await callbacks.skillsChanged(capturedScope);
+        const observation = ++profileGeneration;
         const observed = await client.settingsConfig(capturedDirectory);
-        if (current()) acceptProfile(observed);
+        if (current() && observation === profileGeneration) acceptProfile(observed);
       } catch (caught) {
         if (!current()) return;
         if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
           profileReady = false;
+          selectedWorkflows = new Set(submitted);
           try {
-            const observed = await client.settingsConfig(capturedDirectory);
-            if (!current()) return;
-            acceptProfile(observed);
             await callbacks.skillsChanged(capturedScope);
-            if (current())
-              notify("info", "The current workflows and skills were read after an uncertain save.");
+            const observation = ++profileGeneration;
+            const observed = await client.settingsConfig(capturedDirectory);
+            if (!current() || observation !== profileGeneration) return;
+            acceptProfile(observed);
+            const confirmed = savedWorkflows.length === submitted.length && savedWorkflows.every((workflow) => submitted.includes(workflow));
+            if (!confirmed) selectedWorkflows = new Set(submitted);
+            notify(
+              confirmed ? "info" : "error",
+              confirmed ? `The current workflow profile was read after an uncertain save. ${caught.message}` : `Workflow save was not confirmed. Your selection was kept. ${caught.message}`
+            );
           } catch {
             if (current())
               notify(
                 "error",
-                "Outcome is unresolved; reopen Settings to read the profile before another attempt."
+                `Outcome is unresolved; reopen Settings to read the profile before another attempt. ${caught.message}`
               );
           }
         } else {
+          selectedWorkflows = new Set(submitted);
           notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
         }
       } finally {
@@ -10273,6 +10286,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     function read() {
       const started = ++generation;
+      const profileRead = ++profileGeneration;
       alert.update(null);
       cli.update({
         value: directory ? "Loading version\u2026" : "Select a project to read OpenSpec settings."
@@ -10284,12 +10298,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const captured = directory;
       void client.settingsConfig(captured).then(
         (value) => {
-          if (started !== generation) return;
+          if (started !== generation || profileRead !== profileGeneration) return;
           acceptProfile(value);
-          telemetrySwitch.update({ checked: value.enabled, disabled: false });
         },
         (caught) => {
-          if (started === generation)
+          if (started === generation && profileRead === profileGeneration)
             notify(
               "error",
               caught instanceof Error ? caught.message : "Telemetry could not be read. Reopen settings to try again."
