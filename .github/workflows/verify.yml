@@ -2,7 +2,7 @@ name: Verify
 
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, main, test/1.4.0-profile-workflows]
   pull_request:
     branches: [dev, main]
 
