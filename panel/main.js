@@ -10115,7 +10115,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
         const submitted = workflowFailure.workflows;
         if (savedWorkflows.length !== submitted.length || savedWorkflows.some((workflow) => !submitted.includes(workflow)))
           selectedWorkflows = new Set(submitted);
-        if (profileReady) workflowFailure = null;
       }
       paintWorkflows();
       if (!profileReady) notify("error", "The OpenSpec workflow profile is unavailable.");
@@ -10173,6 +10172,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
         }
       } finally {
+        if (current()) workflowFailure = null;
         applying = false;
         if (!disposed) paintWorkflows();
       }

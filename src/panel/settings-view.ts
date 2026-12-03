@@ -101,7 +101,7 @@ export function mountSettings(
   let selectedWorkflows = new Set<string>();
   let profileReady = false;
   let applying = false;
-  // A newer read can win reconciliation without owning the failed save's submitted selection.
+  // Reconciliation owns the submitted selection until it settles, even when newer reads win.
   let workflowFailure: { directory: string; scope: Scope | null; workflows: string[] } | null =
     null;
   const workflowSection = document.createElement("section");
@@ -194,7 +194,6 @@ export function mountSettings(
         savedWorkflows.some((workflow) => !submitted.includes(workflow))
       )
         selectedWorkflows = new Set(submitted);
-      if (profileReady) workflowFailure = null;
     }
     paintWorkflows();
     if (!profileReady) notify("error", "The OpenSpec workflow profile is unavailable.");
@@ -256,6 +255,7 @@ export function mountSettings(
         notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
       }
     } finally {
+      if (current()) workflowFailure = null;
       applying = false;
       if (!disposed) paintWorkflows();
     }
