@@ -1327,6 +1327,78 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
   }
 });
 
+test("post-update verification cannot use the board profile fallback even with every core skill", async (t) => {
+  const directory = await mockProject("openspec-unavailable-profile-");
+  const coreSkills = [
+    "openspec-propose",
+    "openspec-explore",
+    "openspec-apply-change",
+    "openspec-update-change",
+    "openspec-sync-specs",
+    "openspec-archive-change",
+  ];
+  for (const skill of coreSkills) {
+    const path = join(directory, ".agents", "skills", skill);
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, "SKILL.md"), "# Fixture skill\n");
+  }
+  let mode = "absent";
+  const calls = [];
+  try {
+    await withService(
+      async (url) => {
+        const post = async (path) => {
+          const response = await fetch(url + path, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({
+              directory,
+              expectedRoot: directory,
+              workflows: coreProfile.workflows,
+            }),
+          });
+          return { status: response.status, value: await response.json() };
+        };
+        for (const next of ["absent", "rejected"])
+          for (const route of ["/project/sync", "/settings/workflows"])
+            await t.test(`${next} ${route}`, async () => {
+              mode = next;
+              calls.length = 0;
+              const result = await post(route);
+              assert.equal(result.status, 200);
+              const outcome = route === "/settings/workflows" ? result.value.update : result.value;
+              if (route === "/settings/workflows") assert.equal(result.value.saved, true);
+              assert.equal(outcome.status, "unverified", JSON.stringify(result));
+              assert.match(outcome.message, /profile.*unavailable/i);
+              assert.equal(calls.filter((args) => args[0] === "update").length, 1);
+              assert.equal(
+                calls.filter((args) => args[0] === "config" && args[1] === "list").length,
+                1,
+              );
+              assert.equal(calls.filter((args) => args[0] === "init").length, 0);
+              const board = await post("/project/skills");
+              assert.equal(board.value.profile, null);
+              assert.ok(coreSkills.every((skill) => board.value.skills.includes(skill)));
+            });
+      },
+      async (_cwd, args) => {
+        calls.push(args);
+        if (args[0] === "context") return { ok: true, value: { root: { path: directory } } };
+        if (args[0] === "config" && args[1] === "list")
+          return mode === "absent"
+            ? { ok: true, value: {} }
+            : {
+                ok: false,
+                error: { code: "OPENSPEC_ERROR", message: "Profile read rejected", status: 422 },
+              };
+        return { ok: true, value: {} };
+      },
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("skills dry run rejects malformed used fields and sync failures retain uncertain outcomes", async () => {
   const directory = await mockProject("openspec-skills-check-");
   let output;

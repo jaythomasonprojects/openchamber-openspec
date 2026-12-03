@@ -164,6 +164,11 @@ function hostHtml(status = false) {
     window.__releaseTelemetryWrites = () => { holdTelemetryWrites = false; pendingTelemetryWrites.splice(0).forEach(finish => finish()); };
     const pendingWorkflowWrites = [];
     window.__skillsCheck = value => { skillsCheck = value; };
+    let holdSkillsChecks = false;
+    const pendingSkillsChecks = [];
+    window.__holdSkillsChecks = () => {holdSkillsChecks=true;};
+    window.__releaseOneSkillsCheck = index => pendingSkillsChecks.splice(index,1)[0]?.();
+    window.__releaseSkillsChecks = () => {holdSkillsChecks=false;pendingSkillsChecks.splice(0).forEach(finish=>finish());};
     window.__checkFailure = value => { checkFailure = value; };
     window.__workflowWriteMode = value => { writeMode = value; };
     window.__holdWorkflowWrites = () => { holdWorkflowWrites = true; };
@@ -441,12 +446,16 @@ function hostHtml(status = false) {
           return;
         }
         if (path === "/project/skills-check") {
-          if (checkFailure) send({error: {code: "BAD_CLI_OUTPUT", message: "Skills check failed"}}, 502);
-          else send(skillsCheck);
+          const failed=checkFailure,value=skillsCheck;
+          const finish=()=>failed?send({error: {code: "BAD_CLI_OUTPUT", message: "Skills check failed"}}, 502):send(value);
+          if(holdSkillsChecks)pendingSkillsChecks.push(finish);else finish();
           return;
         }
         if (path === "/settings/workflows" || path === "/project/sync") {
           const finish = () => {
+            if(path === "/project/sync" && writeMode === "sync-rejected-unknown") {
+              send({error:{code:"OPENSPEC_ERROR",message:"Cannot update OpenCode skills: access denied",outcome:"unknown"}},422);return;
+            }
             if (path === "/settings/workflows" && ["first-write-failed", "second-write-failed"].includes(writeMode)) {
               send({error: {code: "OPENSPEC_ERROR", message: writeMode === "first-write-failed" ? "Cannot write workflows" : "Cannot write profile", outcome: "unknown"}}, 422); return;
             }
@@ -2878,6 +2887,194 @@ test("reopening Settings during held Apply reconciles after an earlier profile r
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path === "/project/skills").length),
       2,
+    );
+  });
+});
+
+test("Sync joins the current post-write check when Refresh supersedes its awaited read", async (t) => {
+  for (const replacement of ["in-sync", "failed", "out-of-sync"])
+    await t.test(replacement, async () =>
+      withPanel(async (browser, url) => {
+        const page = await browser.newPage();
+        await page.goto(url);
+        const panel = page.frameLocator("iframe");
+        await page.waitForFunction(() =>
+          ["/summaries", "/project/skills"].every(
+            (path) => __completed.filter((p) => p === path).length === 1,
+          ),
+        );
+        await page.evaluate(() => __skillsCheck({ projectFiles: 1, global: false }));
+        await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+        await page.waitForFunction(() =>
+          ["/specs", "/project/config/document", "/project/skills-check"].every(
+            (path) => __completed.filter((p) => p === path).length === 1,
+          ),
+        );
+        await page.evaluate(() => __holdSkillsChecks());
+        await panel
+          .locator(".project-notices")
+          .getByRole("button", { name: "Sync", exact: true })
+          .click();
+        await page.waitForFunction(
+          () =>
+            __requests.filter((r) => r.path === "/project/skills-check").length === 2 &&
+            __completed.filter((p) => p === "/project/skills").length === 2,
+        );
+        await page.evaluate((replacement) => {
+          if (replacement === "failed") __checkFailure(true);
+          if (replacement === "out-of-sync") __skillsCheck({ projectFiles: 1, global: false });
+        }, replacement);
+        await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.waitForFunction(
+          () =>
+            __requests.filter((r) => r.path === "/project/skills-check").length === 3 &&
+            __completed.filter((p) => p === "/project/skills").length === 3,
+        );
+        await page.evaluate(() => __releaseOneSkillsCheck(0));
+        await page.waitForFunction(
+          () => __completed.filter((p) => p === "/project/skills-check").length === 2,
+        );
+        await panel
+          .locator(".project-page")
+          .evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          );
+        assert.equal(
+          await page.evaluate(
+            () => __requests.filter((r) => r.path === "toast" && r.body.kind === "success").length,
+          ),
+          0,
+          "discarded evidence cannot settle Sync while its current replacement is pending",
+        );
+        await page.evaluate(() => __releaseSkillsChecks());
+        await page.waitForFunction(
+          () => __completed.filter((p) => p === "/project/skills-check").length === 3,
+        );
+        if (replacement === "in-sync") {
+          await panel.locator(".project-notices").waitFor({ state: "hidden" });
+          assert.equal(
+            await page.evaluate(
+              () =>
+                __requests.filter(
+                  (r) => r.path === "toast" && r.body.message === "OpenSpec skills synced.",
+                ).length,
+            ),
+            1,
+          );
+        } else {
+          await panel
+            .locator(".project-notices")
+            .getByRole("button", { name: "Sync", exact: true })
+            .locator(":scope:not(:disabled)")
+            .waitFor();
+          assert.equal(
+            await page.evaluate(
+              () =>
+                __requests.filter((r) => r.path === "toast" && r.body.kind === "success").length,
+            ),
+            0,
+          );
+          assert.match(
+            await panel.locator(".project-notices").innerText(),
+            replacement === "failed" ? /Skills check failed/ : /out of sync/,
+          );
+        }
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/project/sync").length),
+          1,
+        );
+        assert.equal(
+          await page.evaluate(
+            () => __requests.filter((r) => r.path === "/project/skills-check").length,
+          ),
+          3,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/project/skills").length),
+          3,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          2,
+        );
+      }),
+    );
+});
+
+test("Sync retains actual service-shaped failed-command text after uncertain reconciliation", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await page.waitForFunction(() =>
+      ["/summaries", "/project/skills"].every(
+        (path) => __completed.filter((p) => p === path).length === 1,
+      ),
+    );
+    await page.evaluate(() => {
+      __skillsCheck({ projectFiles: 1, global: false });
+      __workflowWriteMode("sync-rejected-unknown");
+    });
+    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    await page.waitForFunction(() =>
+      ["/specs", "/project/config/document", "/project/skills-check"].every(
+        (path) => __completed.filter((p) => p === path).length === 1,
+      ),
+    );
+    const sync = panel
+      .locator(".project-notices")
+      .getByRole("button", { name: "Sync", exact: true });
+    await sync.click();
+    await page.waitForFunction(
+      () =>
+        __completed.filter((p) => p === "/project/skills").length === 2 &&
+        __completed.filter((p) => p === "/project/skills-check").length === 2,
+    );
+    await sync.locator(":scope:not(:disabled)").waitFor();
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some(
+          (r) =>
+            r.path === "toast" &&
+            r.body.message.includes("Cannot update OpenCode skills: access denied"),
+        ),
+      ),
+      true,
+    );
+    assert.match(
+      await panel.locator(".project-notices").innerText(),
+      /Cannot update OpenCode skills: access denied/,
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) => r.path === "toast" && /uncertain/i.test(r.body.message)),
+      ),
+      true,
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) => r.path === "toast" && r.body.kind === "success"),
+      ),
+      false,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/project/sync").length),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/project/skills").length),
+      2,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "/project/skills-check").length,
+      ),
+      2,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      1,
     );
   });
 });

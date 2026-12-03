@@ -9654,9 +9654,16 @@ Check archival prerequisites, including verification and spec synchronisation; d
         if (!current()) return;
         await callbacks.skillsChanged(captured);
         if (!current()) return;
-        const check = await readSkillsCheck();
-        if (!current()) return;
+        let check;
+        let observation;
+        do {
+          observation = checkGeneration;
+          check = await readSkillsCheck();
+          if (!current()) return;
+        } while (observation !== checkGeneration);
         if (check?.error) throw check.error;
+        if (!check?.value || check.pending)
+          throw new Error("The current skills check could not verify Sync.");
         const stillMissing = !availableSkills || availableSkills.location === "none" || missingWorkflowSkills(availableSkills).length > 0;
         const outOfDate = !!check?.value && (check.value.global || check.value.projectFiles > 0);
         syncIssue = result.status !== "updated" ? result.message : stillMissing ? "Expected OpenSpec skills are still missing." : outOfDate ? "OpenSpec skills are still out of sync." : null;
@@ -9664,17 +9671,17 @@ Check archival prerequisites, including verification and spec synchronisation; d
       } catch (caught) {
         if (!current()) return;
         syncIssue = caught instanceof Error ? caught.message : "Skills could not be verified.";
+        const failure = syncIssue;
         if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
           try {
             await callbacks.skillsChanged(captured);
-            if (current())
-              callbacks.notify(
-                "info",
-                "Sync outcome was uncertain. Skills reads were requested again."
-              );
+            if (current()) {
+              syncIssue = `${failure} Sync outcome was uncertain. The current skills were read without repeating the update.`;
+              callbacks.notify("error", syncIssue);
+            }
           } catch (verification) {
             if (current()) {
-              syncIssue = `Sync outcome is unresolved. ${verification instanceof Error ? verification.message : "Skills could not be verified."}`;
+              syncIssue = `${failure} Sync outcome is unresolved. ${verification instanceof Error ? verification.message : "Skills could not be verified."}`;
               callbacks.notify("error", syncIssue);
             }
           }
@@ -9778,7 +9785,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           tone: "warning",
           title: outOfSync ? "Skills out of sync" : "Missing skills",
           body: guidance,
-          ...outOfSync ? {
+          ...outOfSync || syncIssue ? {
             action: {
               label: "Sync",
               onClick: () => {

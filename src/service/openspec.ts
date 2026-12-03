@@ -1175,6 +1175,12 @@ export function createOpenSpecAdapter(
       const observed = await skills(current.root, current.root);
       if (!observed.ok) return { status: "unverified", message: observed.error.message };
       const installed = decodeSkills(observed.value);
+      if (installed.profile === null)
+        return {
+          status: "unverified",
+          message:
+            "The actual OpenSpec workflow profile is unavailable; installed skills could not be verified.",
+        };
       const missing = missingWorkflowSkills(installed);
       if (missing.length || installed.location === "none")
         return {
