@@ -3,6 +3,12 @@
 Target 1.4.0. Integrate PR #14 first, then the Settings, Project and layout work. Real-CLI tests use
 a disposable `HOME`/`XDG_CONFIG_HOME`; never change the developer's OpenSpec profile.
 
+Reopened tasks need implementation and fresh verification against the revised scope. The independent
+race repairs in `76b5ba3`, `cea9993` and `4347f96` remain regression evidence, not acceptance of the
+core-locked picker, absent-root-only setup or verified installation outcomes. Retain their existing
+service and fake-host coverage for held writes across Refresh/reopening, replacement-context reads,
+independent telemetry mutations and failed drafts after settled reconciliation.
+
 ## 1. Adopt PR #14's profile-aware board
 
 - [x] 1.1 At `test/service.test.mjs` and `test/contracts.test.mjs`, adapt the contributor's profile
@@ -29,49 +35,64 @@ a disposable `HOME`/`XDG_CONFIG_HOME`; never change the developer's OpenSpec pro
 
 ## 3. Settings Workflows
 
-- [x] 3.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin the profile in the
-      Settings config read and the workflows write: core derivation for the core six, custom lists,
-      `openspec update` run only with a usable root, a saved-but-update-failed reply, and `update`
-      counted as a mutation for uncertain outcomes. Implement the service route and the
-      checked-runner change; extend `test/contracts.test.mjs` for the new replies.
-- [x] 3.2 At the fake-host `test/panel.test.mjs` seam, pin the Workflows section: section text,
-      checkbox labels and order, core checked state, tooltips, Sync specs forced by either archive
-      workflow, multiple columns at default width, Apply enabled only for a changed set and while
-      idle. Implement the section with SDK checkboxes and button. Verify passing tests.
-- [x] 3.3 In the same seam, pin Apply outcomes: success toast and skills re-read that adds Verify to
-      board actions without a listing reload, profile-write failure keeping the draft, update
-      failure toast after saving, and a lost response re-read without dispatching again. Implement
-      them and verify passing tests.
+- [ ] 3.1 Revisit `test/service.test.mjs` with the real CLI in a disposable home: pin the actual
+      effective profile read, saving core plus selected optionals as core/custom, update only with a
+      usable root, and fresh installed-skills verification after update. Implement separate saved
+      and verified outcomes for update failure, no-tools/no-skills exit-zero no-op and verification
+      failure, without an init fallback. Extend `test/contracts.test.mjs` for used reply changes;
+      retain mutation tracking and verify the focused cases pass.
+- [ ] 3.2 At the fake-host `test/panel.test.mjs` seam, pin section text, checkbox labels/order, all
+      six core workflows checked and disabled, optional selection, unchanged tooltips and columns,
+      and Apply's idle/difference rule against the actual saved effective set. Cover an external
+      custom profile without core: core-inclusive draft, Apply enabled without edits, no
+      configuration writes on open/close, and unchanged board union/fallback/guards. Replace the
+      archive-dependent checkbox rule and verify passing tests.
+- [ ] 3.3 In the same seam, pin verified Apply success adding Verify without a listing reload,
+      saved-but-not-installed limitation feedback with missing-skills guidance, failed verification
+      without success, profile-write failure retaining the submitted draft after reconciliation, and
+      lost-response reads without redispatch. Implement the outcomes and rerun the independent
+      held-write, independent telemetry/read and replacement-context regression cases above.
 
 ## 4. Project skills alert and Sync
 
-- [x] 4.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin the dry-run check:
-      in sync, account skills out of date (`global-skills` note), a project with its own skills
-      (project file count), failures and malformed output as errors. Pin Sync running
-      `openspec update` in the project. Implement both routes and their contracts.
-- [x] 4.2 At the fake-host `test/panel.test.mjs` seam, pin Project with only Planning root, the
-      alert states (no skills found with no Sync, out of sync with Sync and its location wording,
-      absent when in sync), the 16px gap, retained and discarded reads, and Sync success, failure
-      and lost responses. Replace the Skills property and `skillGuidance`'s core text, keeping the
-      flag-hidden custom config note. Verify passing tests.
+- [ ] 4.1 Revisit `test/service.test.mjs` in a disposable home: retain dry-run decoding for in-sync,
+      `global-skills`, project file counts, failures and malformed output. Pin Sync running update
+      only, then freshly reading installed skills before success. Implement verified, still-missing
+      and unverified outcomes, including zero/partial skills and an exit-zero empty-dry-run no-op
+      with no tools configured; no init fallback. Update contracts as needed and verify passing
+      focused tests.
+- [ ] 4.2 At the fake-host `test/panel.test.mjs` seam, pin Sync for zero or partially missing
+      expected skills even with an empty dry run, using the actual saved profile rather than the
+      Settings draft. Implement limitation feedback and retained guidance when update cannot
+      install, and success only after fresh skills verification. Preserve Planning root alone,
+      location/count wording, the 16px gap, the flag-hidden config note, retained reads,
+      failure/lost-response guards and no listing reload. Verify those and the held-Sync
+      Refresh/context regression cases pass.
 
-## 5. Setup on an existing root
+## 5. Keep setup absent-root only
 
-- [ ] 5.1 At `test/service.test.mjs` with the real CLI in a disposable home, pin setup on a usable
-      root without skills: it installs skills without changing repository files, and refuses before
-      writing when skills appear or the root changes. Implement the service change.
-- [ ] 5.2 At the fake-host `test/panel.test.mjs` seam, pin Settings offering `Set up OpenSpec` for a
-      root without skills and not for one with skills, the existing-root confirmation copy, and the
-      skills re-read after success. Implement and verify passing tests.
+- [ ] 5.1 At `test/service.test.mjs`, remove existing-root initialisation implementation and its
+      installation/preservation tests. Pin refusal before writing for every existing root, including
+      one without skills or a selected subfolder, and retain absent-root success, broken-link,
+      context and uncertain-outcome guards. Restore absent-root-only setup and verify the focused
+      cases pass, without backups, rollback or CLI-internal preflight.
+- [ ] 5.2 At the fake-host `test/panel.test.mjs` seam, remove existing-root setup visibility,
+      confirmation copy and tests. Pin setup only for a confirmed absent root, refusal when a root
+      appears before confirmation, and no setup for existing roots with zero/partial skills, broken
+      links or no selected project. Keep ordinary absent-root setup and post-setup Sync/limitation
+      guidance without forcing the profile or rerunning init; verify passing tests.
 
 ## 6. Integration and documentation
 
-- [x] 6.1 Pin the profile in `test/integration.test.mjs` as the contributor does. Verify one extra
-      `config list` per skills read, one dry run per Project open in a context, no new board listing
-      loads or polling, and preserved scoped documents and workflows.
-- [x] 6.2 Update AGENTS.md's board-load constraint with the skills re-read after Apply, Sync and
-      setup. Replace README setup steps 2 and 3 with choosing workflows and setting up from
-      Settings. Verify by reading both against the specs.
+- [ ] 6.1 Revisit `test/integration.test.mjs` for the revised profile and verified skill outcomes.
+      Retain one extra `config list` per skills read, lazy dry-run retention and post-write
+      invalidation, with no Apply/Sync listing reload or polling. Pin missing-skill Sync without
+      init and absent-root-only setup, preserve scoped documents/workflows and independent race
+      repairs, and verify the focused integration cases pass.
+- [ ] 6.2 Reconcile README workflow/setup guidance with locked core plus optional selection,
+      absent-root-only setup, existing-root Sync and its no-tools/no-skills limitation. Read README
+      and AGENTS.md against the specs, retaining the skills-only re-read after Apply/Sync and the
+      initial setup board load; remove any existing-root setup promise.
 - [ ] 6.3 Resolve PR #14's same-path planning files against this change without overwriting it.
       Rebuild matching panel/status/service bundles, run `npm run check`, and validate with
       `openspec validate offer-profile-workflows --strict --no-interactive`. Inspect the diff for no
@@ -83,11 +104,15 @@ a disposable `HOME`/`XDG_CONFIG_HOME`; never change the developer's OpenSpec pro
       documented build prerequisites. Record revisions, commands, results and any unavailable
       coverage.
 - [ ] 7.2 Run the documented CLI 2.0 floor check, and check the dry-run decoding, Apply and Sync
-      against OpenSpec 2.3.0 in a disposable home. Record versions and results.
+      against OpenSpec 2.3.0 in a disposable home. Verify fresh installed-skills outcomes with zero
+      and partial skills, including no-tools exit-zero/empty-dry-run limitations, no init repair,
+      core-plus-optionals saves and external custom profiles without core. Record versions/results.
 - [ ] 7.3 Update and reinstall the candidate on the loopback development host, then Disable and
-      Enable it. In a disposable project, verify Apply adding Verify, the Project alert and Sync,
-      setup for a cloned root without skills, column layouts at wide and narrow widths, and
-      tooltips. Ask before creating real sessions or worktrees.
+      Enable it. In disposable projects, verify locked core and optional selection, an external
+      custom-no-core draft without writes on open/close, verified Apply/Sync success and limitation
+      feedback with missing guidance retained. Check absent-root setup, no setup/init repair on
+      existing roots, wide/narrow columns and tooltips. Record the revision and evidence; ask before
+      creating real sessions or worktrees.
 - [ ] 7.4 With approval, push a temporary testing branch following AGENTS.md and require passing
       Windows and macOS checks. Remove the temporary trigger and record the final run and revision.
 

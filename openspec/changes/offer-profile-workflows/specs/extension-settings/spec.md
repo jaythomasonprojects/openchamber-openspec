@@ -16,22 +16,16 @@ Activating it SHALL open a modal dialog titled `Settings` with the sections `Too
 `OpenSpec telemetry`, `Workflows` and `About`, a right-aligned ghost `Close` control (accessible
 name `Close settings`), and Escape to close.
 
-When the current project is confirmed to have no OpenSpec root, or has a usable root but no OpenSpec
-skills are found for it, an area without a Project heading SHALL precede preferences with a native
-SDK `Set up OpenSpec` button. It SHALL close Settings and open the existing setup confirmation. The
-section SHALL be absent for a project with a root and OpenSpec skills, a broken planning root or no
-selected project, using the board's existing discriminator and skills read without another discovery
-read.
+When the current project is confirmed to have no OpenSpec root, an area without a Project heading
+SHALL precede preferences with a native SDK `Set up OpenSpec` button. It SHALL close Settings and
+open the existing setup confirmation. The section SHALL be absent for any existing root, a broken
+planning root or no selected project, using the board's existing discriminator without another
+discovery read. Missing skills SHALL NOT make setup available.
 
 #### Scenario: Open and close settings
 
 - **WHEN** the user activates the gear and then presses Escape
 - **THEN** the dialog opens and then closes, leaving the board unchanged
-
-#### Scenario: Cloned project without skills
-
-- **WHEN** the selected project has a usable OpenSpec root and no OpenSpec skills are found
-- **THEN** Settings shows `Set up OpenSpec` before its preferences
 
 ## ADDED Requirements
 
@@ -40,14 +34,15 @@ read.
 `Workflows` SHALL show
 `Choose the OpenSpec workflows your agents get. Applies to every project on this OpenChamber server.`
 and one native SDK checkbox per OpenSpec workflow, labelled with the CLI's names in its order. Each
-label SHALL show the workflow's description as a tooltip. Checked state SHALL be the server
-account's profile, read when Settings opens; core SHALL check OpenSpec's core set.
+label SHALL show the workflow's description as a tooltip. Settings SHALL read the server account's
+profile when opened and show the six core workflows checked and disabled plus the saved optional
+selection. Opening or closing Settings SHALL NOT write configuration.
 
 #### Scenario: Core profile
 
 - **WHEN** the profile is core and the user opens Settings
 - **THEN** `Propose change`, `Explore ideas`, `Apply tasks`, `Update change`, `Sync specs` and
-  `Archive change` are checked
+  `Archive change` are checked and disabled
 - **AND** `New change`, `Continue change`, `Fast-forward`, `Bulk archive`, `Verify change` and
   `Onboard` are unchecked
 
@@ -61,15 +56,24 @@ account's profile, read when Settings opens; core SHALL check OpenSpec's core se
 - **WHEN** the profile cannot be read
 - **THEN** a host-native toast reports the error and the checkboxes and Apply are disabled
 
-### Requirement: Sync specs follows Archive
+### Requirement: The six core workflows stay selected
 
-While `Archive change` or `Bulk archive` is checked, `Sync specs` SHALL be checked and disabled,
-with the tooltip `Required by Archive`, because OpenSpec adds it to such a profile.
+The six core workflows SHALL remain checked and disabled regardless of the optional selection.
+Optional workflows SHALL be selectable while the profile is available and no Apply is pending.
 
-#### Scenario: Uncheck Archive
+#### Scenario: Change optional archive selection
 
-- **WHEN** the user unchecks `Archive change` and `Bulk archive` is unchecked
-- **THEN** `Sync specs` becomes enabled and keeps its checked state
+- **WHEN** the user checks or unchecks `Bulk archive`
+- **THEN** `Sync specs` and `Archive change` remain checked and disabled
+
+#### Scenario: External custom profile omits core workflows
+
+- **WHEN** the saved custom profile contains only `Fast-forward` and the user opens Settings
+- **THEN** the six core workflows are checked and disabled, Fast-forward is checked, and the other
+  optional workflows are unchecked
+- **AND** Apply is enabled because the displayed draft differs from the actual saved effective set
+- **AND** opening or closing Settings writes nothing, and the board still uses the saved custom
+  profile-or-installed rule, including its existing stage fallbacks and dispatch guards
 
 ### Requirement: Workflow checkboxes flow into columns
 
@@ -89,15 +93,23 @@ them.
 
 ### Requirement: Apply saves the profile and updates skills
 
-`Apply` SHALL be enabled only when the checked workflows differ from the saved profile and no Apply
-is pending. It SHALL save them as the profile, core when they equal OpenSpec's core set and custom
-otherwise, then run `openspec update` in the current project when it has a usable root. On success
-it SHALL report a host-native toast and re-read the profile and skills.
+`Apply` SHALL compare the draft against the actual saved effective set and be enabled only for a
+difference while idle. It SHALL save core plus selected optionals as core or custom, then run
+`openspec update` only with a usable root. Feedback SHALL distinguish a saved profile from verified
+installed skills; a fresh skills read SHALL precede installation success. No initialisation fallback
+SHALL run.
+
+#### Scenario: Save only the core workflows
+
+- **WHEN** the draft contains exactly the six core workflows and the user activates Apply
+- **THEN** the saved profile is core
+- **AND** saving any selected optional workflows with core uses a custom profile
 
 #### Scenario: Add Verify
 
 - **WHEN** a core user checks `Verify change` and activates Apply in a project with OpenSpec
 - **THEN** the profile becomes custom with Verify added and the project's skills are updated
+- **AND** a fresh profile and installed-skills read verifies the result before a success toast
 - **AND** Verify is offered on In progress and Complete changes without a board reload
 
 #### Scenario: Apply without an OpenSpec project
@@ -118,6 +130,22 @@ it SHALL report a host-native toast and re-read the profile and skills.
 - **THEN** a host-native toast reports that the workflows were saved but skills were not updated,
   with the CLI's message
 - **AND** Project's skills alert reports the difference until it is resolved
+
+#### Scenario: Update exits successfully without installing missing skills
+
+- **WHEN** the profile is saved but no tools or skills are configured and `openspec update` exits
+  successfully without installing the expected skills
+- **THEN** a fresh installed-skills read establishes that they are still missing
+- **AND** a host-native toast distinguishes the saved workflows from the unfulfilled installation
+  and explains that update cannot install skills with no tools or skills configured
+- **AND** Project retains missing-skills guidance with Sync, even if the dry run reports no changes
+- **AND** the panel neither reports installation success nor runs initialisation
+
+#### Scenario: Post-update verification fails
+
+- **WHEN** the profile is saved and update exits successfully but the fresh skills read fails
+- **THEN** feedback reports the saved profile and unverified installation separately, without a
+  skills-success claim or an automatic retry
 
 #### Scenario: Apply outcome unknown
 

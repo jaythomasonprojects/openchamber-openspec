@@ -19,17 +19,19 @@ See proposal.md for motivation and PR #14's status. Current code that shapes the
   fails `openspec update` outside a project; 2.1+ installs skills for the account by default and
   refreshes them from a project's `openspec update`; 2.3 stops a project with its own skills from
   touching the account's. `update --dry-run --json` exists from 2.0. With no tools configured,
-  `update` installs nothing and its dry run reports no changes. `init --tools opencode` on an
-  existing root installed account skills without changing repository files (2.1.0).
+  `update` installs nothing and its dry run reports no changes. Neither a zero exit status nor an
+  empty dry run proves that expected skills are installed.
 
 ## Goals / Non-Goals
 
-**Goals:** adopt PR #14's availability rule unchanged; let users choose workflows and bring skills
-into line from the panel using only OpenSpec's own commands; one compact field layout rule.
+**Goals:** adopt PR #14's availability rule unchanged; let users add optional workflows to the core
+six and update skills from the panel using OpenSpec's own commands; distinguish saved configuration
+from verified installation; one compact field layout rule.
 
 **Non-goals:** a Sync button in Settings, choosing project or account skill location, editing
-`openspec/config.yaml`, installing or upgrading the CLI, a confirmation dialog for Apply, guarding
-an empty workflow selection, new release flags, Work Status, or polling.
+`openspec/config.yaml`, installing or upgrading the CLI, a confirmation dialog for Apply,
+initialising an existing root to repair skills, backups or rollback of skill updates, CLI-internal
+preflight, new release flags, Work Status, or polling.
 
 ## Decisions
 
@@ -40,51 +42,69 @@ an empty workflow selection, new release flags, Work Status, or polling.
 - **Profile read.** Keep PR #14's `/project/skills` profile for the board, including core meaning
   `CORE_WORKFLOWS` and the null fallback when the CLI rejects the read. Settings reads the profile
   when it opens by extending the reply of its existing telemetry/config read, which already runs
-  `config list`, so opening Settings adds no process. Setup visibility uses the board's retained
-  skills read (`location: "none"`).
+  `config list`, so opening Settings adds no process. Setup visibility uses only the board's
+  confirmed absent-root state, never a missing-skills result.
 - **Profile write.** A new private `/settings/workflows` route runs
   `openspec config set workflows '<JSON array>'` then `openspec config set profile <core|custom>`,
   core when the set equals OpenSpec's core six. Rejected: the interactive `config profile` picker
   (needs a TTY) and editing `config.json` directly (the CLI owns its path and format).
+- **Settings draft is not the saved profile.** Display the six core workflows checked and disabled
+  plus the saved optional selection. Compare that draft with the actual saved effective workflow
+  set, not a core-normalised copy: an external custom profile missing core enables Apply even
+  without a checkbox edit. Opening and closing Settings writes nothing. The board keeps using the
+  actual profile-or-installed union, stage fallback and dispatch guards until a write changes it.
 - **Apply runs `openspec update` in the current project.** It covers every supported CLI: on 2.0 the
   project holds the skills, on 2.1+ a project using account skills refreshes them too. Rejected:
   running it from the home folder, which fails on 2.0 and without account skills. On 2.3 a project
   with its own skills leaves account skills untouched; other projects then show the sync alert.
   Without a usable root, the route saves the profile only. The reply reports `saved` and the update
-  result separately so the panel can say "saved, but skills were not updated".
+  result separately. After update, a fresh installed-skills read must confirm the expected workflows
+  before claiming they were installed; missing skills or a failed verification are not success. The
+  panel can report "saved, but skills were not updated" without undoing the profile.
 - **Mutation tracking.** Add `update` without `--dry-run` to the checked runner's mutation list. A
   timeout after dispatch is an uncertain outcome: the panel re-reads profile and skills and never
   repeats Apply, Sync or setup. A view re-open or Refresh replaces reads, not the captured scope's
   pending write: its completion must still invalidate pre-write observations. A failed profile save
   retains the submitted selection when the fresh effective profile does not match it, and keeps the
-  CLI's error message.
+  CLI's error message. Profile reads, telemetry writes and workflow writes keep independent pending
+  state; an earlier read or a closed and reopened view cannot settle a later mutation.
+  Reconciliation must settle before deciding whether to retain a failed submitted selection.
 - **Sync check.** A new private `/project/skills-check` route runs
   `openspec update --dry-run --json` in the project. Decode only `changes[].path`, `notes[].code`
   and `failures[].message`. Out of sync when `changes` is non-empty or a note has code
   `global-skills`; non-empty `failures` or malformed used fields fail the read. Unknown note codes
-  are ignored. The dry run cannot name account skills it would add, so the alert states locations
-  and project file counts, not skill names. It runs when Project opens, with its other lazy reads,
-  rather than on every board load: only Project shows it.
-- **Alert precedence.** No OpenSpec skills found by the skills read gives the Settings setup message
-  without Sync; otherwise the dry run decides. The flag-hidden custom config skill note keeps its
-  current text and joins the same alert. `skillGuidance`'s core-skills text and PR #14's
-  `workflowsText`/`Workflows` field are dropped.
-- **Sync** posts to a private `/project/sync` route that runs `openspec update` in the project.
-- **Re-read after writes.** Apply, Sync and setup re-read `/project/skills` for the current context
-  and discard Project's dry-run result; the board listing is not reloaded. AGENTS.md's board-load
-  constraint gains this exception.
+  are ignored. The dry run cannot name account skills it would add, so its update summary states
+  locations and project file counts; missing skill names come from installed-skills discovery. The
+  check runs when Project opens, with its other lazy reads, rather than on every board load: only
+  Project shows it.
+- **Alert precedence.** In a usable root, zero installed OpenSpec skills or a partially missing
+  expected set offers Sync regardless of an empty dry run; otherwise the dry run decides whether
+  skills need updating. Compare missing workflows with the actual effective profile, not Settings'
+  core-inclusive draft. The flag-hidden custom config skill note keeps its text and joins the same
+  alert. `skillGuidance`'s fixed core-skills text and PR #14's `workflowsText`/`Workflows` field are
+  dropped.
+- **Sync** posts to a private `/project/sync` route that runs `openspec update` in the project. A
+  fresh installed-skills read verifies the result before a success outcome. If no tools or skills
+  are configured and update installs nothing, explain that limitation and retain missing-skills
+  guidance with Sync available. Never fall back to `init`; no CLI-internal preflight is needed.
+- **Re-read after writes.** Apply and Sync re-read `/project/skills` for the current context and
+  discard Project's dry-run result without reloading the board listing. Initial absent-root setup
+  still loads the new board and its skills. Retain AGENTS.md's board-load constraint, with no
+  polling or additional listing revalidation.
 - **Use the listed project root.** Skill discovery scans that root without another CLI process;
-  init, update and its dry run execute there. A selected folder can be below the root, and running
-  init there would create another scaffold. Discovery includes every selectable workflow's skill, so
-  a profile containing only Onboard or Sync is not mistaken for an unconfigured installation.
-- **Setup on an existing root.** The setup route accepts a usable root when a fresh skills read in
-  the service finds no OpenSpec skills, and refuses otherwise before writing. It runs the same
-  `init --tools opencode`, so the CLI keeps choosing skill location. The confirmation dialog takes
-  the copy for this case from the spec.
+  update and its dry run execute there. Discovery includes every selectable workflow's skill, so a
+  profile containing only Onboard or Sync is not mistaken for an unconfigured installation.
+- **Setup only for an absent root.** Keep the existing absent-root confirmation and service refusal
+  checks, including broken links and context changes. `init --tools opencode` is not a missing-skill
+  repair path. A selected folder below an existing root must not create another scaffold. Post-setup
+  missing-skills guidance points to Project Sync and its installation limitation, without changing
+  the saved profile.
 - **Workflow picker.** SDK `mountCheckbox` per workflow, in the CLI picker's order and names.
   Tooltip text comes from the CLI picker's descriptions, except Fast-forward ("Create all of a
   change's planning artefacts in one go") and Continue ("Create a change's next planning artefact"),
-  whose CLI text does not match what the board's prompts do. Apply compares sets, not order.
+  whose CLI text does not match what the board's prompts do. Core workflows stay checked and
+  disabled independently of Archive; optional checkboxes stay selectable. Apply compares sets, not
+  order, against the actual saved effective set.
 - **Columns.** `.field-group` takes `repeat(auto-fit, minmax(min(100%, 260px), 1fr))` with
   `align-items: start`, matching `.card-grid`. The picker uses its own grid with a rem-based minimum
   sized to its longest label, so larger text reduces columns instead of truncating. Check that the
@@ -92,10 +112,11 @@ an empty workflow selection, new release flags, Work Status, or polling.
 
 ## Risks / Trade-offs
 
-- [Apply and Sync change the server account's configuration and skills for every project] → the
-  section text says so; Apply itself is the confirmation, as agreed.
-- [Unchecking every workflow removes every workflow skill] → OpenSpec's own behaviour; no guard was
-  requested.
+- [Apply changes account configuration, and Apply and Sync can change skills used by other projects]
+  → the section text says so; Apply itself is the confirmation, as agreed.
+- [Update cannot install skills when no tools or skills are configured] → report the limitation
+  after a fresh installed-skills read, keep missing-skills guidance and never initialise an existing
+  root as a fallback.
 - [Descriptions are hover-only, so phones and Tooltips-off users lose them] → accepted when choosing
   tooltips; labels are the CLI's own names.
 - [The dry-run JSON is not a documented contract] → decode only used fields and fail fast; checked
@@ -109,5 +130,5 @@ an empty workflow selection, new release flags, Work Status, or polling.
 
 Integrate PR #14 first, then layer the settings, sync and layout work. Rebuild panel, status and
 service bundles together because private replies change. No manifest, permission, dependency or
-user-data migration. Rollback reverts source and bundles; profiles and skills users changed remain
-OpenSpec configuration that the CLI manages.
+user-data migration. Profiles and skills users change remain OpenSpec configuration that the CLI
+manages; the extension does not back up or roll back those writes.
