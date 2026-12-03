@@ -33,7 +33,21 @@ jobs:
       - run: npm run build:service
       - name: Installed npm launcher
         run: node --test --test-name-pattern="CLI launches installed OpenSpec" test/service.test.mjs
+      - name: Record native diagnostic identity
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; const refs = ['HEAD', 'HEAD:src', 'HEAD:panel/main.js', 'HEAD:panel/status.js', 'HEAD:service/main.js', 'HEAD:package-lock.json']; const identity = Object.fromEntries(refs.map(ref => [ref, execFileSync('git', ['rev-parse', ref], { encoding: 'utf8' }).trim()])); fs.mkdirSync('native-diagnostics', { recursive: true }); fs.writeFileSync('native-diagnostics/revision.json', JSON.stringify({ identity, platform: process.platform, node: process.version }, null, 2));"
       - run: npm test
+        env:
+          OPENSPEC_NATIVE_DIAGNOSTICS: "1"
+          OPENSPEC_DIAGNOSTIC_DIR: native-diagnostics
+      - name: Retain native diagnostic capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-diagnostics-${{ matrix.os }}
+          path: native-diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
       - name: Install pinned standalone OpenSpec
         shell: pwsh
         env:

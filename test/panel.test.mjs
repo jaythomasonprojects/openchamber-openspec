@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { freemem, totalmem } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 import test from "node:test";
@@ -1646,7 +1650,7 @@ test("keyboard unknown baseline scrolls and pagehide releases the layout listene
   });
 });
 
-async function withPanel(run) {
+async function withPanel(run, diagnosticLabel = "") {
   const [html, js] = await Promise.all([
     readFile(new URL("../panel/index.html", import.meta.url)),
     readFile(new URL("../panel/main.js", import.meta.url)),
@@ -1678,20 +1682,373 @@ async function withPanel(run) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   let browser;
   const pageErrors = [];
+  const observing = process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1" && diagnosticLabel;
+  const observed = [];
+  const diagnosticRoot = join(
+    process.env.OPENSPEC_DIAGNOSTIC_DIR ?? "native-diagnostics",
+    `${diagnosticLabel}-${process.pid}`,
+  );
+  const resourceSnapshot = async (entry, phase) => {
+    const started = performance.now();
+    const value = {
+      phase,
+      revision: process.env.GITHUB_SHA ?? "local-preflight",
+      utc: new Date().toISOString(),
+      nodeTime: started,
+      freeMemory: freemem(),
+      totalMemory: totalmem(),
+      nodeMemory: process.memoryUsage(),
+      nodeResources: process.resourceUsage(),
+      activeResources: process.getActiveResourcesInfo(),
+    };
+    try {
+      const cdp = await browser.newBrowserCDPSession();
+      value.browserProcesses = await cdp.send("SystemInfo.getProcessInfo");
+      await cdp.detach();
+    } catch (error) {
+      value.browserProcessError = String(error);
+    }
+    try {
+      const command =
+        process.platform === "win32"
+          ? [
+              "pwsh",
+              [
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                '$p=@(Get-Process | Where-Object { $_.ProcessName -match "chrome|chromium|node|playwright" } | Sort-Object Id | Select-Object -First 40 Id,ProcessName,WorkingSet64,PrivateMemorySize64,Handles,CPU); $tcp=@(Get-NetTCPConnection -ErrorAction SilentlyContinue); [pscustomobject]@{ processes=$p; tcpCount=$tcp.Count; tcpStates=@($tcp | Group-Object State | Select-Object Name,Count); dynamicTcpRange=(netsh int ipv4 show dynamicport tcp | Out-String) } | ConvertTo-Json -Depth 5 -Compress',
+              ],
+            ]
+          : ["ps", ["-axo", "pid,ppid,rss,comm"]];
+      const { stdout, stderr } = await promisify(execFile)(command[0], command[1], {
+        timeout: 8000,
+        maxBuffer: 256 * 1024,
+        windowsHide: true,
+      });
+      value.osOutput = stdout.slice(0, 50000);
+      value.osProcesses =
+        process.platform === "win32"
+          ? JSON.parse(stdout)
+          : stdout
+              .split("\n")
+              .filter((line) => /chrome|chromium|node|playwright/i.test(line))
+              .slice(0, 40);
+      if (stderr) value.osStderr = stderr.slice(0, 2000);
+    } catch (error) {
+      value.osResourceError = {
+        message: String(error),
+        stdout: error.stdout?.slice(0, 50000),
+        stderr: error.stderr?.slice(0, 2000),
+      };
+    }
+    value.durationMs = performance.now() - started;
+    entry.resources.push(value);
+  };
+  const capture = async (entry, phase, error) => {
+    if (entry.captured) return;
+    entry.captured = true;
+    const prefix = join(diagnosticRoot, `page-${entry.index}`);
+    const state = {
+      phase,
+      utc: new Date().toISOString(),
+      nodeTime: performance.now(),
+      revision: process.env.GITHUB_SHA ?? "local-preflight",
+      failure: error ? { message: String(error), stack: error.stack } : null,
+      label: diagnosticLabel,
+      hasTouch: entry.hasTouch,
+      platform: process.platform,
+      browser: browser.version(),
+      node: process.version,
+      pageErrors,
+      closed: entry.page.isClosed(),
+      frames: [],
+      gaps: [],
+    };
+    if (!entry.page.isClosed()) {
+      for (const [index, frame] of entry.page.frames().entries()) {
+        try {
+          const snapshot = await frame.locator("html").evaluate(
+            (html) => {
+              const describe = (node) =>
+                node instanceof Element
+                  ? {
+                      tag: node.tagName,
+                      role: node.getAttribute("role"),
+                      label: node.getAttribute("aria-label"),
+                      text: node.textContent?.slice(0, 120),
+                      connected: node.isConnected,
+                      box: node.getBoundingClientRect().toJSON(),
+                      display: getComputedStyle(node).display,
+                      visibility: getComputedStyle(node).visibility,
+                    }
+                  : null;
+              return {
+                url: location.href,
+                time: performance.now(),
+                origin: performance.timeOrigin,
+                viewport: [innerWidth, innerHeight],
+                scroll: [scrollX, scrollY],
+                active: describe(document.activeElement),
+                menus: [...document.querySelectorAll('[role="menu"],[role="menuitem"]')].map(
+                  describe,
+                ),
+                html: html.outerHTML.slice(0, 500000),
+              };
+            },
+            undefined,
+            { timeout: 2500 },
+          );
+          const { html, ...details } = snapshot;
+          await writeFile(`${prefix}-frame-${index}.html`, html);
+          state.frames.push(details);
+        } catch (caught) {
+          state.gaps.push(`frame ${index}: ${caught}`);
+        }
+      }
+      try {
+        await entry.page.screenshot({ path: `${prefix}.png`, timeout: 2500 });
+      } catch (caught) {
+        state.gaps.push(`screenshot: ${caught}`);
+      }
+      try {
+        await entry.page.context().tracing.stop({ path: `${prefix}-trace.zip` });
+      } catch (caught) {
+        state.gaps.push(`trace: ${caught}`);
+      }
+      await resourceSnapshot(entry, phase);
+    }
+    await writeFile(`${prefix}-state.json`, JSON.stringify(state, null, 2));
+    await writeFile(
+      `${prefix}-events.json`,
+      JSON.stringify({ events: entry.events, capped: entry.capped }, null, 2),
+    );
+    await writeFile(`${prefix}-resources.json`, JSON.stringify(entry.resources, null, 2));
+    console.log(
+      "PROFILE_DIAG",
+      JSON.stringify({
+        label: diagnosticLabel,
+        page: entry.index,
+        phase,
+        failure: state.failure,
+        gaps: state.gaps,
+      }),
+    );
+  };
   try {
+    if (observing) await mkdir(diagnosticRoot, { recursive: true });
     browser = await browserType.launch({ headless: true });
     await run(
       {
         newPage: async (...args) => {
           const page = await browser.newPage(...args);
           page.on("pageerror", (error) => pageErrors.push(error.message));
+          if (observing) {
+            const entry = {
+              page,
+              index: observed.length,
+              hasTouch: args[0]?.hasTouch ?? false,
+              events: [],
+              resources: [],
+              capped: false,
+              captured: false,
+            };
+            observed.push(entry);
+            const record = (type, detail = {}) => {
+              if (entry.events.length >= 2000) {
+                entry.capped = true;
+                return;
+              }
+              entry.events.push({
+                type,
+                nodeTime: performance.now(),
+                utc: new Date().toISOString(),
+                ...detail,
+              });
+            };
+            page.on("pageerror", (error) => record("pageerror", { message: error.stack }));
+            page.on("crash", () => record("crash"));
+            page.on("close", () => record("close"));
+            page.on("console", (message) =>
+              record("console", {
+                level: message.type(),
+                text: message.text().slice(0, 6000),
+                location: message.location(),
+              }),
+            );
+            page.on("request", (request) => {
+              if (request.isNavigationRequest())
+                record("navigation-request", { url: request.url() });
+            });
+            page.on("requestfailed", (request) =>
+              record("requestfailed", { url: request.url(), failure: request.failure() }),
+            );
+            page.on("framenavigated", (frame) => record("framenavigated", { url: frame.url() }));
+            await page
+              .context()
+              .tracing.start({ screenshots: true, snapshots: true, sources: false });
+            await page.addInitScript(() => {
+              let sequence = 0;
+              const describe = (node) =>
+                node instanceof Element
+                  ? `${node.tagName}.${node.className}:${node.getAttribute("aria-label") ?? node.getAttribute("role") ?? ""}`.slice(
+                      0,
+                      180,
+                    )
+                  : node === window
+                    ? "window"
+                    : node === document
+                      ? "document"
+                      : "null";
+              const emit = (type, detail = {}) => {
+                if (sequence >= 600) return;
+                console.log(
+                  "PROFILE_BROWSER",
+                  JSON.stringify({
+                    type,
+                    seq: ++sequence,
+                    time: performance.now(),
+                    origin: performance.timeOrigin,
+                    frame: window === window.top ? "host" : "panel",
+                    active: describe(document.activeElement),
+                    viewport: [innerWidth, innerHeight],
+                    menus: document.querySelectorAll('[role="menu"]').length,
+                    capped: sequence === 600,
+                    ...detail,
+                  }),
+                );
+              };
+              for (const type of [
+                "resize",
+                "scroll",
+                "focusin",
+                "focusout",
+                "keydown",
+                "keyup",
+                "click",
+                "error",
+                "unhandledrejection",
+              ]) {
+                window.addEventListener(
+                  type,
+                  (event) => {
+                    const menu = document.querySelector('[role="menu"]');
+                    const wrapper = menu?.closest(".oc-sdk-menu");
+                    emit(type, {
+                      target: describe(event.target),
+                      related: describe(event.relatedTarget),
+                      key: event instanceof KeyboardEvent ? event.key : undefined,
+                      message: event instanceof ErrorEvent ? event.message : undefined,
+                      reason:
+                        event instanceof PromiseRejectionEvent ? String(event.reason) : undefined,
+                      outsideMenu: menu
+                        ? !(event.target instanceof Node && menu.contains(event.target))
+                        : null,
+                      relatedOutsideWrapper: wrapper
+                        ? !(
+                            event.relatedTarget instanceof Node &&
+                            wrapper.contains(event.relatedTarget)
+                          )
+                        : null,
+                      scroll: [scrollX, scrollY],
+                      targetScroll:
+                        event.target instanceof Element
+                          ? [event.target.scrollLeft, event.target.scrollTop]
+                          : null,
+                    });
+                  },
+                  { capture: true, passive: true },
+                );
+              }
+              const known = new Map();
+              new MutationObserver((records) => {
+                if (sequence >= 600) return;
+                const current = new Set(document.querySelectorAll('[role="menu"]'));
+                for (const menu of known.keys()) {
+                  if (!current.has(menu)) {
+                    emit("menu-removed", { menu: describe(menu), connected: menu.isConnected });
+                    known.delete(menu);
+                  }
+                }
+                for (const menu of current) {
+                  const style = getComputedStyle(menu);
+                  const box = menu.getBoundingClientRect();
+                  const state = {
+                    menu: describe(menu),
+                    connected: menu.isConnected,
+                    visible:
+                      !menu.hidden &&
+                      style.display !== "none" &&
+                      style.visibility !== "hidden" &&
+                      box.width > 0 &&
+                      box.height > 0,
+                    box: [box.x, box.y, box.width, box.height],
+                    items: [...menu.querySelectorAll('[role="menuitem"]')].map((item) =>
+                      item.textContent.trim(),
+                    ),
+                  };
+                  const serialised = JSON.stringify(state);
+                  if (known.get(menu) !== serialised) {
+                    emit(known.has(menu) ? "menu-state" : "menu-added", state);
+                    known.set(menu, serialised);
+                  }
+                }
+                if (
+                  records.some(
+                    (record) =>
+                      record.type === "attributes" && record.target === document.documentElement,
+                  )
+                )
+                  emit("root-style", { fontSize: document.documentElement.style.fontSize });
+              }).observe(document, {
+                subtree: true,
+                childList: true,
+                attributes: true,
+                attributeFilter: ["role", "style", "class", "hidden"],
+              });
+              emit("observer-ready");
+            });
+            await resourceSnapshot(entry, "before-goto");
+            const close = page.close.bind(page);
+            page.close = async (...closeArgs) => {
+              try {
+                await capture(entry, "before-close");
+              } catch (caught) {
+                console.error("PROFILE_DIAG_CAPTURE_ERROR", diagnosticLabel, String(caught));
+              }
+              return close(...closeArgs);
+            };
+          }
           return page;
         },
       },
       `http://127.0.0.1:${server.address().port}`,
     );
     if (pageErrors.length) throw new Error(`Browser page error: ${pageErrors.join("; ")}`);
+  } catch (error) {
+    if (observing) {
+      for (const entry of observed) {
+        try {
+          await capture(entry, "failure", error);
+        } catch (caught) {
+          console.error("PROFILE_DIAG_CAPTURE_ERROR", diagnosticLabel, String(caught));
+        }
+      }
+      console.error("PROFILE_DIAG_PAGE_ERRORS", JSON.stringify({ diagnosticLabel, pageErrors }));
+    }
+    throw error;
   } finally {
+    if (observing) {
+      for (const entry of observed) {
+        if (!entry.captured) {
+          try {
+            await capture(entry, "callback-complete");
+          } catch (caught) {
+            console.error("PROFILE_DIAG_CAPTURE_ERROR", diagnosticLabel, String(caught));
+          }
+        }
+      }
+    }
     const cleanup = await Promise.allSettled([
       ...(browser ? [browser.close()] : []),
       new Promise((resolve, reject) =>
@@ -3309,7 +3666,7 @@ test("failed fresh skills reads never report Apply or Sync success or retry a lo
             await page.evaluate(() => __requests.filter((r) => r.path === "/setup").length),
             0,
           );
-        }),
+        }, `fresh-read-${operation}-${mode}`),
       );
 });
 
@@ -13020,13 +13377,33 @@ test("workflows retain current and new-chat launches with worktrees only for App
         true,
       );
       const menu = footer.getByRole("button", { name: "Run Apply in", exact: true });
+      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+        console.log(
+          "PROFILE_MENU_MARKER",
+          JSON.stringify({ phase: "before-focus", hasTouch, nodeTime: performance.now() }),
+        );
       await menu.focus();
       await menu.press("Enter");
+      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+        console.log(
+          "PROFILE_MENU_MARKER",
+          JSON.stringify({ phase: "after-enter", hasTouch, nodeTime: performance.now() }),
+        );
       await panel.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
+      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+        console.log(
+          "PROFILE_MENU_MARKER",
+          JSON.stringify({ phase: "after-visible", hasTouch, nodeTime: performance.now() }),
+        );
       await panel.getByRole("menuitem", { name: "New chat", exact: true }).press("Escape");
+      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+        console.log(
+          "PROFILE_MENU_MARKER",
+          JSON.stringify({ phase: "after-escape", hasTouch, nodeTime: performance.now() }),
+        );
       await page.close();
     }
-  });
+  }, "workflow-menu");
 });
 
 test("archived cards isolate failures and open documents without editable or workflow controls", async () => {
