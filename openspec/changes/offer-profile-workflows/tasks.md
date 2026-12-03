@@ -93,21 +93,21 @@ independent telemetry mutations and failed drafts after settled reconciliation.
       absent-root-only setup, existing-root Sync and its no-tools/no-skills limitation. Read README
       and AGENTS.md against the specs, retaining the skills-only re-read after Apply/Sync and the
       initial setup board load; remove any existing-root setup promise.
-- [ ] 6.3 Resolve PR #14's same-path planning files against this change without overwriting it.
+- [x] 6.3 Resolve PR #14's same-path planning files against this change without overwriting it.
       Rebuild matching panel/status/service bundles, run `npm run check`, and validate with
       `openspec validate offer-profile-workflows --strict --no-interactive`. Inspect the diff for no
       manifest, permission, release-flag or CLI-installer changes.
 
 ## 7. Release acceptance
 
-- [ ] 7.1 Run the panel, integration and document suites in Chromium, Firefox and WebKit with their
+- [x] 7.1 Run the panel, integration and document suites in Chromium, Firefox and WebKit with their
       documented build prerequisites. Record revisions, commands, results and any unavailable
       coverage.
-- [ ] 7.2 Run the documented CLI 2.0 floor check, and check the dry-run decoding, Apply and Sync
+- [x] 7.2 Run the documented CLI 2.0 floor check, and check the dry-run decoding, Apply and Sync
       against OpenSpec 2.3.0 in a disposable home. Verify fresh installed-skills outcomes with zero
       and partial skills, including no-tools exit-zero/empty-dry-run limitations, no init repair,
       core-plus-optionals saves and external custom profiles without core. Record versions/results.
-- [ ] 7.3 Update and reinstall the candidate on the loopback development host, then Disable and
+- [x] 7.3 Update and reinstall the candidate on the loopback development host, then Disable and
       Enable it. In disposable projects, verify locked core and optional selection, an external
       custom-no-core draft without writes on open/close, verified Apply/Sync success and limitation
       feedback with missing guidance retained. Check absent-root setup, no setup/init repair on
@@ -115,6 +115,10 @@ independent telemetry mutations and failed drafts after settled reconciliation.
       creating real sessions or worktrees.
 - [ ] 7.4 With approval, push a temporary testing branch following AGENTS.md and require passing
       Windows and macOS checks. Remove the temporary trigger and record the final run and revision.
+
+Verification evidence for 6.3 and 7.1 to 7.3: [verification.md](verification.md). Task 7.4 is in
+progress in the separate native-CI worktree; its approval is granted, but its results are not
+covered here.
 
 ## Workflow follow-up
 
