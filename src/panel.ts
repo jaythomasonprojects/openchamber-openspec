@@ -9,7 +9,7 @@ const host = connectHost();
 const device = mountDevice();
 const offTheme = host.onReady((ready) => {
   applyHostReady(ready, document.documentElement);
-  device.update(ready.device);
+  device.update(ready.device, ready.surface);
   document.documentElement.classList.add("oc-themed");
   root.style.visibility = "visible";
 });

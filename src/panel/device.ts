@@ -1,4 +1,4 @@
-import type { HostDevice } from "@openchamber/sdk";
+import type { GuestHostSurface, HostDevice } from "@openchamber/sdk";
 
 export interface FrameSize {
   readonly width: number;
@@ -26,13 +26,14 @@ export function deviceLayout(
   device: Pick<HostDevice, "keyboard" | "insets"> | undefined,
   frame: FrameSize,
   closed: ClosedFrame,
+  insetReserved = false,
 ): DeviceLayout {
   const keyboard = Math.max(0, device?.keyboard ?? 0);
   const sameWidth = (size: FrameSize | null) => (size?.width === frame.width ? size : null);
   const tallest = sameWidth(closed.tallest);
   if (keyboard === 0) {
     return {
-      insetBottom: Math.max(0, device?.insets.bottom ?? 0),
+      insetBottom: insetReserved ? 0 : Math.max(0, device?.insets.bottom ?? 0),
       keyboard: 0,
       closed: {
         tallest: tallest && tallest.height > frame.height ? tallest : frame,
@@ -56,6 +57,8 @@ export function deviceLayout(
 /** Owns device layout updates from ready reports and frame resizes. */
 export function mountDevice() {
   let device: HostDevice | undefined;
+  let insetReserved = false;
+  const android = /\bAndroid\b/i.test(navigator.userAgent);
   let layout: DeviceLayout = {
     insetBottom: 0,
     keyboard: 0,
@@ -66,14 +69,21 @@ export function mountDevice() {
       device,
       { width: window.innerWidth, height: window.innerHeight },
       layout.closed,
+      insetReserved,
     );
     document.documentElement.style.setProperty("--oc-keyboard", `${layout.keyboard}px`);
     document.documentElement.style.setProperty("--oc-inset-bottom", `${layout.insetBottom}px`);
   }
   window.addEventListener("resize", apply);
   return {
-    update(next: HostDevice | undefined) {
+    update(next: HostDevice | undefined, surface: GuestHostSurface) {
       device = next;
+      // OpenChamber's Android panel drawer pads the global inset before sizing the frame.
+      // SDK 2.7.3 reports that same inset, without a frame-relative ownership flag.
+      insetReserved =
+        android &&
+        surface === "panel" &&
+        (next?.formFactor === "phone" || next?.formFactor === "tablet");
       apply();
     },
     dispose() {

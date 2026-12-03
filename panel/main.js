@@ -11495,13 +11495,13 @@ Check archival prerequisites, including verification and spec synchronisation; d
 
   // src/panel/device.ts
   var SHRINK_TOLERANCE = 2;
-  function deviceLayout(device2, frame, closed) {
+  function deviceLayout(device2, frame, closed, insetReserved = false) {
     const keyboard = Math.max(0, device2?.keyboard ?? 0);
     const sameWidth = (size) => size?.width === frame.width ? size : null;
     const tallest = sameWidth(closed.tallest);
     if (keyboard === 0) {
       return {
-        insetBottom: Math.max(0, device2?.insets.bottom ?? 0),
+        insetBottom: insetReserved ? 0 : Math.max(0, device2?.insets.bottom ?? 0),
         keyboard: 0,
         closed: {
           tallest: tallest && tallest.height > frame.height ? tallest : frame,
@@ -11521,6 +11521,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
   }
   function mountDevice() {
     let device2;
+    let insetReserved = false;
+    const android = /\bAndroid\b/i.test(navigator.userAgent);
     let layout = {
       insetBottom: 0,
       keyboard: 0,
@@ -11530,15 +11532,17 @@ Check archival prerequisites, including verification and spec synchronisation; d
       layout = deviceLayout(
         device2,
         { width: window.innerWidth, height: window.innerHeight },
-        layout.closed
+        layout.closed,
+        insetReserved
       );
       document.documentElement.style.setProperty("--oc-keyboard", `${layout.keyboard}px`);
       document.documentElement.style.setProperty("--oc-inset-bottom", `${layout.insetBottom}px`);
     }
     window.addEventListener("resize", apply3);
     return {
-      update(next) {
+      update(next, surface) {
         device2 = next;
+        insetReserved = android && surface === "panel" && (next?.formFactor === "phone" || next?.formFactor === "tablet");
         apply3();
       },
       dispose() {
@@ -11554,7 +11558,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
   var device = mountDevice();
   var offTheme = host.onReady((ready2) => {
     applyHostReady(ready2, document.documentElement);
-    device.update(ready2.device);
+    device.update(ready2.device, ready2.surface);
     document.documentElement.classList.add("oc-themed");
     root.style.visibility = "visible";
   });

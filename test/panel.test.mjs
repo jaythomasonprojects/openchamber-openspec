@@ -345,9 +345,9 @@ function hostHtml(status = false) {
       ready.device = { formFactor, pointer, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: 0 };
       __surface(ready.surface);
     };
-    window.__keyboard = (keyboard, bottom = 34) => {
+    window.__keyboard = (keyboard, bottom = 34, formFactor = "phone") => {
       if (keyboard === null) delete ready.device;
-      else ready.device = { formFactor: "phone", pointer: "coarse",
+      else ready.device = { formFactor, pointer: "coarse",
         insets: { top: 47, right: 0, bottom, left: 0 }, keyboard };
       __surface(ready.surface);
     };
@@ -763,6 +763,25 @@ test("safe-area mapping uses the reported keyboard, not remaining overlap", () =
   assert.equal(deviceLayout(undefined, { width: 390, height: 844 }, closed).insetBottom, 0);
 });
 
+test("safe-area mapping excludes host-reserved insets without changing keyboard compensation", () => {
+  const closed = { tallest: { width: 390, height: 844 }, latest: { width: 390, height: 844 } };
+  for (const [keyboard, bottom, height] of [
+    [0, 34, 810],
+    [0, 0, 844],
+    [0, -1, 844],
+    [336, 34, 844],
+    [336, 34, 508],
+    [336, 34, 744],
+  ]) {
+    const device = { keyboard, insets: { bottom } };
+    const frame = { width: 390, height };
+    const ordinary = deviceLayout(device, frame, closed);
+    const reserved = deviceLayout(device, frame, closed, true);
+    assert.deepEqual(reserved, { ...ordinary, insetBottom: 0 });
+  }
+  assert.equal(deviceLayout(undefined, { width: 390, height: 844 }, closed, true).insetBottom, 0);
+});
+
 test("safe-area footer updates in place without reads, scroll or focus loss", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -882,6 +901,146 @@ test("safe-area footer updates in place without reads, scroll or focus loss", as
     await page.close();
   });
 });
+
+for (const [platform, formFactor] of [
+  ["Android", "phone"],
+  ["Android", "tablet"],
+  ["iOS", "phone"],
+]) {
+  test(`safe-area ${platform} ${formFactor} reserves the bottom inset once across views`, async () => {
+    await withPanel(async (browser, url) => {
+      const android = platform === "Android";
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        userAgent: android
+          ? "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36"
+          : "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+      });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(
+        ({ android, formFactor }) => {
+          // Android's real drawer pads outside the frame; iOS leaves this to the guest.
+          const reserved = android ? 34 : 0;
+          document.body.style.paddingBottom = `${reserved}px`;
+          document.querySelector("iframe").style.height = `calc(100vh - ${reserved}px)`;
+          __keyboard(0, 34, formFactor);
+          __document("proposal.md", "# Safe-area document\n\n" + "Paragraph.\n\n".repeat(80));
+        },
+        { android, formFactor },
+      );
+      const inset = android ? 0 : 34;
+      await panel.locator(`html[style*="--oc-inset-bottom: ${inset}px"]`).waitFor();
+      for (const view of [".board-shell", ".detail", ".project-page"]) {
+        if (view === ".detail") {
+          await panel.getByRole("button", { name: "first-change", exact: true }).click();
+          await panel.getByText("Safe-area document").waitFor();
+        } else if (view === ".project-page") {
+          await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+          await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+          await panel.getByRole("tab", { name: "Config", exact: true }).waitFor();
+        }
+        const footer = panel.locator(`${view} .view-footer`);
+        const geometry = await footer.evaluate((node) => {
+          const row = node.querySelector(".view-footer-row").getBoundingClientRect();
+          const box = node.getBoundingClientRect();
+          return {
+            padding: Number.parseFloat(getComputedStyle(node).paddingBottom),
+            gap: box.bottom - row.bottom,
+            bottom: box.bottom,
+            height: innerHeight,
+          };
+        });
+        assert.equal(geometry.padding, 12 + inset, view);
+        assert.equal(geometry.gap, 12 + inset, view);
+        assert.equal(geometry.bottom, geometry.height, view);
+        assert.equal(geometry.height, 844 - (android ? 34 : 0), view);
+        assert.deepEqual(await panel.locator(view).evaluate(smallTouchTargets), []);
+        if (view !== ".detail") continue;
+        const refresh = footer.getByRole("button", { name: "Refresh", exact: true });
+        await refresh.focus();
+        const retained = await refresh.elementHandle();
+        const scroll = panel.locator(".detail .view-scroll");
+        await scroll.evaluate((node) => {
+          node.scrollTop = 20;
+        });
+        const position = await scroll.evaluate((node) => node.scrollTop);
+        assert.ok(position > 0);
+        const reads = await page.evaluate(
+          () => __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
+        );
+        for (const [keyboard, bottom] of [
+          [0, 20],
+          [200, 34],
+          [0, 0],
+          [null, 34],
+          [0, 34],
+        ]) {
+          await page.evaluate(
+            ({ keyboard, bottom, formFactor }) => __keyboard(keyboard, bottom, formFactor),
+            { keyboard, bottom, formFactor },
+          );
+          const expected = !android && keyboard === 0 ? bottom : 0;
+          await panel.locator(`html[style*="--oc-inset-bottom: ${expected}px"]`).waitFor();
+          assert.equal(
+            await footer.evaluate((node) =>
+              Number.parseFloat(getComputedStyle(node).paddingBottom),
+            ),
+            12 + expected,
+          );
+          assert.equal(
+            await retained.evaluate((node) => node.isConnected && node === document.activeElement),
+            true,
+          );
+          assert.equal(await scroll.evaluate((node) => node.scrollTop), position);
+          assert.equal(
+            await page.evaluate(
+              () =>
+                __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
+            ),
+            reads,
+          );
+        }
+        if (!android) continue;
+        for (const [surface, factor, expected] of [
+          ["page", formFactor, 34],
+          ["panel", "desktop", 34],
+          ["panel", formFactor, 0],
+        ]) {
+          await page.evaluate(
+            ({ surface, factor }) => {
+              __keyboard(0, 34, factor);
+              __surface(surface);
+            },
+            { surface, factor },
+          );
+          await panel.locator(`html[style*="--oc-inset-bottom: ${expected}px"]`).waitFor();
+          assert.equal(
+            await footer.evaluate((node) =>
+              Number.parseFloat(getComputedStyle(node).paddingBottom),
+            ),
+            12 + expected,
+          );
+          assert.equal(await scroll.evaluate((node) => node.scrollTop), position);
+          assert.equal(
+            await retained.evaluate((node) => node.isConnected && node === document.activeElement),
+            true,
+          );
+          assert.equal(
+            await page.evaluate(
+              () =>
+                __requests.filter((item) => ["/changes", "/summaries"].includes(item.path)).length,
+            ),
+            reads,
+          );
+        }
+      }
+      await page.close();
+    });
+  });
+}
 
 // Prose links are not standalone controls. Collapsed Add label fields are revealed by their box.
 function smallTouchTargets() {
