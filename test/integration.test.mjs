@@ -860,7 +860,7 @@ for (const shared of [false, true])
         }
         throw error;
       } finally {
-        browserDiagnostic?.cleanupStart([
+        await browserDiagnostic?.cleanupStart([
           ...(browser ? ["browser"] : []),
           ...(host?.listening ? ["host"] : []),
           ...(service.listening ? ["service"] : []),

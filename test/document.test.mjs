@@ -144,7 +144,7 @@ async function withDocument(run) {
     await browserDiagnostic.failure(error);
     throw error;
   } finally {
-    browserDiagnostic.cleanupStart(["browser"]);
+    await browserDiagnostic.cleanupStart(["browser"]);
     try {
       await browser.close();
       await browserDiagnostic.cleanup([{ status: "fulfilled" }]);

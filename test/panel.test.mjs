@@ -1684,7 +1684,11 @@ async function withPanel(run, diagnosticLabel = "") {
   let browser;
   let browserDiagnostic;
   const pageErrors = [];
-  const observing = process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1" && diagnosticLabel;
+  const observing =
+    process.platform !== "win32" &&
+    process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1" &&
+    diagnosticLabel &&
+    !diagnosticLabel.startsWith("expected-");
   const observed = [];
   const diagnosticRoot = join(
     process.env.OPENSPEC_DIAGNOSTIC_DIR ?? "native-diagnostics",
@@ -1840,7 +1844,7 @@ async function withPanel(run, diagnosticLabel = "") {
   try {
     if (observing) await mkdir(diagnosticRoot, { recursive: true });
     browser = await browserType.launch({ headless: true });
-    browserDiagnostic = observeNativeBrowser(browser, "panel", !!diagnosticLabel);
+    browserDiagnostic = observeNativeBrowser(browser, "panel", diagnosticLabel);
     await run(
       {
         newPage: async (...args) => {
@@ -2054,7 +2058,7 @@ async function withPanel(run, diagnosticLabel = "") {
         }
       }
     }
-    browserDiagnostic?.cleanupStart([...(browser ? ["browser"] : []), "server"]);
+    await browserDiagnostic?.cleanupStart([...(browser ? ["browser"] : []), "server"]);
     const cleanup = await Promise.allSettled([
       ...(browser ? [browser.close()] : []),
       new Promise((resolve, reject) =>
@@ -9527,7 +9531,7 @@ test("panel harness rejects null-source SDK messages for unknown or live subscri
         }, subscription);
         await page.waitForTimeout(60);
         await page.close();
-      }),
+      }, "expected-unsubscribe"),
       /Browser page error: SDK fixture message has no source: workspace-unsubscribe/,
     );
   }
@@ -9546,7 +9550,7 @@ test("panel harness fails on an uncaught asynchronous browser error", async () =
       );
       await pageError;
       await page.close();
-    }),
+    }, "expected-pageerror"),
     /deliberate panel probe/,
   );
 });
@@ -13384,26 +13388,26 @@ test("workflows retain current and new-chat launches with worktrees only for App
         true,
       );
       const menu = footer.getByRole("button", { name: "Run Apply in", exact: true });
-      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+      if (process.platform !== "win32" && process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
         console.log(
           "PROFILE_MENU_MARKER",
           JSON.stringify({ phase: "before-focus", hasTouch, nodeTime: performance.now() }),
         );
       await menu.focus();
       await menu.press("Enter");
-      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+      if (process.platform !== "win32" && process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
         console.log(
           "PROFILE_MENU_MARKER",
           JSON.stringify({ phase: "after-enter", hasTouch, nodeTime: performance.now() }),
         );
       await panel.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
-      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+      if (process.platform !== "win32" && process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
         console.log(
           "PROFILE_MENU_MARKER",
           JSON.stringify({ phase: "after-visible", hasTouch, nodeTime: performance.now() }),
         );
       await panel.getByRole("menuitem", { name: "New chat", exact: true }).press("Escape");
-      if (process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
+      if (process.platform !== "win32" && process.env.OPENSPEC_NATIVE_DIAGNOSTICS === "1")
         console.log(
           "PROFILE_MENU_MARKER",
           JSON.stringify({ phase: "after-escape", hasTouch, nodeTime: performance.now() }),
