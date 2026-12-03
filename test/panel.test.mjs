@@ -14333,15 +14333,31 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
     await page.evaluate(() => __updateCommand(null, "current"));
     await panel.getByRole("button", { name: "Settings" }).click();
     await dialog.locator(".about-alert").waitFor({ state: "hidden" });
-    assert.equal(
-      await dialog
-        .locator(".settings-about")
-        .evaluate(
-          (n) =>
-            n.querySelector(".field-label-row").parentElement.getBoundingClientRect().top -
-            n.querySelector("h3").getBoundingClientRect().bottom,
-        ),
-      16,
+    assert.deepEqual(
+      await dialog.locator(".settings-about").evaluate((n) => {
+        const heading = n.querySelector("h3");
+        const versions = n.querySelector(".field-group");
+        return {
+          display: getComputedStyle(n).display,
+          rowGap: getComputedStyle(n).rowGap,
+          alertDisplay: getComputedStyle(n.querySelector(".about-alert")).display,
+          visibleRows: [...n.children]
+            .filter((child) => getComputedStyle(child).display !== "none")
+            .map((child) =>
+              child === heading ? "heading" : child === versions ? "versions" : child.tagName,
+            ),
+          headingMargin: getComputedStyle(heading).margin,
+          versionsMargin: getComputedStyle(versions).margin,
+        };
+      }),
+      {
+        display: "grid",
+        rowGap: "16px",
+        alertDisplay: "none",
+        visibleRows: ["heading", "versions"],
+        headingMargin: "0px",
+        versionsMargin: "0px",
+      },
     );
     assert.equal(await retainedLink.evaluate((n) => n.isConnected), true);
     assert.equal(
