@@ -1,16 +1,19 @@
 # Native macOS CI investigation
 
-Unscheduled bug, deliberately partial planning. Capture only, outside RC1 scope. No fix or release
-operation is part of this change. Keep it unstaged and uncommitted until after the next RC.
+Target 1.4.0, separate from release authorisation. The original capture is preserved below. Jay
+subsequently authorised disposable local reproduction and a proposed correction, not permanent
+implementation, native macOS access, remote CI operations or publication.
 
 ## Start here
 
-`evidence/manifest.json` indexes every retained evidence file with its original source, collection
+`evidence/manifest.json` indexes the original capture with its source, collection
 command/provenance, byte sizes and SHA-256 hashes. Paths in that manifest are relative to this
-directory. Temporary source paths document provenance only; all indexed bytes are retained here.
-Logs are losslessly compressed as `.log.gz`; read them with `gzip -dc <path>`.
-`evidence/failure-extracts.md` provides readable failure context without replacing full logs.
-`evidence/source-context.md` preserves relevant RC1 test, harness, workflow and dependency context.
+directory. The supplemental `evidence/reproduction/manifest.json` indexes the authorised local
+experiments relative to its own directory. Temporary source paths document provenance only; all
+indexed bytes are retained here. Logs are losslessly compressed as `.log.gz`; read them with
+`gzip -dc <path>`. `evidence/failure-extracts.md` provides readable failure context without
+replacing full logs. `evidence/source-context.md` preserves relevant RC1 test, harness, workflow and
+dependency context.
 
 The `release/`, `observation/`, `local/` and `historical/` evidence groups are intentionally
 separate. Historical reports describe decisions at their collection time, not current publication
@@ -88,6 +91,23 @@ duplicate investigation of these RC1 attempts. The archived baseline correction 
 
 ## Observations, hypotheses and gaps
 
+The authorised Linux reproduction and controls are recorded in
+[the focused report](evidence/reproduction/report.md), with approach and remaining work in
+`design.md` and `tasks.md`.
+
+Controlled delayed receipt reproduced the guidance test's exact 17-versus-15 assertion twice on RC1
+and twice on dev. The added receipts were exactly one `/specs` and one `/project/config/document`,
+both before the theme event. This establishes the guidance test's baseline defect independently of
+the already-fixed Project-tab test. The original native log still does not establish its request
+paths.
+
+The existing adaptation in profile-workflows commit `7e018a3a3fcae80574578a749e5494b6aa56bf02`
+already contains the required receipt and applied-theme barriers. It passed both delayed-receipt
+trials. Removing only its Project receipt barrier reproduced an 18-versus-16 failure with the same
+runtime; injecting either extra initial-read path after the correct baseline still failed at 19
+versus 18. Credit that adaptation instead of implementing a duplicate correction. This is focused
+local evidence, not acceptance of the whole feature.
+
 The SDK 2.7.3 popup can close on resize, outside scroll or focus changes. Those are possible
 mechanisms, not established causes of the failed Escape locator. The keyboard sequence, workflow
 button and SDK match stable, but earlier mobile geometry changed, so baseline flakiness is not
@@ -96,9 +116,10 @@ assertion and hide errors from the final failure report.
 
 Original failing native runs have no retained screenshot, trace, video or per-request/menu event
 timeline. Full logs cannot recover events they never recorded. No product crash is established, and
-no single shared cause is established across these failures. Any later reproduction should retain
-the original assertions and identify causal ordering before choosing a correction. No timeout bump,
-extra guard, alternative keyboard dispatch or product patch is selected.
+no single shared cause is established across these failures. Two additional unchanged Linux menu
+invocations passed, one on RC1 and one on dev; neither reproduces the native failure. Menu and setup
+corrections remain unselected. No timeout bump, sleep, retry, alternative keyboard dispatch or
+product patch is proposed.
 
 `evidence/capture-verification.json` records the allowlisted copy's secret-pattern scan, redaction
 count, gzip/hash/reference checks and size. It is a capture-integrity check, not test validation.

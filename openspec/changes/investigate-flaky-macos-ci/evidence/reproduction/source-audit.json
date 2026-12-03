@@ -1,0 +1,97 @@
+{
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "node": "v22.22.1",
+  "npm": "9.2.0",
+  "browserCache": "/home/jthomason/.cache/ms-playwright",
+  "sources": {
+    "rc1": {
+      "revision": "a51939afebb0700de6a3c26bc991ec3b0463c423",
+      "files": {
+        "test/panel.test.mjs": {
+          "equalToRevision": true,
+          "sha256": "1e87a5c5110ca2aeaf9bdd5c8fd7967af08682b16b55bade11b058ec44506c18"
+        },
+        "panel/main.js": {
+          "equalToRevision": true,
+          "sha256": "1355a4356db2a54df9969ee4611d32b62f67c22723816e9f570bfbfc728535e9"
+        },
+        "panel/status.js": {
+          "equalToRevision": true,
+          "sha256": "b717f858e74a7f25f36cc364d684d7fd97189971f3d68003be2c1698ac1bf889"
+        },
+        "package-lock.json": {
+          "equalToRevision": true,
+          "sha256": "eb8b565419f886a4d13dd4a00caa632834ec378815360a76162c29b704bb8961"
+        }
+      },
+      "dependencyCopyMismatches": [],
+      "versions": {
+        "@openchamber/sdk": "2.7.3",
+        "playwright": "1.63.0",
+        "playwright-core": "1.63.0",
+        "esbuild": "0.28.2"
+      }
+    },
+    "dev": {
+      "revision": "c48f9d9eb2c6231c9fefb4d50f3dc854de52d1eb",
+      "files": {
+        "test/panel.test.mjs": {
+          "equalToRevision": true,
+          "sha256": "88efb8943c41f3a8a2286532126c7117425e96f861e207afc8c10f04a73461ff"
+        },
+        "panel/main.js": {
+          "equalToRevision": true,
+          "sha256": "978290652e13ef7e52ec0f508a2dc40e0b4f2052c2394438dbaec3e17baf1b64"
+        },
+        "panel/status.js": {
+          "equalToRevision": true,
+          "sha256": "b717f858e74a7f25f36cc364d684d7fd97189971f3d68003be2c1698ac1bf889"
+        },
+        "package-lock.json": {
+          "equalToRevision": true,
+          "sha256": "eb8b565419f886a4d13dd4a00caa632834ec378815360a76162c29b704bb8961"
+        }
+      },
+      "dependencyCopyMismatches": [],
+      "versions": {
+        "@openchamber/sdk": "2.7.3",
+        "playwright": "1.63.0",
+        "playwright-core": "1.63.0",
+        "esbuild": "0.28.2"
+      }
+    },
+    "feature": {
+      "revision": "7e018a3a3fcae80574578a749e5494b6aa56bf02",
+      "files": {
+        "test/panel.test.mjs": {
+          "equalToRevision": true,
+          "sha256": "790600861cb704aef60a87bf92f5418c844c55d98ab5244cd09afa84ce9805df"
+        },
+        "panel/main.js": {
+          "equalToRevision": false,
+          "sha256": "ca07d40ff2b8e2e08a8fccd30cfe6738450847f887c34e798a9a5852b34f2b6c",
+          "equalAfterDependencyPathCommentNormalisation": true,
+          "dependencyPathCommentsNormalised": 33
+        },
+        "panel/status.js": {
+          "equalToRevision": false,
+          "sha256": "c626f8817e513133ad1a939fda1a1b40ea1c88ce68b2f5098224803a405bbd8c",
+          "equalAfterDependencyPathCommentNormalisation": true,
+          "dependencyPathCommentsNormalised": 22
+        },
+        "package-lock.json": {
+          "equalToRevision": true,
+          "sha256": "eb8b565419f886a4d13dd4a00caa632834ec378815360a76162c29b704bb8961"
+        }
+      },
+      "dependencyCopyMismatches": [],
+      "versions": {
+        "@openchamber/sdk": "2.7.3",
+        "playwright": "1.63.0",
+        "playwright-core": "1.63.0",
+        "esbuild": "0.28.2"
+      }
+    }
+  },
+  "mainStatus": ""
+}

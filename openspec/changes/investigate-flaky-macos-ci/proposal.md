@@ -2,34 +2,38 @@
 
 ## Why
 
-Repeated native macOS CI failures interrupt release verification, with different assertions failing
-across attempts. Preserve the complete available diagnostics before temporary files disappear so a
-later investigation can establish causes rather than treating a green rerun as a fix.
+Repeated native macOS CI failures interrupt release verification. Controlled local reproduction
+establishes a guidance-test request-baseline defect, while menu disappearance and a historical setup
+response remain unexplained. Treating a green rerun or the completed Project-tab correction as a fix
+for all three would lose those distinctions.
 
 ## What Changes
 
-- Capture the two failed RC1 macOS attempts, the passing instrumented native comparison, bounded
-  Linux trials and clearly separated historical context in [evidence](README.md).
-- Investigate later while preserving the original assertions, interaction sequence and timeouts.
-  Root cause, regression classification and any corrective approach remain unproven.
-- Keep this bug unscheduled and outside RC1 scope. Leave this capture uncommitted until after the
-  next RC, as requested. No product, test or CI configuration changes are authorised here.
+- Preserve the original capture and add the authorised disposable reproduction, exact request
+  timeline, negative controls and source/dependency audit in [evidence](README.md).
+- Credit the existing profile-workflows guidance-test adaptation in
+  `7e018a3a3fcae80574578a749e5494b6aa56bf02`: receive the known initial reads before the baseline,
+  await the applied theme, and retain the no-extra-request assertion. Do not implement it twice.
+- Keep the already-fixed Project-tab initial-read baseline separate from this guidance test.
+- Leave menu and historical setup causes unresolved until a failing sequence supplies evidence. This
+  report does not authorise implementation, native access, remote CI changes/reruns/pushes,
+  live-host operations or release publication.
 
 ## Capabilities
 
 ### New Capabilities
 
-None proposed at this investigation stage.
+None.
 
 ### Modified Capabilities
 
-None selected. `native-ci` already requires reproducible native checks and visible failures. Whether
-findings require a behaviour change and delta spec is a later planning decision, not a reason to
-invent requirements or mark specs skipped.
+None. The selected guidance correction is test synchronisation, not externally observable behaviour.
+`native-ci` already requires reproducible checks and visible failures. `skip_specs: true` records
+this test/evidence-only scope, not acceptance of the unresolved symptoms.
 
 ## Impact
 
-Evidence and partial planning only. Potential investigation boundaries include the existing panel
-test harness, retained-read assertions, popup lifecycle and native execution environment. No
-implementation design, delta specs or tasks are captured yet. This is not a completed plan, verified
-fix, proof of product crashes or approval to weaken tests.
+Planning and evidence only in this change. Disposable diagnostic changes used the existing
+panel/fake-SDK seam and were restored outside the repository's retained test source. Separate copied
+dependencies matched the locked packages. No permanent test, runtime, bundle or workflow changes are
+included. Feature integration and exact-revision native release gates remain separate work.

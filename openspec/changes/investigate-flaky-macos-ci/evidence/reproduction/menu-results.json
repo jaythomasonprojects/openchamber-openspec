@@ -1,0 +1,24 @@
+[
+  {
+    "source": "rc1",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=workflows retain current and new-chat launches with worktrees only for Apply",
+      "test/panel.test.mjs"
+    ],
+    "exitCode": 0,
+    "log": "rc1-menu-plain.log"
+  },
+  {
+    "source": "dev",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern=workflows retain current and new-chat launches with worktrees only for Apply",
+      "test/panel.test.mjs"
+    ],
+    "exitCode": 0,
+    "log": "dev-menu-plain.log"
+  }
+]

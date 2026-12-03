@@ -1,0 +1,39 @@
+{
+  "checks": {
+    "openspec validate investigate-flaky-macos-ci --strict --no-interactive": {
+      "exitCode": 0,
+      "output": "Change 'investigate-flaky-macos-ci' is valid\n\u2139 [INFO] file: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted\n"
+    },
+    "/tmp/opencode/macos-ci-local/dev/node_modules/.bin/prettier --check /tmp/opencode/macos-ci-repro/openspec/changes/investigate-flaky-macos-ci/.openspec.yaml /tmp/opencode/macos-ci-repro/openspec/changes/investigate-flaky-macos-ci/README.md /tmp/opencode/macos-ci-repro/openspec/changes/investigate-flaky-macos-ci/proposal.md /tmp/opencode/macos-ci-repro/openspec/changes/investigate-flaky-macos-ci/design.md /tmp/opencode/macos-ci-repro/openspec/changes/investigate-flaky-macos-ci/tasks.md /tmp/opencode/macos-ci-repro/openspec/changes/investigate-flaky-macos-ci/evidence/reproduction/report.md": {
+      "exitCode": 0,
+      "output": "Checking formatting...\nAll matched files use Prettier code style!\n"
+    },
+    "git diff --check": {
+      "exitCode": 0,
+      "output": ""
+    }
+  },
+  "originalEvidenceEntriesChecked": 53,
+  "originalIntegrityErrors": [],
+  "diagnosticDiffRemovedLines": {
+    "rc1-forced-2.diff": [],
+    "rc1-forced-1.diff": [],
+    "feature-no-barrier.diff": [
+      "-    await page.waitForFunction(() =>",
+      "-      [\"/specs\", \"/project/config/document\", \"/project/skills-check\"].every(",
+      "-        (path) => __completed.filter((p) => p === path).length === 1,",
+      "-      ),",
+      "-    );"
+    ],
+    "feature-extra-specs.diff": [],
+    "feature-extra-config.diff": [],
+    "feature-barrier-2.diff": [],
+    "feature-barrier-1.diff": [],
+    "dev-forced-2.diff": [],
+    "dev-forced-1.diff": []
+  },
+  "activeDiagnosticProcesses": [],
+  "secretPatternScan": "No matches for GitHub/OpenAI/private-key patterns; heuristic only",
+  "permanentSourceTestWorkflowEdits": false,
+  "stagedWhitespaceCheckPreparation": "Initial staged diff check detected unified-diff context whitespace in two captured build diffs. Lossless gzip storage preserves those exact decoded bytes; checks were not disabled."
+}

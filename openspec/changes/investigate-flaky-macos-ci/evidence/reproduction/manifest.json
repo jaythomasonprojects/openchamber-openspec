@@ -1,0 +1,351 @@
+{
+  "capturedAt": "2026-12-03T08:15:54.371601+00:00",
+  "platform": "Linux, not native macOS",
+  "scope": "Authorised disposable reproduction only; original evidence manifest unchanged",
+  "entries": [
+    {
+      "path": "dev-build-panel.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/dev-build-panel.log",
+      "storedBytes": 168,
+      "storedSha256": "7dfad0964a9b87ce5828a6e675a8ecf32b267eb84d95a4e12562a70bd4368272",
+      "decodedBytes": 197,
+      "decodedSha256": "527f573700414f0c88428fd8b90b38244d2e4138d82ea3fc0a2c475e1938e6e6"
+    },
+    {
+      "path": "dev-build-status.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/dev-build-status.log",
+      "storedBytes": 169,
+      "storedSha256": "0cb7a96baf47f1a53bfb0aa970f500c036cb702e0c6008272a1c963171921ad7",
+      "decodedBytes": 202,
+      "decodedSha256": "4948dc7bf23af1f240185682b9f002e1515882f2a123a466e7d2f71f5b504442"
+    },
+    {
+      "path": "dev-forced-1.diff",
+      "source": "/tmp/opencode/macos-ci-local/dev-forced-1.diff",
+      "storedBytes": 3610,
+      "storedSha256": "26fdb40ed7877db467052df2ea02aab2953158784626ea300604d3034e61e4e5",
+      "decodedBytes": 3610,
+      "decodedSha256": "26fdb40ed7877db467052df2ea02aab2953158784626ea300604d3034e61e4e5"
+    },
+    {
+      "path": "dev-forced-1.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/dev-forced-1.log",
+      "storedBytes": 744,
+      "storedSha256": "30eabf20399ce1af93f0dd2f1eb4efe6033b113d8452d51cc20002af3ff6363b",
+      "decodedBytes": 3092,
+      "decodedSha256": "080888d710d249093444ef5c7852a135dcce622830b382532897beffb098aee9"
+    },
+    {
+      "path": "dev-forced-2.diff",
+      "source": "/tmp/opencode/macos-ci-local/dev-forced-2.diff",
+      "storedBytes": 3610,
+      "storedSha256": "d2b83c8f83597926b4bc7360e7e1a8f6bf65042fbefe5f32286ea9f4d4a9785e",
+      "decodedBytes": 3610,
+      "decodedSha256": "d2b83c8f83597926b4bc7360e7e1a8f6bf65042fbefe5f32286ea9f4d4a9785e"
+    },
+    {
+      "path": "dev-forced-2.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/dev-forced-2.log",
+      "storedBytes": 745,
+      "storedSha256": "dd19f29ffb257390e8f673132c2274dc4570c77d8d3311c610ade880ec9dfaa4",
+      "decodedBytes": 3092,
+      "decodedSha256": "27ba7378eacc3adb96d1adf5691d67538744e223a386a41dbaa4beeec7961aca"
+    },
+    {
+      "path": "dev-menu-plain.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/dev-menu-plain.log",
+      "storedBytes": 216,
+      "storedSha256": "583fe72d617b604acece17fe7f3270f4a8ef1bacdb68f09fc553f0773b08dc15",
+      "decodedBytes": 346,
+      "decodedSha256": "e0c411f6597fdb7800d6a63432a804ded1242839e585ddba385565a128768b71"
+    },
+    {
+      "path": "dev-original-test.sha256",
+      "source": "/tmp/opencode/macos-ci-local/dev-original-test.sha256",
+      "storedBytes": 65,
+      "storedSha256": "fc72997ea24713e1cc0f68f2cfb8fd8602f1c5d435e45a231291e3aeaf707be3",
+      "decodedBytes": 65,
+      "decodedSha256": "fc72997ea24713e1cc0f68f2cfb8fd8602f1c5d435e45a231291e3aeaf707be3"
+    },
+    {
+      "path": "dev-plain.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/dev-plain.log",
+      "storedBytes": 262,
+      "storedSha256": "d9fd0df1637f25ab4487248959a1c845049ad03577f8a7f0f489946925c43f40",
+      "decodedBytes": 543,
+      "decodedSha256": "8d883618daf10ebad066d9f6572365f4099d34f0a05e777581deef3434d1288a"
+    },
+    {
+      "path": "feature-barrier-1.diff",
+      "source": "/tmp/opencode/macos-ci-local/feature-barrier-1.diff",
+      "storedBytes": 3658,
+      "storedSha256": "d0952f114ba3e1cc88391daef38bc644c5458710ba9e1d8ebefc969ff889e885",
+      "decodedBytes": 3658,
+      "decodedSha256": "d0952f114ba3e1cc88391daef38bc644c5458710ba9e1d8ebefc969ff889e885"
+    },
+    {
+      "path": "feature-barrier-1.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-barrier-1.log",
+      "storedBytes": 499,
+      "storedSha256": "5777c00dec4ed1a8acaefb0a21845ad8149944b9d0e53fd11197a89fd53818ee",
+      "decodedBytes": 2222,
+      "decodedSha256": "33654bd9b02000e5e541aa9f4b7defb1bda7e7705b3f7dfa16b8ff78c22b4d83"
+    },
+    {
+      "path": "feature-barrier-2.diff",
+      "source": "/tmp/opencode/macos-ci-local/feature-barrier-2.diff",
+      "storedBytes": 3658,
+      "storedSha256": "15388359f6e0eb0ad1346a950dbff4bfcbb399dd4d92ba4a4ac0315ac3d66599",
+      "decodedBytes": 3658,
+      "decodedSha256": "15388359f6e0eb0ad1346a950dbff4bfcbb399dd4d92ba4a4ac0315ac3d66599"
+    },
+    {
+      "path": "feature-barrier-2.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-barrier-2.log",
+      "storedBytes": 495,
+      "storedSha256": "c3af73e8e054c82fb117f089ce7c31052eec324de7c8250c000f7532149df1b2",
+      "decodedBytes": 2220,
+      "decodedSha256": "804980a40332306278686a5a15cb1b75dd9d1114ca0653fea80a6fca03550e89"
+    },
+    {
+      "path": "feature-build-panel.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-build-panel.log",
+      "storedBytes": 169,
+      "storedSha256": "0ebffcce7edfa9b593de325fa7f6eb57450e2f64a1c493d79df2b5aea339c524",
+      "decodedBytes": 197,
+      "decodedSha256": "8789dd4517b870e6ec54a3fdacd762483117ab19f4c98e94d4ade54f85d3be15"
+    },
+    {
+      "path": "feature-build-status.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-build-status.log",
+      "storedBytes": 167,
+      "storedSha256": "1b69fb3573a831a5cfe1bb9d20ccf24d6668db3e2f9518b5139f4c82101dd2d5",
+      "decodedBytes": 203,
+      "decodedSha256": "58b25709cfe72ebaad6f22fa51e61931b12a37e2d7f5ba9133bfd648c68097ae"
+    },
+    {
+      "path": "feature-extra-config.diff",
+      "source": "/tmp/opencode/macos-ci-local/feature-extra-config.diff",
+      "storedBytes": 3740,
+      "storedSha256": "ed18650ca61fbe236a872ce9e6315aee9e0d5f806cfe4fd78e60591f786e0263",
+      "decodedBytes": 3740,
+      "decodedSha256": "ed18650ca61fbe236a872ce9e6315aee9e0d5f806cfe4fd78e60591f786e0263"
+    },
+    {
+      "path": "feature-extra-config.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-extra-config.log",
+      "storedBytes": 741,
+      "storedSha256": "65561f2330aeceb71fa9854686922e6564be92fc71239f7734e95bd5890030c5",
+      "decodedBytes": 2791,
+      "decodedSha256": "8c37eac4d43da04f8f331e0b4878b286661ae5ab4ffa291376f6384a6e1fb403"
+    },
+    {
+      "path": "feature-extra-specs.diff",
+      "source": "/tmp/opencode/macos-ci-local/feature-extra-specs.diff",
+      "storedBytes": 3721,
+      "storedSha256": "ecc42b14b0aa0b78729b6b4d1cec1f82a43db53d8a5ba31fb96f71beb6db4c10",
+      "decodedBytes": 3721,
+      "decodedSha256": "ecc42b14b0aa0b78729b6b4d1cec1f82a43db53d8a5ba31fb96f71beb6db4c10"
+    },
+    {
+      "path": "feature-extra-specs.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-extra-specs.log",
+      "storedBytes": 746,
+      "storedSha256": "59aa63edb1aedacd205f941fa637518460505b662733b39af7b3b685212a523c",
+      "decodedBytes": 2755,
+      "decodedSha256": "38bcd925172e326ac11c46b787bd102266d3cd54b3668a76d6f64aac1642eeeb"
+    },
+    {
+      "path": "feature-no-barrier.diff",
+      "source": "/tmp/opencode/macos-ci-local/feature-no-barrier.diff",
+      "storedBytes": 4241,
+      "storedSha256": "fea734b21edf4714d82c609b1edab63c887148bf0ba3d58e8f7a2d7923435419",
+      "decodedBytes": 4241,
+      "decodedSha256": "fea734b21edf4714d82c609b1edab63c887148bf0ba3d58e8f7a2d7923435419"
+    },
+    {
+      "path": "feature-no-barrier.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-no-barrier.log",
+      "storedBytes": 761,
+      "storedSha256": "bde1e2938859eac7331b3093a7e4b3d17980ce1e46c1eb98228d519a93bb867f",
+      "decodedBytes": 3300,
+      "decodedSha256": "23bbe2526aad2075dc0ab8b98a820c02f8822cc93fa3c16a539ad3f6c80a08ae"
+    },
+    {
+      "path": "feature-original-test.sha256",
+      "source": "/tmp/opencode/macos-ci-local/feature-original-test.sha256",
+      "storedBytes": 65,
+      "storedSha256": "70ff8fe0efde984e0ab26916649ea10392fd2be91751c2e9c3c85733d3a6234c",
+      "decodedBytes": 65,
+      "decodedSha256": "70ff8fe0efde984e0ab26916649ea10392fd2be91751c2e9c3c85733d3a6234c"
+    },
+    {
+      "path": "feature-plain.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/feature-plain.log",
+      "storedBytes": 263,
+      "storedSha256": "e544fbce1ad2646356cc2d9d39c7d032944967a9028889971d07a5216aa15deb",
+      "decodedBytes": 543,
+      "decodedSha256": "fe47161030f83c639976bc156a5ea0674459adb7a4da1189f04d257f7c93c85b"
+    },
+    {
+      "path": "menu-results.json",
+      "source": "/tmp/opencode/macos-ci-local/menu-results.json",
+      "storedBytes": 541,
+      "storedSha256": "3e98b1da59ff29b9228f0af744bec78d9fd469f52be2743a27167adbfd929efe",
+      "decodedBytes": 541,
+      "decodedSha256": "3e98b1da59ff29b9228f0af744bec78d9fd469f52be2743a27167adbfd929efe"
+    },
+    {
+      "path": "panel-main.js-feature-build.diff.gz",
+      "source": "/tmp/opencode/macos-ci-local/panel-main.js-feature-build.diff",
+      "storedBytes": 2919,
+      "storedSha256": "c464f11d41a9b03460deb542a1d7fb5ed3ea9c0a27a245ee1488321d14b9e489",
+      "decodedBytes": 11283,
+      "decodedSha256": "d3adac8f5266884808541258a1601a3fea8f9a6dd51c15b8091eb7b1b343617e"
+    },
+    {
+      "path": "panel-status.js-feature-build.diff.gz",
+      "source": "/tmp/opencode/macos-ci-local/panel-status.js-feature-build.diff",
+      "storedBytes": 2088,
+      "storedSha256": "b4e2a75a72b2876a16e0232bb48506c5913a13cf5cb9deb4eb11c18e1ad0b54a",
+      "decodedBytes": 7465,
+      "decodedSha256": "77d36564b489a3103e0fc6e557c1dd9f7c3ea248d18e93cc98f398cbe596f08c"
+    },
+    {
+      "path": "rc1-build-panel.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/rc1-build-panel.log",
+      "storedBytes": 169,
+      "storedSha256": "c8ed4dcd4db4f4bd32b751b3edcc5ff37a371ce2c7518e0c47c0d0ef0151a440",
+      "decodedBytes": 197,
+      "decodedSha256": "9fc3ef1c3dc63631a13ca8b08d653763a9d39a2798500bdcb58b91a2d295bc5e"
+    },
+    {
+      "path": "rc1-build-status.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/rc1-build-status.log",
+      "storedBytes": 169,
+      "storedSha256": "0cb7a96baf47f1a53bfb0aa970f500c036cb702e0c6008272a1c963171921ad7",
+      "decodedBytes": 202,
+      "decodedSha256": "4948dc7bf23af1f240185682b9f002e1515882f2a123a466e7d2f71f5b504442"
+    },
+    {
+      "path": "rc1-forced-1.diff",
+      "source": "/tmp/opencode/macos-ci-local/rc1-forced-1.diff",
+      "storedBytes": 3610,
+      "storedSha256": "66e7899a6c185bdac09a9ddf5421c6170f56d749f6392d43405cd00ce0386317",
+      "decodedBytes": 3610,
+      "decodedSha256": "66e7899a6c185bdac09a9ddf5421c6170f56d749f6392d43405cd00ce0386317"
+    },
+    {
+      "path": "rc1-forced-1.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/rc1-forced-1.log",
+      "storedBytes": 745,
+      "storedSha256": "51cdb6f1bfe2465e5e4e033646bc68fec42ffb2eccbedb690475cbfaa9a29675",
+      "decodedBytes": 3091,
+      "decodedSha256": "8bd51457e4ba002f5e902fd536cb781ecc4b8d2b057c7311f0eaf60a1e0f131c"
+    },
+    {
+      "path": "rc1-forced-2.diff",
+      "source": "/tmp/opencode/macos-ci-local/rc1-forced-2.diff",
+      "storedBytes": 3610,
+      "storedSha256": "a74484e4467dca8bd2e3e2676257454dc005a83cbef39d12633093677dcb04ca",
+      "decodedBytes": 3610,
+      "decodedSha256": "a74484e4467dca8bd2e3e2676257454dc005a83cbef39d12633093677dcb04ca"
+    },
+    {
+      "path": "rc1-forced-2.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/rc1-forced-2.log",
+      "storedBytes": 745,
+      "storedSha256": "69c6c5b55d88cd9d186aa3738e01b17a1ff18b74d34ec843426efe3077f7af7d",
+      "decodedBytes": 3092,
+      "decodedSha256": "d03852556822a89f34559d9b5b211b181ab99e1d70b252ccbe1139031d221daa"
+    },
+    {
+      "path": "rc1-menu-plain.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/rc1-menu-plain.log",
+      "storedBytes": 216,
+      "storedSha256": "0e5ed74de5d0a43ba4f681b274616f2d24b2f7d82328e376f2a93aa09138bb6f",
+      "decodedBytes": 345,
+      "decodedSha256": "cb20989285f5c44623554662896f24b2b89b41cbe82b4b79bd41cfef36bdbe47"
+    },
+    {
+      "path": "rc1-original-test.sha256",
+      "source": "/tmp/opencode/macos-ci-local/rc1-original-test.sha256",
+      "storedBytes": 65,
+      "storedSha256": "93e5faf663631a3df1f8de89c0cc7df7c541ce055d5bbcf5016aeca8b9271028",
+      "decodedBytes": 65,
+      "decodedSha256": "93e5faf663631a3df1f8de89c0cc7df7c541ce055d5bbcf5016aeca8b9271028"
+    },
+    {
+      "path": "rc1-plain.log.gz",
+      "source": "/tmp/opencode/macos-ci-local/rc1-plain.log",
+      "storedBytes": 262,
+      "storedSha256": "5618db22e414760b24530624b6b21553d63f00ec998619f81195e61d856142df",
+      "decodedBytes": 543,
+      "decodedSha256": "d514e111d27f0a39ef90651db1bdfe97b4c0a582650105b404861ce43900dfab"
+    },
+    {
+      "path": "results-no-barrier.json",
+      "source": "/tmp/opencode/macos-ci-local/results-no-barrier.json",
+      "storedBytes": 3415,
+      "storedSha256": "ab43b4dc709c2168787a56701e30495aec17913ebdc2c698bb2f5d8be0bca8da",
+      "decodedBytes": 3415,
+      "decodedSha256": "ab43b4dc709c2168787a56701e30495aec17913ebdc2c698bb2f5d8be0bca8da"
+    },
+    {
+      "path": "results.json",
+      "source": "/tmp/opencode/macos-ci-local/results.json",
+      "storedBytes": 22516,
+      "storedSha256": "b3239dc772a05d5c7b0f3dac9b449357cb2edda75c93542438fb3466b8d5187a",
+      "decodedBytes": 22516,
+      "decodedSha256": "b3239dc772a05d5c7b0f3dac9b449357cb2edda75c93542438fb3466b8d5187a"
+    },
+    {
+      "path": "source-audit.json",
+      "source": "/tmp/opencode/macos-ci-local/source-audit.json",
+      "storedBytes": 3313,
+      "storedSha256": "ab083bdb1e5c4647ee393be08df0e10067f9212cf833368b5e97f95d6d05ea23",
+      "decodedBytes": 3313,
+      "decodedSha256": "ab083bdb1e5c4647ee393be08df0e10067f9212cf833368b5e97f95d6d05ea23"
+    },
+    {
+      "path": "driver.mjs.txt",
+      "source": "/tmp/opencode/macos-ci-reproduce.mjs",
+      "storedBytes": 8728,
+      "storedSha256": "0bbfa0a8cc4384973974df99a978ce90dbe56c0896c8b75e771a76ea3ab94beb",
+      "decodedBytes": 8728,
+      "decodedSha256": "0bbfa0a8cc4384973974df99a978ce90dbe56c0896c8b75e771a76ea3ab94beb"
+    },
+    {
+      "path": "setup-diff-error.txt",
+      "source": "/home/jthomason/.local/share/opencode/shell/9d568de8403a7ac12669fe7f050f39d85578832a/sh_23af49f0200119qeujigYwA09O.out",
+      "storedBytes": 844,
+      "storedSha256": "22cd3e8d771790b0cdf287d1977f60716e3a99fa3fb3b8951be4a2216758a944",
+      "decodedBytes": 844,
+      "decodedSha256": "22cd3e8d771790b0cdf287d1977f60716e3a99fa3fb3b8951be4a2216758a944"
+    },
+    {
+      "path": "setup-copy-error.txt",
+      "source": "/home/jthomason/.local/share/opencode/shell/9d568de8403a7ac12669fe7f050f39d85578832a/sh_23af5008c001USQmo5SdAX3WlE.out",
+      "storedBytes": 1125,
+      "storedSha256": "22314d435c34273fa315833793cf7cdc25febf148655c0c9f27d02bc2cfa2633",
+      "decodedBytes": 1125,
+      "decodedSha256": "22314d435c34273fa315833793cf7cdc25febf148655c0c9f27d02bc2cfa2633"
+    },
+    {
+      "path": "report.md",
+      "source": "Authored report and local verification of retained evidence",
+      "storedBytes": 8882,
+      "storedSha256": "8503afdd8629b8315cb1dd25807442b7f6eeb76a84b6a9c788a02719000e3a73",
+      "decodedBytes": 8882,
+      "decodedSha256": "8503afdd8629b8315cb1dd25807442b7f6eeb76a84b6a9c788a02719000e3a73"
+    },
+    {
+      "path": "verification.json",
+      "source": "Authored report and local verification of retained evidence",
+      "storedBytes": 2169,
+      "storedSha256": "5e5e4aff3e89ecca080754be4504e1658d7d29632eda0a31e67be963a7de9780",
+      "decodedBytes": 2169,
+      "decodedSha256": "5e5e4aff3e89ecca080754be4504e1658d7d29632eda0a31e67be963a7de9780"
+    }
+  ]
+}
