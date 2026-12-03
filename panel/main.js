@@ -9293,7 +9293,7 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
   };
   var package_default = {
     name: "openchamber-openspec",
-    version: "1.3.0",
+    version: "1.4.0-rc.1",
     private: true,
     type: "module",
     scripts: {
