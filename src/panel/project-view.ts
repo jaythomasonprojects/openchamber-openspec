@@ -1,5 +1,5 @@
 import { mountButton, mountTabs, mountTextField } from "@openchamber/sdk/ui";
-import type { Skills, SkillsCheck } from "../contracts.js";
+import { missingWorkflowSkills, type Skills, type SkillsCheck } from "../contracts.js";
 import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import type { createResources, ReadState } from "./resources.js";
 import { mountDocumentLayout } from "./layout.js";
@@ -122,8 +122,9 @@ export function mountProjectView(
   let skillsCheck: ReadState<SkillsCheck> | null = null;
   let checkGeneration = 0;
   let syncing = false;
+  let syncIssue: string | null = null;
   function readSkillsCheck() {
-    if (!scope) return;
+    if (!scope) return Promise.resolve(null);
     const captured = scope;
     const started = checkGeneration;
     const read = resources.retained(captured, "skills-check", "", () =>
@@ -137,6 +138,7 @@ export function mountProjectView(
         skillsCheck = state;
         paintAlert();
       });
+    return read.completion ?? Promise.resolve(read.state);
   }
   async function syncSkills() {
     if (!scope || syncing) return;
@@ -146,19 +148,44 @@ export function mountProjectView(
     syncing = true;
     paintAlert();
     try {
-      await client.sync(captured);
+      const result = await client.sync(captured);
       if (!current()) return;
-      callbacks.notify("success", "OpenSpec skills synced.");
       await callbacks.skillsChanged(captured);
+      if (!current()) return;
+      const check = await readSkillsCheck();
+      if (!current()) return;
+      if (check?.error) throw check.error;
+      const stillMissing =
+        !availableSkills ||
+        availableSkills.location === "none" ||
+        missingWorkflowSkills(availableSkills).length > 0;
+      const outOfDate = !!check?.value && (check.value.global || check.value.projectFiles > 0);
+      syncIssue =
+        result.status !== "updated"
+          ? result.message
+          : stillMissing
+            ? "Expected OpenSpec skills are still missing."
+            : outOfDate
+              ? "OpenSpec skills are still out of sync."
+              : null;
+      callbacks.notify(syncIssue ? "error" : "success", syncIssue ?? "OpenSpec skills synced.");
     } catch (caught) {
       if (!current()) return;
+      syncIssue = caught instanceof Error ? caught.message : "Skills could not be verified.";
       if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
-        await callbacks.skillsChanged(captured);
-        if (current())
-          callbacks.notify(
-            "info",
-            "Sync outcome was uncertain. Skills reads were requested again.",
-          );
+        try {
+          await callbacks.skillsChanged(captured);
+          if (current())
+            callbacks.notify(
+              "info",
+              "Sync outcome was uncertain. Skills reads were requested again.",
+            );
+        } catch (verification) {
+          if (current()) {
+            syncIssue = `Sync outcome is unresolved. ${verification instanceof Error ? verification.message : "Skills could not be verified."}`;
+            callbacks.notify("error", syncIssue);
+          }
+        }
       } else
         callbacks.notify(
           "error",
@@ -246,7 +273,9 @@ export function mountProjectView(
     const extra = skillGuidance(availableSkills?.skills ?? null, custom);
     const check = skillsCheck?.value;
     const noSkills = availableSkills?.location === "none";
-    const outOfSync = !noSkills && !!check && (check.global || check.projectFiles > 0);
+    const missing = availableSkills ? missingWorkflowSkills(availableSkills) : [];
+    const outOfSync =
+      noSkills || missing.length > 0 || (!!check && (check.global || check.projectFiles > 0));
     const locations = check
       ? [
           check.projectFiles
@@ -259,10 +288,13 @@ export function mountProjectView(
       : "";
     const guidance = [
       noSkills
-        ? "No OpenSpec skills found. Open Settings to set up OpenSpec."
-        : outOfSync
-          ? `Skills are out of sync with the workflows or CLI version. Sync updates ${locations}.`
-          : "",
+        ? "No OpenSpec skills found. OpenSpec update cannot install skills when no tools or skills are configured."
+        : "",
+      missing.length ? `Missing OpenSpec skills: ${missing.join(", ")}.` : "",
+      outOfSync && locations
+        ? `Skills are out of sync with the workflows or CLI version. Sync updates ${locations}.`
+        : "",
+      syncIssue,
       extra,
     ]
       .filter(Boolean)
@@ -271,11 +303,7 @@ export function mountProjectView(
       guidance
         ? {
             tone: "warning",
-            title: noSkills
-              ? "Set up OpenSpec"
-              : outOfSync
-                ? "Skills out of sync"
-                : "Missing skills",
+            title: outOfSync ? "Skills out of sync" : "Missing skills",
             body: guidance,
             ...(outOfSync
               ? {
@@ -435,6 +463,7 @@ export function mountProjectView(
     checkGeneration++;
     skillsCheck = null;
     syncing = false;
+    syncIssue = null;
     documentPanel.reset();
     configPanel.reset();
     files.clear();
@@ -475,6 +504,7 @@ export function mountProjectView(
       paintActions();
     },
     refresh() {
+      syncIssue = null;
       generation++;
       specs = null;
       config = null;
@@ -491,6 +521,7 @@ export function mountProjectView(
     },
     skillsChanged() {
       if (!scope) return;
+      syncIssue = null;
       resources.invalidateRetained(scope, "skills-check");
       checkGeneration++;
       skillsCheck = null;

@@ -4,6 +4,7 @@ import { ServiceRequestError, type Client, type Scope } from "./client.js";
 import { setTooltips, tooltip } from "./tooltips.js";
 import { createNotifier, fieldLabelRow, mountAlert, mountIconButton } from "./presentation.js";
 import manifest from "../../package.json";
+import { coreWorkflows } from "../contracts.js";
 
 export function mountSettings(
   root: HTMLElement,
@@ -135,11 +136,9 @@ export function mountSettings(
       checked: false,
       disabled: true,
       onChange: (checked) => {
-        if (!profileReady || applying) return;
+        if (!profileReady || applying || (coreWorkflows as readonly string[]).includes(id)) return;
         if (checked) selectedWorkflows.add(id);
         else selectedWorkflows.delete(id);
-        if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
-          selectedWorkflows.add("sync");
         paintWorkflows();
       },
     });
@@ -156,16 +155,12 @@ export function mountSettings(
   });
   workflowSection.append(workflowTitle, workflowDescription, picker, applyRoot);
   function paintWorkflows() {
-    const required = selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive");
     for (const { id, hint, target, handle } of checkboxes) {
       handle.update({
         checked: selectedWorkflows.has(id),
-        disabled: !profileReady || applying || (id === "sync" && required),
+        disabled: !profileReady || applying || (coreWorkflows as readonly string[]).includes(id),
       });
-      tooltip(
-        target.querySelector("button")!,
-        id === "sync" && required ? "Required by Archive" : hint,
-      );
+      tooltip(target.querySelector("button")!, hint);
     }
     const changed =
       savedWorkflows.length !== selectedWorkflows.size ||
@@ -183,10 +178,8 @@ export function mountSettings(
       paintTelemetry();
     }
     profileReady = value.profile !== null;
-    selectedWorkflows = new Set(value.profile?.workflows ?? []);
-    if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
-      selectedWorkflows.add("sync");
-    savedWorkflows = [...selectedWorkflows];
+    savedWorkflows = [...(value.profile?.workflows ?? [])];
+    selectedWorkflows = new Set([...coreWorkflows, ...savedWorkflows]);
     if (workflowFailure?.directory === directory && workflowFailure.scope === scope) {
       const submitted = workflowFailure.workflows;
       if (
@@ -203,21 +196,15 @@ export function mountSettings(
     const capturedDirectory = directory;
     const capturedScope = scope;
     const submitted = [...selectedWorkflows];
+    let saved = false;
     const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
     applying = true;
     workflowFailure = null;
     paintWorkflows();
     try {
       const result = await client.workflows(capturedDirectory, submitted, capturedScope);
+      saved = true;
       if (!current()) return;
-      notify(
-        result.update.status === "failed" ? "error" : "success",
-        result.update.status === "failed"
-          ? `Workflows saved, but skills were not updated: ${result.update.message}`
-          : result.update.status === "skipped"
-            ? "Workflows saved."
-            : "Workflows saved and skills updated.",
-      );
       profileReady = false;
       await callbacks.skillsChanged(capturedScope);
       if (!current()) return;
@@ -225,8 +212,28 @@ export function mountSettings(
       const telemetryRead = telemetryGeneration;
       const observed = await client.settingsConfig(capturedDirectory);
       if (current() && observation === profileGeneration) acceptProfile(observed, telemetryRead);
+      if (!current()) return;
+      notify(
+        ["updated", "skipped"].includes(result.update.status) ? "success" : "error",
+        result.update.status === "updated"
+          ? "Workflows saved and skills updated."
+          : result.update.status === "skipped"
+            ? "Workflows saved."
+            : result.update.status === "failed"
+              ? `Workflows saved, but skills were not updated: ${result.update.message}`
+              : result.update.status === "missing"
+                ? `Workflows saved, but skills were not fully installed. ${result.update.message}`
+                : `Workflows saved, but installation could not be verified. ${result.update.message}`,
+      );
     } catch (caught) {
       if (!current()) return;
+      if (saved) {
+        notify(
+          "error",
+          `Workflows saved, but installation could not be verified. ${caught instanceof Error ? caught.message : "Refresh to read the current skills."}`,
+        );
+        return;
+      }
       workflowFailure = {
         directory: capturedDirectory,
         scope: capturedScope,

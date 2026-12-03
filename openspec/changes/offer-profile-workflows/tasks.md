@@ -35,19 +35,19 @@ independent telemetry mutations and failed drafts after settled reconciliation.
 
 ## 3. Settings Workflows
 
-- [ ] 3.1 Revisit `test/service.test.mjs` with the real CLI in a disposable home: pin the actual
+- [x] 3.1 Revisit `test/service.test.mjs` with the real CLI in a disposable home: pin the actual
       effective profile read, saving core plus selected optionals as core/custom, update only with a
       usable root, and fresh installed-skills verification after update. Implement separate saved
       and verified outcomes for update failure, no-tools/no-skills exit-zero no-op and verification
       failure, without an init fallback. Extend `test/contracts.test.mjs` for used reply changes;
       retain mutation tracking and verify the focused cases pass.
-- [ ] 3.2 At the fake-host `test/panel.test.mjs` seam, pin section text, checkbox labels/order, all
+- [x] 3.2 At the fake-host `test/panel.test.mjs` seam, pin section text, checkbox labels/order, all
       six core workflows checked and disabled, optional selection, unchanged tooltips and columns,
       and Apply's idle/difference rule against the actual saved effective set. Cover an external
       custom profile without core: core-inclusive draft, Apply enabled without edits, no
       configuration writes on open/close, and unchanged board union/fallback/guards. Replace the
       archive-dependent checkbox rule and verify passing tests.
-- [ ] 3.3 In the same seam, pin verified Apply success adding Verify without a listing reload,
+- [x] 3.3 In the same seam, pin verified Apply success adding Verify without a listing reload,
       saved-but-not-installed limitation feedback with missing-skills guidance, failed verification
       without success, profile-write failure retaining the submitted draft after reconciliation, and
       lost-response reads without redispatch. Implement the outcomes and rerun the independent
@@ -55,13 +55,13 @@ independent telemetry mutations and failed drafts after settled reconciliation.
 
 ## 4. Project skills alert and Sync
 
-- [ ] 4.1 Revisit `test/service.test.mjs` in a disposable home: retain dry-run decoding for in-sync,
+- [x] 4.1 Revisit `test/service.test.mjs` in a disposable home: retain dry-run decoding for in-sync,
       `global-skills`, project file counts, failures and malformed output. Pin Sync running update
       only, then freshly reading installed skills before success. Implement verified, still-missing
       and unverified outcomes, including zero/partial skills and an exit-zero empty-dry-run no-op
       with no tools configured; no init fallback. Update contracts as needed and verify passing
       focused tests.
-- [ ] 4.2 At the fake-host `test/panel.test.mjs` seam, pin Sync for zero or partially missing
+- [x] 4.2 At the fake-host `test/panel.test.mjs` seam, pin Sync for zero or partially missing
       expected skills even with an empty dry run, using the actual saved profile rather than the
       Settings draft. Implement limitation feedback and retained guidance when update cannot
       install, and success only after fresh skills verification. Preserve Planning root alone,
@@ -71,12 +71,12 @@ independent telemetry mutations and failed drafts after settled reconciliation.
 
 ## 5. Keep setup absent-root only
 
-- [ ] 5.1 At `test/service.test.mjs`, remove existing-root initialisation implementation and its
+- [x] 5.1 At `test/service.test.mjs`, remove existing-root initialisation implementation and its
       installation/preservation tests. Pin refusal before writing for every existing root, including
       one without skills or a selected subfolder, and retain absent-root success, broken-link,
       context and uncertain-outcome guards. Restore absent-root-only setup and verify the focused
       cases pass, without backups, rollback or CLI-internal preflight.
-- [ ] 5.2 At the fake-host `test/panel.test.mjs` seam, remove existing-root setup visibility,
+- [x] 5.2 At the fake-host `test/panel.test.mjs` seam, remove existing-root setup visibility,
       confirmation copy and tests. Pin setup only for a confirmed absent root, refusal when a root
       appears before confirmation, and no setup for existing roots with zero/partial skills, broken
       links or no selected project. Keep ordinary absent-root setup and post-setup Sync/limitation
@@ -84,12 +84,12 @@ independent telemetry mutations and failed drafts after settled reconciliation.
 
 ## 6. Integration and documentation
 
-- [ ] 6.1 Revisit `test/integration.test.mjs` for the revised profile and verified skill outcomes.
+- [x] 6.1 Revisit `test/integration.test.mjs` for the revised profile and verified skill outcomes.
       Retain one extra `config list` per skills read, lazy dry-run retention and post-write
       invalidation, with no Apply/Sync listing reload or polling. Pin missing-skill Sync without
       init and absent-root-only setup, preserve scoped documents/workflows and independent race
       repairs, and verify the focused integration cases pass.
-- [ ] 6.2 Reconcile README workflow/setup guidance with locked core plus optional selection,
+- [x] 6.2 Reconcile README workflow/setup guidance with locked core plus optional selection,
       absent-root-only setup, existing-root Sync and its no-tools/no-skills limitation. Read README
       and AGENTS.md against the specs, retaining the skills-only re-read after Apply/Sync and the
       initial setup board load; remove any existing-root setup promise.

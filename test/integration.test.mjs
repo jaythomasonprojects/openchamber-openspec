@@ -72,6 +72,8 @@ for (const shared of [false, true])
       const fallbackConfig = "schema: spec-driven\n";
       await writeFile(fallbackConfigPath, fallbackConfig);
       const cliCalls = [];
+      let profile = "custom";
+      let profileWorkflows = ["propose", "explore", "apply", "update", "verify", "archive"];
       let cliTasks = [];
       let livePage;
       const service = createOpenSpecService(
@@ -79,12 +81,17 @@ for (const shared of [false, true])
         async (cwd, args, remaining, options) => {
           cliCalls.push(args[0]);
           // Pin board actions independently of the developer's profile; service tests use real config.
+          if (args[0] === "config" && args[1] === "set") {
+            if (args[2] === "workflows") profileWorkflows = JSON.parse(args[3]);
+            if (args[2] === "profile") profile = args[3];
+            return { ok: true, value: {} };
+          }
           if (args[0] === "config")
             return {
               ok: true,
               value: {
-                profile: "custom",
-                workflows: ["propose", "explore", "apply", "update", "verify", "archive"],
+                profile,
+                workflows: profileWorkflows,
               },
             };
           const result = await runOpenSpec(cwd, args, remaining, options);
@@ -535,6 +542,83 @@ for (const shared of [false, true])
           await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
           listingsOnProject,
         );
+        const skillsBeforeSync = await page.evaluate(
+          () => __requests.filter((r) => r.path === "/project/skills").length,
+        );
+        const configBeforeSync = cliCalls.filter((command) => command === "config").length;
+        const sync = panelFrame
+          .locator(".project-notices")
+          .getByRole("button", { name: "Sync", exact: true });
+        assert.equal(
+          await sync.count(),
+          1,
+          "missing skills offer Sync even when the CLI dry run is empty",
+        );
+        await sync.click();
+        await page.waitForFunction(
+          (before) =>
+            __completed.filter((path) => path === "/project/skills").length === before + 1,
+          skillsBeforeSync,
+        );
+        await sync.locator(":scope:not(:disabled)").waitFor();
+        assert.equal(
+          cliCalls.filter((command) => command === "config").length - configBeforeSync,
+          2,
+          "Sync verifies with a fresh config/skills read, then refreshes the panel's skills",
+        );
+        assert.equal(cliCalls.filter((command) => command === "init").length, 0);
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          listingsOnProject,
+        );
+        assert.equal(
+          await page.evaluate(() =>
+            __hostRequests.some(
+              (r) =>
+                r.type === "toast" &&
+                r.payload.message.includes("no tools or skills are configured"),
+            ),
+          ),
+          true,
+        );
+        await panelFrame.getByRole("button", { name: "Back to changes", exact: true }).click();
+        await panelFrame.getByRole("button", { name: "Settings", exact: true }).click();
+        const settings = panelFrame.getByRole("dialog", { name: "Settings", exact: true });
+        const syncCheckbox = settings.getByRole("checkbox", { name: "Sync specs", exact: true });
+        await syncCheckbox.locator(":scope[aria-checked='true']").waitFor();
+        assert.equal(await syncCheckbox.isDisabled(), true);
+        assert.equal(
+          await settings.getByRole("button", { name: "Set up OpenSpec", exact: true }).count(),
+          0,
+        );
+        const apply = settings.getByRole("button", { name: "Apply", exact: true });
+        assert.equal(
+          await apply.isEnabled(),
+          true,
+          "the saved external custom profile omits locked Sync",
+        );
+        await apply.click();
+        await apply.locator(':scope[aria-busy="false"]').waitFor();
+        assert.ok(profileWorkflows.includes("sync"));
+        assert.equal(
+          await page.evaluate(() =>
+            __hostRequests.some(
+              (r) =>
+                r.type === "toast" &&
+                r.payload.message.startsWith(
+                  "Workflows saved, but skills were not fully installed",
+                ),
+            ),
+          ),
+          true,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          listingsOnProject,
+        );
+        assert.equal(cliCalls.filter((command) => command === "init").length, 0);
+        await settings.getByRole("button", { name: "Close settings", exact: true }).click();
+        await panelFrame.getByRole("button", { name: "Project and specs", exact: true }).click();
         await t.test(
           "disabled Project authoring leaves read-only documents without controls",
           {

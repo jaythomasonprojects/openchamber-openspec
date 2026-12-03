@@ -2303,15 +2303,16 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   function decodeWorkflowSave(value) {
     const input = record(value);
-    const update = record(input.update);
-    if (input.saved !== true || typeof update.status !== "string" || !["updated", "skipped", "failed"].includes(update.status) || (update.status === "failed" ? typeof update.message !== "string" || !update.message : update.message !== null))
+    if (input.saved !== true) throw new Error("Invalid workflows save.");
+    return { saved: true, update: decodeSkillsUpdate(input.update) };
+  }
+  function decodeSkillsUpdate(value) {
+    const update = record(value);
+    if (typeof update.status !== "string" || !["updated", "skipped", "failed", "missing", "unverified"].includes(update.status) || (["failed", "missing", "unverified"].includes(update.status) ? typeof update.message !== "string" || !update.message : update.message !== null))
       throw new Error("Invalid workflows save.");
     return {
-      saved: true,
-      update: {
-        status: update.status,
-        message: update.message
-      }
+      status: update.status,
+      message: update.message
     };
   }
   function decodeSkillsCheck(value) {
@@ -2616,7 +2617,9 @@ ${GUEST_UI_LOOK_CSS}`;
       ),
       skillsCheck: async (scope) => decode(await request("/project/skills-check", scoped(scope)), decodeSkillsCheck),
       sync: async (scope) => mutation("/project/sync", scoped(scope), (value) => {
-        if (record2(value).updated !== true) throw invalid();
+        const update = decodeSkillsUpdate(value);
+        if (update.status === "skipped") throw invalid();
+        return update;
       }),
       settingsConfig: async (directory) => decode(await request("/settings/telemetry", { directory }), decodeSettingsConfig),
       workflows: async (directory, workflows, scope) => mutation(
@@ -2631,8 +2634,8 @@ ${GUEST_UI_LOOK_CSS}`;
         if (value.id !== id || typeof value.content !== "string") throw invalid();
         return value.content;
       },
-      setup: async (directory, scope = null) => mutation("/setup", { directory, ...scope ? scoped(scope) : {} }, (value) => {
-        if (record2(value).root !== (scope?.root ?? directory)) throw invalid();
+      setup: async (directory) => mutation("/setup", { directory }, (value) => {
+        if (record2(value).root !== directory) throw invalid();
       }),
       telemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/telemetry", { directory }), telemetryValue) : mutation("/settings/telemetry", { directory, enabled: enabled2 }, telemetryValue),
       settingsVersion: async (directory) => decode(await request("/settings/version", { directory }), decodeSettingsVersion),

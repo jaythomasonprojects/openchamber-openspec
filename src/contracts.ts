@@ -54,7 +54,11 @@ export const allWorkflows = [
 export type SettingsConfig = { enabled: boolean; profile: Profile };
 export type WorkflowSave = {
   saved: true;
-  update: { status: "updated" | "skipped" | "failed"; message: string | null };
+  update: SkillsUpdate;
+};
+export type SkillsUpdate = {
+  status: "updated" | "skipped" | "failed" | "missing" | "unverified";
+  message: string | null;
 };
 export type SkillsCheck = { projectFiles: number; global: boolean };
 export type Skills = {
@@ -62,6 +66,28 @@ export type Skills = {
   skills: string[];
   profile: Profile;
 };
+const workflowSkillNames: Record<string, string> = {
+  propose: "openspec-propose",
+  explore: "openspec-explore",
+  new: "openspec-new-change",
+  continue: "openspec-continue-change",
+  apply: "openspec-apply-change",
+  update: "openspec-update-change",
+  ff: "openspec-ff-change",
+  sync: "openspec-sync-specs",
+  archive: "openspec-archive-change",
+  "bulk-archive": "openspec-bulk-archive-change",
+  verify: "openspec-verify-change",
+  onboard: "openspec-onboard",
+};
+/** Expected installed skills follow the saved profile, not a Settings draft. */
+export function missingWorkflowSkills(value: Skills): string[] {
+  return (value.profile?.workflows ?? coreWorkflows)
+    .map((workflow) =>
+      Object.hasOwn(workflowSkillNames, workflow) ? workflowSkillNames[workflow]! : null,
+    )
+    .filter((skill): skill is string => !!skill && !value.skills.includes(skill));
+}
 export type Version = { version: string };
 export type SettingsVersion = Version & {
   update: {
@@ -268,22 +294,23 @@ export function decodeSettingsConfig(value: unknown): SettingsConfig {
 
 export function decodeWorkflowSave(value: unknown): WorkflowSave {
   const input = record(value);
-  const update = record(input.update);
+  if (input.saved !== true) throw new Error("Invalid workflows save.");
+  return { saved: true, update: decodeSkillsUpdate(input.update) };
+}
+
+export function decodeSkillsUpdate(value: unknown): SkillsUpdate {
+  const update = record(value);
   if (
-    input.saved !== true ||
     typeof update.status !== "string" ||
-    !["updated", "skipped", "failed"].includes(update.status) ||
-    (update.status === "failed"
+    !["updated", "skipped", "failed", "missing", "unverified"].includes(update.status) ||
+    (["failed", "missing", "unverified"].includes(update.status)
       ? typeof update.message !== "string" || !update.message
       : update.message !== null)
   )
     throw new Error("Invalid workflows save.");
   return {
-    saved: true,
-    update: {
-      status: update.status as WorkflowSave["update"]["status"],
-      message: update.message as string | null,
-    },
+    status: update.status as SkillsUpdate["status"],
+    message: update.message as string | null,
   };
 }
 

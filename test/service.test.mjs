@@ -1157,6 +1157,7 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
   let requestDirectory = project;
   const calls = [];
   let failUpdate = false;
+  let verificationFailure = 0;
   try {
     await withService(
       async (url) => {
@@ -1172,7 +1173,9 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
           enabled: true,
           profile: coreProfile,
         });
-        const withoutRoot = await post("/settings/workflows", { workflows: ["ff", "verify"] });
+        const withoutRoot = await post("/settings/workflows", {
+          workflows: [...coreProfile.workflows, "ff", "verify"],
+        });
         assert.deepEqual(withoutRoot.value, {
           saved: true,
           update: { status: "skipped", message: null },
@@ -1180,7 +1183,7 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
         assert.equal(calls.filter((args) => args[0] === "update").length, 0);
         assert.deepEqual((await post("/settings/telemetry")).value.profile, {
           name: "custom",
-          workflows: ["ff", "verify"],
+          workflows: [...coreProfile.workflows, "ff", "verify"],
         });
         const core = [...coreProfile.workflows].reverse();
         assert.equal((await post("/settings/workflows", { workflows: core })).value.saved, true);
@@ -1192,20 +1195,31 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
           projectFiles: 0,
           global: false,
         });
-        const before = await readFile(join(project, "openspec", "config.yaml"), "utf8");
         assert.equal((await post("/project/skills")).value.location, "none");
         requestDirectory = nested;
-        const setup = await post("/setup", scope);
-        assert.equal(setup.value.root, project, JSON.stringify(setup));
+        for (const body of [scope, {}]) {
+          const setup = await post("/setup", body);
+          assert.equal(setup.status, 409, JSON.stringify(setup));
+          assert.equal(setup.value.error.code, "SETUP_REFUSED");
+        }
         await assert.rejects(readdir(join(nested, "openspec")), { code: "ENOENT" });
         requestDirectory = project;
-        assert.equal(await readFile(join(project, "openspec", "config.yaml"), "utf8"), before);
-        assert.deepEqual(await readdir(join(project, "openspec")), [
-          "changes",
-          "config.yaml",
-          "specs",
-        ]);
         assert.equal((await post("/setup", scope)).value.error.code, "SETUP_REFUSED");
+        assert.equal(calls.filter((args) => args[0] === "init").length, 0);
+        const noTools = await post("/settings/workflows", {
+          ...scope,
+          workflows: [...coreProfile.workflows, "verify"],
+        });
+        assert.equal(noTools.value.saved, true);
+        assert.equal(noTools.value.update.status, "missing", JSON.stringify(noTools));
+        assert.match(noTools.value.update.message, /no tools or skills are configured/i);
+        const emptySync = await post("/project/sync", scope);
+        assert.equal(emptySync.value.status, "missing", JSON.stringify(emptySync));
+        assert.match(emptySync.value.message, /no tools or skills are configured/i);
+        assert.equal((await post("/project/skills")).value.location, "none");
+        assert.equal(calls.filter((args) => args[0] === "init").length, 0);
+        await post("/settings/workflows", { workflows: coreProfile.workflows });
+        await runFixtureCommand("openspec", ["init", "--tools", "opencode"], { cwd: project });
         assert.deepEqual((await post("/project/skills-check", scope)).value, {
           projectFiles: 0,
           global: false,
@@ -1220,7 +1234,10 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
         });
         const stale = (await post("/project/skills-check", scope)).value;
         assert.ok(stale.global || stale.projectFiles > 0, JSON.stringify(stale));
-        assert.deepEqual((await post("/project/sync", scope)).value, { updated: true });
+        assert.deepEqual((await post("/project/sync", scope)).value, {
+          status: "updated",
+          message: null,
+        });
         assert.deepEqual((await post("/project/skills-check", scope)).value, {
           projectFiles: 0,
           global: false,
@@ -1249,14 +1266,29 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
           projectFiles: 0,
           global: false,
         });
+        for (const route of ["/settings/workflows", "/project/sync"]) {
+          verificationFailure = 1;
+          const result = await post(route, {
+            ...scope,
+            workflows: [...coreProfile.workflows, "verify"],
+          });
+          const update = route === "/settings/workflows" ? result.value.update : result.value;
+          assert.equal(update.status, "unverified", JSON.stringify(result));
+          assert.match(update.message, /Verification read failed/);
+        }
         failUpdate = true;
         assert.deepEqual(
-          (await post("/settings/workflows", { ...scope, workflows: ["ff"] })).value,
+          (
+            await post("/settings/workflows", {
+              ...scope,
+              workflows: [...coreProfile.workflows, "ff"],
+            })
+          ).value,
           { saved: true, update: { status: "failed", message: "Update refused" } },
         );
         assert.deepEqual((await post("/settings/telemetry")).value.profile, {
           name: "custom",
-          workflows: ["ff"],
+          workflows: [...coreProfile.workflows, "ff"],
         });
         assert.equal((await post("/settings/workflows", { workflows: ["../bad"] })).status, 400);
         const beforeRefusal = calls.filter((args) => args[0] === "init").length;
@@ -1268,12 +1300,22 @@ test("workflow settings save core and custom profiles and sync real CLI skills i
       },
       async (cwd, args, remaining, options) => {
         calls.push(args);
+        if (verificationFailure === 2 && args[0] === "config" && args[1] === "list") {
+          verificationFailure = 0;
+          return {
+            ok: false,
+            error: { code: "CLI_TIMEOUT", message: "Verification read failed", status: 504 },
+          };
+        }
         if (failUpdate && args[0] === "update" && !args.includes("--dry-run"))
           return {
             ok: false,
             error: { code: "OPENSPEC_ERROR", message: "Update refused", status: 422 },
           };
-        return runOpenSpec(cwd, args, remaining, options);
+        const result = await runOpenSpec(cwd, args, remaining, options);
+        if (verificationFailure === 1 && args[0] === "update" && !args.includes("--dry-run"))
+          verificationFailure = 2;
+        return result;
       },
     );
   } finally {

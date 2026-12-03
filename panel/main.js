@@ -2715,6 +2715,26 @@ ${GUEST_UI_LOOK_CSS}`;
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
   var discoveredSkills = [...workflowSkills, ...configSkills];
+  var coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"];
+  var workflowSkillNames = {
+    propose: "openspec-propose",
+    explore: "openspec-explore",
+    new: "openspec-new-change",
+    continue: "openspec-continue-change",
+    apply: "openspec-apply-change",
+    update: "openspec-update-change",
+    ff: "openspec-ff-change",
+    sync: "openspec-sync-specs",
+    archive: "openspec-archive-change",
+    "bulk-archive": "openspec-bulk-archive-change",
+    verify: "openspec-verify-change",
+    onboard: "openspec-onboard"
+  };
+  function missingWorkflowSkills(value) {
+    return (value.profile?.workflows ?? coreWorkflows).map(
+      (workflow) => Object.hasOwn(workflowSkillNames, workflow) ? workflowSkillNames[workflow] : null
+    ).filter((skill) => !!skill && !value.skills.includes(skill));
+  }
   var documentKey = (artifactId, selector) => JSON.stringify([artifactId, selector]);
   function record(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid data.");
@@ -2848,15 +2868,16 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   function decodeWorkflowSave(value) {
     const input = record(value);
-    const update = record(input.update);
-    if (input.saved !== true || typeof update.status !== "string" || !["updated", "skipped", "failed"].includes(update.status) || (update.status === "failed" ? typeof update.message !== "string" || !update.message : update.message !== null))
+    if (input.saved !== true) throw new Error("Invalid workflows save.");
+    return { saved: true, update: decodeSkillsUpdate(input.update) };
+  }
+  function decodeSkillsUpdate(value) {
+    const update = record(value);
+    if (typeof update.status !== "string" || !["updated", "skipped", "failed", "missing", "unverified"].includes(update.status) || (["failed", "missing", "unverified"].includes(update.status) ? typeof update.message !== "string" || !update.message : update.message !== null))
       throw new Error("Invalid workflows save.");
     return {
-      saved: true,
-      update: {
-        status: update.status,
-        message: update.message
-      }
+      status: update.status,
+      message: update.message
     };
   }
   function decodeSkillsCheck(value) {
@@ -3161,7 +3182,9 @@ ${GUEST_UI_LOOK_CSS}`;
       ),
       skillsCheck: async (scope) => decode(await request("/project/skills-check", scoped(scope)), decodeSkillsCheck),
       sync: async (scope) => mutation("/project/sync", scoped(scope), (value) => {
-        if (record2(value).updated !== true) throw invalid();
+        const update = decodeSkillsUpdate(value);
+        if (update.status === "skipped") throw invalid();
+        return update;
       }),
       settingsConfig: async (directory) => decode(await request("/settings/telemetry", { directory }), decodeSettingsConfig),
       workflows: async (directory, workflows2, scope) => mutation(
@@ -3176,8 +3199,8 @@ ${GUEST_UI_LOOK_CSS}`;
         if (value.id !== id || typeof value.content !== "string") throw invalid();
         return value.content;
       },
-      setup: async (directory, scope = null) => mutation("/setup", { directory, ...scope ? scoped(scope) : {} }, (value) => {
-        if (record2(value).root !== (scope?.root ?? directory)) throw invalid();
+      setup: async (directory) => mutation("/setup", { directory }, (value) => {
+        if (record2(value).root !== directory) throw invalid();
       }),
       telemetry: async (directory, enabled2) => enabled2 === void 0 ? decode(await request("/settings/telemetry", { directory }), telemetryValue) : mutation("/settings/telemetry", { directory, enabled: enabled2 }, telemetryValue),
       settingsVersion: async (directory) => decode(await request("/settings/version", { directory }), decodeSettingsVersion),
@@ -9598,8 +9621,9 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let skillsCheck = null;
     let checkGeneration = 0;
     let syncing = false;
+    let syncIssue = null;
     function readSkillsCheck() {
-      if (!scope) return;
+      if (!scope) return Promise.resolve(null);
       const captured = scope;
       const started = checkGeneration;
       const read = resources.retained(
@@ -9616,6 +9640,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           skillsCheck = state;
           paintAlert();
         });
+      return read.completion ?? Promise.resolve(read.state);
     }
     async function syncSkills() {
       if (!scope || syncing) return;
@@ -9625,19 +9650,34 @@ Check archival prerequisites, including verification and spec synchronisation; d
       syncing = true;
       paintAlert();
       try {
-        await client.sync(captured);
+        const result = await client.sync(captured);
         if (!current()) return;
-        callbacks.notify("success", "OpenSpec skills synced.");
         await callbacks.skillsChanged(captured);
+        if (!current()) return;
+        const check = await readSkillsCheck();
+        if (!current()) return;
+        if (check?.error) throw check.error;
+        const stillMissing = !availableSkills || availableSkills.location === "none" || missingWorkflowSkills(availableSkills).length > 0;
+        const outOfDate = !!check?.value && (check.value.global || check.value.projectFiles > 0);
+        syncIssue = result.status !== "updated" ? result.message : stillMissing ? "Expected OpenSpec skills are still missing." : outOfDate ? "OpenSpec skills are still out of sync." : null;
+        callbacks.notify(syncIssue ? "error" : "success", syncIssue ?? "OpenSpec skills synced.");
       } catch (caught) {
         if (!current()) return;
+        syncIssue = caught instanceof Error ? caught.message : "Skills could not be verified.";
         if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
-          await callbacks.skillsChanged(captured);
-          if (current())
-            callbacks.notify(
-              "info",
-              "Sync outcome was uncertain. Skills reads were requested again."
-            );
+          try {
+            await callbacks.skillsChanged(captured);
+            if (current())
+              callbacks.notify(
+                "info",
+                "Sync outcome was uncertain. Skills reads were requested again."
+              );
+          } catch (verification) {
+            if (current()) {
+              syncIssue = `Sync outcome is unresolved. ${verification instanceof Error ? verification.message : "Skills could not be verified."}`;
+              callbacks.notify("error", syncIssue);
+            }
+          }
         } else
           callbacks.notify(
             "error",
@@ -9720,19 +9760,23 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const extra = skillGuidance(availableSkills?.skills ?? null, custom);
       const check = skillsCheck?.value;
       const noSkills = availableSkills?.location === "none";
-      const outOfSync = !noSkills && !!check && (check.global || check.projectFiles > 0);
+      const missing = availableSkills ? missingWorkflowSkills(availableSkills) : [];
+      const outOfSync = noSkills || missing.length > 0 || !!check && (check.global || check.projectFiles > 0);
       const locations = check ? [
         check.projectFiles ? `${check.projectFiles} project ${check.projectFiles === 1 ? "file" : "files"}` : "",
         check.global ? "OpenSpec skills kept for this machine" : ""
       ].filter(Boolean).join(" and ") : "";
       const guidance = [
-        noSkills ? "No OpenSpec skills found. Open Settings to set up OpenSpec." : outOfSync ? `Skills are out of sync with the workflows or CLI version. Sync updates ${locations}.` : "",
+        noSkills ? "No OpenSpec skills found. OpenSpec update cannot install skills when no tools or skills are configured." : "",
+        missing.length ? `Missing OpenSpec skills: ${missing.join(", ")}.` : "",
+        outOfSync && locations ? `Skills are out of sync with the workflows or CLI version. Sync updates ${locations}.` : "",
+        syncIssue,
         extra
       ].filter(Boolean).join("\n");
       alert.update(
         guidance ? {
           tone: "warning",
-          title: noSkills ? "Set up OpenSpec" : outOfSync ? "Skills out of sync" : "Missing skills",
+          title: outOfSync ? "Skills out of sync" : "Missing skills",
           body: guidance,
           ...outOfSync ? {
             action: {
@@ -9878,6 +9922,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       checkGeneration++;
       skillsCheck = null;
       syncing = false;
+      syncIssue = null;
       documentPanel.reset();
       configPanel.reset();
       files.clear();
@@ -9911,6 +9956,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         paintActions();
       },
       refresh() {
+        syncIssue = null;
         generation++;
         specs = null;
         config = null;
@@ -9927,6 +9973,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       },
       skillsChanged() {
         if (!scope) return;
+        syncIssue = null;
         resources.invalidateRetained(scope, "skills-check");
         checkGeneration++;
         skillsCheck = null;
@@ -10064,11 +10111,9 @@ Check archival prerequisites, including verification and spec synchronisation; d
         checked: false,
         disabled: true,
         onChange: (checked) => {
-          if (!profileReady || applying) return;
+          if (!profileReady || applying || coreWorkflows.includes(id)) return;
           if (checked) selectedWorkflows.add(id);
           else selectedWorkflows.delete(id);
-          if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
-            selectedWorkflows.add("sync");
           paintWorkflows();
         }
       });
@@ -10085,16 +10130,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
     });
     workflowSection.append(workflowTitle, workflowDescription, picker, applyRoot);
     function paintWorkflows() {
-      const required = selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive");
       for (const { id, hint, target, handle } of checkboxes) {
         handle.update({
           checked: selectedWorkflows.has(id),
-          disabled: !profileReady || applying || id === "sync" && required
+          disabled: !profileReady || applying || coreWorkflows.includes(id)
         });
-        tooltip(
-          target.querySelector("button"),
-          id === "sync" && required ? "Required by Archive" : hint
-        );
+        tooltip(target.querySelector("button"), hint);
       }
       const changed = savedWorkflows.length !== selectedWorkflows.size || savedWorkflows.some((workflow) => !selectedWorkflows.has(workflow));
       apply3.update({ disabled: !profileReady || applying || !changed, loading: applying });
@@ -10107,10 +10148,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
         paintTelemetry();
       }
       profileReady = value.profile !== null;
-      selectedWorkflows = new Set(value.profile?.workflows ?? []);
-      if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
-        selectedWorkflows.add("sync");
-      savedWorkflows = [...selectedWorkflows];
+      savedWorkflows = [...value.profile?.workflows ?? []];
+      selectedWorkflows = /* @__PURE__ */ new Set([...coreWorkflows, ...savedWorkflows]);
       if (workflowFailure?.directory === directory && workflowFailure.scope === scope) {
         const submitted = workflowFailure.workflows;
         if (savedWorkflows.length !== submitted.length || savedWorkflows.some((workflow) => !submitted.includes(workflow)))
@@ -10124,17 +10163,15 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const capturedDirectory = directory;
       const capturedScope = scope;
       const submitted = [...selectedWorkflows];
+      let saved = false;
       const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
       applying = true;
       workflowFailure = null;
       paintWorkflows();
       try {
         const result = await client.workflows(capturedDirectory, submitted, capturedScope);
+        saved = true;
         if (!current()) return;
-        notify(
-          result.update.status === "failed" ? "error" : "success",
-          result.update.status === "failed" ? `Workflows saved, but skills were not updated: ${result.update.message}` : result.update.status === "skipped" ? "Workflows saved." : "Workflows saved and skills updated."
-        );
         profileReady = false;
         await callbacks.skillsChanged(capturedScope);
         if (!current()) return;
@@ -10142,8 +10179,20 @@ Check archival prerequisites, including verification and spec synchronisation; d
         const telemetryRead = telemetryGeneration;
         const observed = await client.settingsConfig(capturedDirectory);
         if (current() && observation === profileGeneration) acceptProfile(observed, telemetryRead);
+        if (!current()) return;
+        notify(
+          ["updated", "skipped"].includes(result.update.status) ? "success" : "error",
+          result.update.status === "updated" ? "Workflows saved and skills updated." : result.update.status === "skipped" ? "Workflows saved." : result.update.status === "failed" ? `Workflows saved, but skills were not updated: ${result.update.message}` : result.update.status === "missing" ? `Workflows saved, but skills were not fully installed. ${result.update.message}` : `Workflows saved, but installation could not be verified. ${result.update.message}`
+        );
       } catch (caught) {
         if (!current()) return;
+        if (saved) {
+          notify(
+            "error",
+            `Workflows saved, but installation could not be verified. ${caught instanceof Error ? caught.message : "Refresh to read the current skills."}`
+          );
+          return;
+        }
         workflowFailure = {
           directory: capturedDirectory,
           scope: capturedScope,
@@ -10412,7 +10461,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const confirmRoot = document.createElement("span");
     const retryRoot = document.createElement("span");
     let target = null;
-    let targetScope = null;
     let pending = false;
     let disposed = false;
     const unresolved = /* @__PURE__ */ new Set();
@@ -10460,9 +10508,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       pending = true;
       paint();
       try {
-        await client.list(origin, targetScope?.root, targetScope?.planning);
-        if (targetScope && (await client.skills(targetScope)).location === "none")
-          throw new Error("No OpenSpec skills were found.");
+        await client.list(origin);
         unresolved.delete(origin);
         if (!disposed && callbacks.current() === origin) {
           dialog.close();
@@ -10482,7 +10528,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       message = "";
       paint();
       try {
-        await client.setup(origin, targetScope);
+        await client.setup(origin);
         if (!disposed && callbacks.current() === origin) {
           dialog.close();
           callbacks.ready(origin);
@@ -10503,16 +10549,15 @@ Check archival prerequisites, including verification and spec synchronisation; d
     return {
       open() {
         target = callbacks.current();
-        targetScope = callbacks.scope();
         if (!target || dialog.open) return;
-        description.textContent = targetScope ? `Install OpenCode skills for the saved workflows in ${target}. The CLI may install skills for your account. This leaves the openspec folder unchanged.` : `Create openspec/ in ${target}, with a config file, changes folder and specs folder, and install OpenCode skills. The CLI may install skills for your account.`;
+        description.textContent = `Create openspec/ in ${target}, with a config file, changes folder and specs folder, and install OpenCode skills. The CLI may install skills for your account.`;
         message = unresolved.has(target) ? "The previous setup outcome is unresolved. Read the original project before another attempt." : "";
         paint();
         dialog.showModal();
         cancelRoot.querySelector("button").focus();
       },
       update() {
-        if (target && (callbacks.current() !== target || callbacks.scope() !== targetScope)) {
+        if (target && callbacks.current() !== target) {
           dialog.close();
           target = null;
         }
@@ -10881,6 +10926,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         notify("error", `${skillsError} Use Refresh to try again.`);
       }
       render();
+      return skills;
     }
     async function readArchived(captured, originatingEpoch, refresh = false) {
       const operation = ++archiveRead;
@@ -11541,10 +11587,9 @@ Check archival prerequisites, including verification and spec synchronisation; d
     async function refreshSkills(captured) {
       if (!captured || scope !== captured) return;
       projectView.skillsChanged();
-      await readSkills(captured, epoch);
-    }
-    function setupAvailable() {
-      return canSetup || !!scope && skills?.location === "none";
+      const observed = await readSkills(captured, epoch);
+      if (scope === captured && !observed)
+        throw new Error(skillsError ?? "Installed skills could not be verified.");
     }
     const settingsView = mountSettings(appRoot, host2, client, {
       setup: () => setupView.open(),
@@ -11552,12 +11597,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
     });
     const setupView = mountSetupDialog(appRoot, client, {
       notify,
-      current: () => setupAvailable() ? directory : null,
-      scope: () => scope,
+      current: () => canSetup ? directory : null,
       ready: (origin) => {
         if (directory !== origin) return;
-        if (scope) void refreshSkills(scope);
-        else loadBoard(true);
+        loadBoard(true);
       }
     });
     function render() {
@@ -11599,7 +11642,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           originatingSessionGeneration
         )
       });
-      settingsView.update(directory, setupAvailable(), scope);
+      settingsView.update(directory, canSetup, scope);
       setupView.update();
       boardView.update({
         directory,

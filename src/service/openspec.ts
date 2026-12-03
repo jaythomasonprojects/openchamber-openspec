@@ -17,6 +17,9 @@ import {
   type BoardAction,
   type ListingEntry,
   type ChangeMetadata,
+  decodeSkills,
+  missingWorkflowSkills,
+  type SkillsUpdate,
 } from "../contracts.js";
 import { isChangeName } from "../model.js";
 import {
@@ -1162,7 +1165,39 @@ export function createOpenSpecAdapter(
     const result = await run(current.root, ["update"], undefined, { json: false });
     if (!result.ok) return result;
     await planningScope(current.root, current.planning);
-    return { ok: true, value: { updated: true } };
+    const verified = await verifySkills(current);
+    await planningScope(current.root, current.planning);
+    return { ok: true, value: verified };
+  }
+
+  async function verifySkills(current: Scope): Promise<SkillsUpdate> {
+    try {
+      const observed = await skills(current.root, current.root);
+      if (!observed.ok) return { status: "unverified", message: observed.error.message };
+      const installed = decodeSkills(observed.value);
+      const missing = missingWorkflowSkills(installed);
+      if (missing.length || installed.location === "none")
+        return {
+          status: "missing",
+          message: [
+            missing.length
+              ? `Expected skills are still missing: ${missing.join(", ")}.`
+              : "No OpenSpec skills were installed.",
+            installed.location === "none"
+              ? "OpenSpec update cannot install skills when no tools or skills are configured."
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        };
+      return { status: "updated", message: null };
+    } catch (caught) {
+      return {
+        status: "unverified",
+        message:
+          caught instanceof Error ? caught.message : "Installed skills could not be verified.",
+      };
+    }
   }
 
   async function workflows(
@@ -1179,11 +1214,6 @@ export function createOpenSpecAdapter(
     )
       throw serviceError("BAD_REQUEST", "Invalid OpenSpec workflows.");
     const selected = value as string[];
-    if (
-      (selected.includes("archive") || selected.includes("bulk-archive")) &&
-      !selected.includes("sync")
-    )
-      selected.push("sync");
     const current = expectedRoot ? await scoped(directory, expectedRoot, expectedPlanning) : null;
     const core =
       selected.length === coreWorkflows.length &&
@@ -1201,15 +1231,15 @@ export function createOpenSpecAdapter(
       return { ok: true, value: { saved: true, update: { status: "skipped", message: null } } };
     await scoped(directory, current.root, current.planning);
     const updated = await run(current.root, ["update"], undefined, { json: false });
+    const outcome: SkillsUpdate = updated.ok
+      ? await verifySkills(current)
+      : { status: "failed", message: updated.error.message };
     await planningScope(current.root, current.planning);
     return {
       ok: true,
       value: {
         saved: true,
-        update: {
-          status: updated.ok ? "updated" : "failed",
-          message: updated.ok ? null : updated.error.message,
-        },
+        update: outcome,
       },
     };
   }
@@ -1221,20 +1251,8 @@ export function createOpenSpecAdapter(
   ): Promise<CliResult> {
     validDirectory(directory);
     const canonical = await realpath(directory);
-    if (expectedRoot) {
-      const current = await scoped(canonical, expectedRoot, expectedPlanning);
-      const installed = await skills(canonical, current.root);
-      if (!installed.ok) return installed;
-      if (installed.value.location !== "none")
-        throw serviceError("SETUP_REFUSED", "OpenSpec skills are already installed.", 409);
-      await scoped(canonical, current.root, current.planning);
-      const result = await run(current.root, ["init", "--tools", "opencode"], undefined, {
-        json: false,
-      });
-      if (!result.ok) return result;
-      await planningScope(current.root, current.planning);
-      return { ok: true, value: { root: current.root } };
-    }
+    if (expectedRoot || expectedPlanning)
+      throw serviceError("SETUP_REFUSED", "Setup requires an absent OpenSpec root.", 409);
     try {
       await lstat(join(canonical, "openspec"));
       throw serviceError("SETUP_REFUSED", "An openspec path already exists.", 409);

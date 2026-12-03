@@ -29,9 +29,10 @@ Requires:
    - `service` (`exec: openspec`): run the CLI with your full user access.
 4. Open **OpenSpec** in the rail or under **Extension pages**.
 5. Open the board's **Settings**, choose your **Workflows** and click **Apply**. These apply to
-   every project on this OpenChamber server. Add **Verify change** if you want a verification step.
-6. Choose **Set up OpenSpec** in the same Settings dialog. This also installs the saved workflows
-   for a cloned project that already has an `openspec` folder but no skills.
+   every project on this OpenChamber server. Core workflows stay selected; add **Verify change** if
+   you want a verification step.
+6. Without an OpenSpec root, choose **Set up OpenSpec** in the same Settings dialog. For an existing
+   project, use **Sync** on the Project page instead.
 
 ## Making a change
 
@@ -55,7 +56,10 @@ collapse stages, or use **Archive all** for completed changes. Use **Refresh** a
 with your Small Model.
 
 **Project page.** Select the caret beside the project name to see project-wide OpenSpec **Config**
-and **Specs**.
+and **Specs**. **Sync** runs `openspec update` for the saved workflows and verifies the installed
+skills. With no tools or skills configured, update cannot install missing skills: the panel reports
+that limitation and keeps the guidance, without initialising the existing root. Apply and Sync
+refresh skills without reloading the board; initial setup loads the new board.
 
 Having trouble?
 [Raise an issue](https://github.com/jaythomasonprojects/openchamber-openspec/issues).

@@ -443,6 +443,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       notify("error", `${skillsError} Use Refresh to try again.`);
     }
     render();
+    return skills;
   }
 
   async function readArchived(captured: Scope, originatingEpoch: number, refresh = false) {
@@ -1324,10 +1325,9 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   async function refreshSkills(captured: Scope | null) {
     if (!captured || scope !== captured) return;
     projectView.skillsChanged();
-    await readSkills(captured, epoch);
-  }
-  function setupAvailable() {
-    return canSetup || (!!scope && skills?.location === "none");
+    const observed = await readSkills(captured, epoch);
+    if (scope === captured && !observed)
+      throw new Error(skillsError ?? "Installed skills could not be verified.");
   }
   const settingsView = mountSettings(appRoot, host, client, {
     setup: () => setupView.open(),
@@ -1335,12 +1335,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   });
   const setupView = mountSetupDialog(appRoot, client, {
     notify,
-    current: () => (setupAvailable() ? directory : null),
-    scope: () => scope,
+    current: () => (canSetup ? directory : null),
     ready: (origin) => {
       if (directory !== origin) return;
-      if (scope) void refreshSkills(scope);
-      else loadBoard(true);
+      loadBoard(true);
     },
   });
 
@@ -1390,7 +1388,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           originatingSessionGeneration,
         ),
     });
-    settingsView.update(directory, setupAvailable(), scope);
+    settingsView.update(directory, canSetup, scope);
     setupView.update();
     boardView.update({
       directory,

@@ -12,6 +12,7 @@ import {
   decodeSkills,
   decodeSettingsConfig,
   decodeWorkflowSave,
+  decodeSkillsUpdate,
   decodeSkillsCheck,
   decodeProjectConfig,
   decodeProjectConfigDocument,
@@ -221,9 +222,11 @@ export function createClient(host: HostClient) {
       ),
     skillsCheck: async (scope: Scope) =>
       decode(await request("/project/skills-check", scoped(scope)), decodeSkillsCheck),
-    sync: async (scope: Scope): Promise<void> =>
+    sync: async (scope: Scope) =>
       mutation("/project/sync", scoped(scope), (value) => {
-        if (record(value).updated !== true) throw invalid();
+        const update = decodeSkillsUpdate(value);
+        if (update.status === "skipped") throw invalid();
+        return update;
       }),
     settingsConfig: async (directory: string) =>
       decode(await request("/settings/telemetry", { directory }), decodeSettingsConfig),
@@ -241,9 +244,9 @@ export function createClient(host: HostClient) {
       if (value.id !== id || typeof value.content !== "string") throw invalid();
       return value.content;
     },
-    setup: async (directory: string, scope: Scope | null = null): Promise<void> =>
-      mutation("/setup", { directory, ...(scope ? scoped(scope) : {}) }, (value) => {
-        if (record(value).root !== (scope?.root ?? directory)) throw invalid();
+    setup: async (directory: string): Promise<void> =>
+      mutation("/setup", { directory }, (value) => {
+        if (record(value).root !== directory) throw invalid();
       }),
     telemetry: async (directory: string, enabled?: boolean): Promise<boolean> =>
       enabled === undefined

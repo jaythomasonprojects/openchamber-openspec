@@ -83,7 +83,7 @@ function hostHtml(status = false) {
     window.__releaseStorage = () => { holdStorage = false; pendingStorage.splice(0).forEach(finish => finish()); };
     let archived = [];
     let archiveFailure = false;
-    let skills = ["openspec-propose", "openspec-explore", "openspec-apply-change", "openspec-update-change", "openspec-verify-change", "openspec-archive-change"];
+    let skills = ["openspec-propose", "openspec-explore", "openspec-apply-change", "openspec-update-change", "openspec-sync-specs", "openspec-verify-change", "openspec-archive-change"];
     let specIds = ["search", "users"];
     let specFailure = false;
     let projectConfig = "config.yaml";
@@ -128,6 +128,7 @@ function hostHtml(status = false) {
     let updateStatus = "available";
     window.__noRoot = (broken = false) => { noRoot = true; brokenRoot = broken; };
     window.__setupUnknown = () => { setupUnknown = true; };
+    window.__rootAppeared = () => { noRoot = false; };
     window.__telemetryFailure = () => { telemetryFailure = true; };
     window.__updateCommand = (command, status = "available") => { updateCommand = command; updateStatus = status; };
     const pendingGeneration = [];
@@ -141,6 +142,8 @@ function hostHtml(status = false) {
     window.__archived = value => { archived = value; };
     window.__archiveFailure = value => { archiveFailure = value; };
     window.__skills = value => { skills = value; };
+    let skillsReadFailure = false;
+    window.__skillsFailure = value => {skillsReadFailure=value;};
     let profile = null;
     window.__profile = value => { profile = value; };
     const coreProfile = {name: "core", workflows: ["propose", "explore", "apply", "update", "sync", "archive"]};
@@ -432,7 +435,8 @@ function hostHtml(status = false) {
         }
         if (path === "/project/skills") {
           const value = {location: skillsLocation, skills, profile};
-          const finish = () => send(value);
+          const failed = skillsReadFailure;
+          const finish = () => failed ? send({error:{code:"CLI_UNAVAILABLE",message:"Skills read failed."}},503) : send(value);
           if (holdSkillsReads) pendingSkillsReads.push(finish); else finish();
           return;
         }
@@ -451,13 +455,16 @@ function hostHtml(status = false) {
               const core = body.workflows.length === 6 && coreProfile.workflows.every(w => body.workflows.includes(w));
               profile = {name: core ? "core" : "custom", workflows: body.workflows};
             }
-            if (writeMode !== "update-failed") {
-              const map = {propose: "openspec-propose", explore: "openspec-explore", ff: "openspec-ff-change", continue: "openspec-continue-change", apply: "openspec-apply-change", update: "openspec-update-change", verify: "openspec-verify-change", archive: "openspec-archive-change"};
+            if (!["update-failed","missing","unverified"].includes(writeMode)) {
+              const map = {propose: "openspec-propose", explore: "openspec-explore", new:"openspec-new-change", ff: "openspec-ff-change", continue: "openspec-continue-change", apply: "openspec-apply-change", update: "openspec-update-change", verify: "openspec-verify-change", archive: "openspec-archive-change",sync:"openspec-sync-specs","bulk-archive":"openspec-bulk-archive-change",onboard:"openspec-onboard"};
               skills = (profile ?? coreProfile).workflows.map(w => map[w]).filter(Boolean);
+              if (skillsLocation === "none" && skills.length) skillsLocation = "project";
               skillsCheck = {projectFiles: 0, global: false};
-            } else skillsCheck = {projectFiles: 0, global: true};
+            } else skillsCheck = {projectFiles: 0, global: writeMode === "update-failed"};
             if (writeMode === "lost") { send({error: {code: "MUTATION_UNKNOWN", message: "Lost workflow reply", outcome: "unknown"}}, 503); return; }
-            send(path === "/project/sync" ? {updated: true} : {saved: true, update: {status: writeMode === "update-failed" ? "failed" : noRoot ? "skipped" : "updated", message: writeMode === "update-failed" ? "Update refused" : null}});
+            const update = {status: writeMode === "update-failed" ? "failed" : ["missing","unverified"].includes(writeMode) ? writeMode : noRoot ? "skipped" : "updated",
+              message: writeMode === "update-failed" ? "Update refused" : writeMode === "missing" ? "OpenSpec update cannot install skills when no tools or skills are configured. Expected skills are still missing." : writeMode === "unverified" ? "Verification read failed" : null};
+            send(path === "/project/sync" ? update : {saved: true, update});
           };
           if (holdWorkflowWrites) pendingWorkflowWrites.push(finish); else finish();
           return;
@@ -504,7 +511,8 @@ function hostHtml(status = false) {
           send({ goal: change.goal, affectedAreas: change.affectedAreas || [] }); return;
         }
         if (path === "/setup") {
-          noRoot = false; skillsLocation = "project"; skills = ["openspec-propose", "openspec-explore", "openspec-apply-change", "openspec-update-change", "openspec-archive-change"];
+          if (!noRoot) {send({error:{code:"SETUP_REFUSED",message:"An openspec path already exists."}},409);return;}
+          noRoot = false; skillsLocation = "project"; skills = ["openspec-propose", "openspec-explore", "openspec-apply-change", "openspec-update-change", "openspec-sync-specs", "openspec-archive-change"];
           if (setupUnknown) send({ error: { code: "MUTATION_UNKNOWN", message: "Setup unknown", outcome: "unknown" } }, 503);
            else send({ root: body.expectedRoot ?? body.directory });
           return;
@@ -2288,7 +2296,7 @@ test("field groups form top-aligned columns and retain single-column dialogs and
   });
 });
 
-test("Settings workflow checkboxes save profiles, force Sync specs and refresh actions without listing", async () => {
+test("Settings workflow checkboxes lock core, save optionals and refresh actions without listing", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 900, height: 1000 } });
     await page.goto(url);
@@ -2339,23 +2347,23 @@ test("Settings workflow checkboxes save profiles, force Sync specs and refresh a
       "Onboard",
     ];
     assert.deepEqual(await dialog.getByRole("checkbox").allTextContents(), names);
-    for (const name of names)
-      assert.equal(
-        await dialog.getByRole("checkbox", { name, exact: true }).isChecked(),
-        [
-          "Propose change",
-          "Explore ideas",
-          "Apply tasks",
-          "Update change",
-          "Sync specs",
-          "Archive change",
-        ].includes(name),
-      );
+    for (const name of names) {
+      const core = [
+        "Propose change",
+        "Explore ideas",
+        "Apply tasks",
+        "Update change",
+        "Sync specs",
+        "Archive change",
+      ].includes(name);
+      assert.equal(await dialog.getByRole("checkbox", { name, exact: true }).isChecked(), core);
+      assert.equal(await dialog.getByRole("checkbox", { name, exact: true }).isDisabled(), core);
+    }
     const apply = dialog.getByRole("button", { name: "Apply", exact: true });
     assert.equal(await apply.isDisabled(), true);
     const sync = dialog.getByRole("checkbox", { name: "Sync specs", exact: true });
     assert.equal(await sync.isDisabled(), true);
-    assert.equal(await sync.getAttribute("title"), "Required by Archive");
+    assert.equal(await sync.getAttribute("title"), "Sync change artefacts with specs");
     assert.equal(
       await dialog
         .getByRole("checkbox", { name: "Fast-forward", exact: true })
@@ -2367,13 +2375,10 @@ test("Settings workflow checkboxes save profiles, force Sync specs and refresh a
         .locator(".workflow-picker")
         .evaluate((n) => getComputedStyle(n).gridTemplateColumns.split(" ").length > 1),
     );
-    await dialog.getByRole("checkbox", { name: "Archive change", exact: true }).uncheck();
-    assert.equal(await sync.isDisabled(), false);
-    assert.equal(await sync.isChecked(), true);
     await dialog.getByRole("checkbox", { name: "Bulk archive", exact: true }).check();
     assert.equal(await sync.isDisabled(), true);
+    assert.equal(await sync.isChecked(), true);
     await dialog.getByRole("checkbox", { name: "Bulk archive", exact: true }).uncheck();
-    await dialog.getByRole("checkbox", { name: "Archive change", exact: true }).check();
     assert.equal(await apply.isDisabled(), true, "set comparison ignores click order");
     await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).check();
     await page.evaluate(() => __holdWorkflowWrites());
@@ -2402,6 +2407,72 @@ test("Settings workflow checkboxes save profiles, force Sync specs and refresh a
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path === "/settings/workflows").length),
       1,
+    );
+  });
+});
+
+test("Settings drafts locked core against the actual external custom profile without writing on open", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await page.waitForFunction(
+      () => __completed.includes("/project/skills") && __completed.includes("/summaries"),
+    );
+    await page.evaluate(() => {
+      __profile({ name: "custom", workflows: ["ff"] });
+      __skills(["openspec-ff-change"]);
+      __stage("second-change", "planning");
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(
+      () => __completed.filter((p) => p === "/project/skills").length === 2,
+    );
+    const card = panel.locator(".change-card").filter({ hasText: "second-change" });
+    assert.deepEqual(await card.locator(".workflow-main:visible").allTextContents(), [
+      "Fast-forward",
+    ]);
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+    await page.waitForFunction(() => __completed.includes("/settings/telemetry"));
+    for (const name of [
+      "Propose change",
+      "Explore ideas",
+      "Apply tasks",
+      "Update change",
+      "Sync specs",
+      "Archive change",
+    ]) {
+      const checkbox = dialog.getByRole("checkbox", { name, exact: true });
+      assert.equal(await checkbox.isChecked(), true, name);
+      assert.equal(await checkbox.isDisabled(), true, name);
+    }
+    assert.equal(
+      await dialog.getByRole("checkbox", { name: "Fast-forward", exact: true }).isChecked(),
+      true,
+    );
+    assert.equal(
+      await dialog.getByRole("button", { name: "Apply", exact: true }).isEnabled(),
+      true,
+    );
+    await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+    assert.deepEqual(await card.locator(".workflow-main:visible").allTextContents(), [
+      "Fast-forward",
+    ]);
+    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    await page.waitForFunction(() => __completed.includes("/project/skills-check"));
+    assert.equal(
+      await panel.locator(".project-notices").getByRole("alert").count(),
+      0,
+      "Project compares installed skills with the actual custom profile, not the Settings draft",
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/settings/workflows").length),
+      0,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      2,
     );
   });
 });
@@ -2960,6 +3031,249 @@ test("held workflow completions do not reconcile into a replacement context", as
   }
 });
 
+test("failed fresh skills reads never report Apply or Sync success or retry a lost mutation", async (t) => {
+  for (const operation of ["apply", "sync"])
+    for (const mode of ["success", "lost"])
+      await t.test(`${operation} ${mode}`, async () =>
+        withPanel(async (browser, url) => {
+          const page = await browser.newPage();
+          await page.goto(url);
+          const panel = page.frameLocator("iframe");
+          await page.waitForFunction(
+            () => __completed.includes("/project/skills") && __completed.includes("/summaries"),
+          );
+          await page.evaluate(() => {
+            __profile({
+              name: "core",
+              workflows: ["propose", "explore", "apply", "update", "sync", "archive"],
+            });
+            __skillsCheck({ projectFiles: 2, global: false });
+          });
+          await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+          await page.waitForFunction(
+            () => __completed.filter((p) => p === "/project/skills").length === 2,
+          );
+          if (operation === "apply") {
+            await panel.getByRole("button", { name: "Settings", exact: true }).click();
+            const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+            await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).check();
+            await page.evaluate((mode) => {
+              __workflowWriteMode(mode);
+              __skillsFailure(true);
+            }, mode);
+            const apply = dialog.getByRole("button", { name: "Apply", exact: true });
+            await apply.click();
+            await apply.locator(':scope[aria-busy="false"]').waitFor();
+          } else {
+            await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+            await page.waitForFunction(() => __completed.includes("/project/skills-check"));
+            await page.evaluate((mode) => {
+              __workflowWriteMode(mode);
+              __skillsFailure(true);
+            }, mode);
+            await panel
+              .locator(".project-notices")
+              .getByRole("button", { name: "Sync", exact: true })
+              .click();
+          }
+          await page.waitForFunction(
+            () => __completed.filter((p) => p === "/project/skills").length === 3,
+          );
+          await page.waitForFunction(() =>
+            __requests.some(
+              (r) =>
+                r.path === "toast" &&
+                r.body.kind === "error" &&
+                r.body.message.includes("Skills read failed"),
+            ),
+          );
+          assert.equal(
+            await page.evaluate(() =>
+              __requests.some((r) => r.path === "toast" && r.body.kind === "success"),
+            ),
+            false,
+          );
+          assert.equal(
+            await page.evaluate(
+              (operation) =>
+                __requests.filter(
+                  (r) =>
+                    r.path === (operation === "apply" ? "/settings/workflows" : "/project/sync"),
+                ).length,
+              operation,
+            ),
+            1,
+          );
+          assert.equal(
+            await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+            2,
+          );
+          assert.equal(
+            await page.evaluate(() => __requests.filter((r) => r.path === "/setup").length),
+            0,
+          );
+        }),
+      );
+});
+
+test("Project Sync remains available for zero and partial expected skills despite an empty dry run", async (t) => {
+  for (const partial of [false, true])
+    await t.test(partial ? "partial" : "none", async () =>
+      withPanel(async (browser, url) => {
+        const page = await browser.newPage();
+        await page.goto(url);
+        const panel = page.frameLocator("iframe");
+        await page.waitForFunction(
+          () => __completed.includes("/project/skills") && __completed.includes("/summaries"),
+        );
+        await page.evaluate((partial) => {
+          __profile({
+            name: "custom",
+            workflows: ["propose", "explore", "apply", "update", "sync", "archive", "verify"],
+          });
+          __skills(
+            partial
+              ? [
+                  "openspec-propose",
+                  "openspec-explore",
+                  "openspec-apply-change",
+                  "openspec-update-change",
+                  "openspec-sync-specs",
+                  "openspec-archive-change",
+                ]
+              : [],
+          );
+          __skillsLocation(partial ? "project" : "none");
+          __skillsCheck({ projectFiles: 0, global: false });
+        }, partial);
+        await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.waitForFunction(
+          () => __completed.filter((p) => p === "/project/skills").length === 2,
+        );
+        await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+        await page.waitForFunction(
+          () =>
+            __completed.includes("/project/skills-check") &&
+            __completed.includes("/project/config/document"),
+        );
+        assert.equal(
+          await panel
+            .locator(".project-notices")
+            .getByRole("button", { name: "Sync", exact: true })
+            .count(),
+          1,
+        );
+        assert.match(await panel.locator(".project-notices").innerText(), /openspec-verify-change/);
+        assert.doesNotMatch(
+          await panel.locator(".project-notices").innerText(),
+          /Settings.*set up/i,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/setup").length),
+          0,
+        );
+        assert.equal(
+          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+          2,
+        );
+      }),
+    );
+});
+
+test("Apply and Sync report missing or unverified skills without success or init repair", async (t) => {
+  for (const operation of ["apply", "sync"])
+    for (const mode of ["missing", "unverified"])
+      await t.test(`${operation} ${mode}`, async () =>
+        withPanel(async (browser, url) => {
+          const page = await browser.newPage();
+          await page.goto(url);
+          const panel = page.frameLocator("iframe");
+          await page.waitForFunction(
+            () => __completed.includes("/project/skills") && __completed.includes("/summaries"),
+          );
+          await page.evaluate((mode) => {
+            __profile({
+              name: "core",
+              workflows: ["propose", "explore", "apply", "update", "sync", "archive"],
+            });
+            __skills([]);
+            __skillsLocation("none");
+            __skillsCheck({ projectFiles: 0, global: false });
+            __workflowWriteMode(mode);
+          }, mode);
+          await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+          await page.waitForFunction(
+            () => __completed.filter((p) => p === "/project/skills").length === 2,
+          );
+          if (operation === "apply") {
+            await panel.getByRole("button", { name: "Settings", exact: true }).click();
+            const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+            await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).check();
+            const apply = dialog.getByRole("button", { name: "Apply", exact: true });
+            await apply.click();
+            await apply.locator(':scope[aria-busy="false"]').waitFor();
+            await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+            await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+          } else {
+            await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+            await page.waitForFunction(() => __completed.includes("/project/skills-check"));
+            const sync = panel
+              .locator(".project-notices")
+              .getByRole("button", { name: "Sync", exact: true });
+            assert.equal(await sync.count(), 1);
+            await sync.click();
+            await page.waitForFunction(
+              () => __completed.filter((p) => p === "/project/skills").length === 3,
+            );
+            await sync.locator(":scope:not(:disabled)").waitFor();
+          }
+          await page.waitForFunction(() => __completed.includes("/project/skills-check"));
+          const feedback = await page.evaluate(() => __requests.filter((r) => r.path === "toast"));
+          const message =
+            mode === "missing" ? "no tools or skills are configured" : "Verification read failed";
+          assert.equal(
+            feedback.some((r) => r.body.message.includes(message)),
+            true,
+          );
+          if (operation === "apply")
+            assert.equal(
+              feedback.some((r) => /Workflows saved/.test(r.body.message)),
+              true,
+            );
+          assert.equal(
+            feedback.some((r) => r.body.kind === "success"),
+            false,
+          );
+          assert.equal(
+            await panel
+              .locator(".project-notices")
+              .getByRole("button", { name: "Sync", exact: true })
+              .count(),
+            1,
+          );
+          assert.equal(
+            await page.evaluate(() => __requests.filter((r) => r.path === "/setup").length),
+            0,
+          );
+          assert.equal(
+            await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+            2,
+          );
+          assert.equal(
+            await page.evaluate(
+              (operation) =>
+                __requests.filter(
+                  (r) =>
+                    r.path === (operation === "apply" ? "/settings/workflows" : "/project/sync"),
+                ).length,
+              operation,
+            ),
+            1,
+          );
+        }),
+      );
+});
+
 test("Project sync alerts use location wording, retain reads and reconcile Sync without a listing", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
@@ -3103,7 +3417,7 @@ test("Project skills check failures retain properties and Sync success refreshes
   });
 });
 
-test("Settings sets up cloned roots without skills and rereads skills without a board load", async () => {
+test("Settings never offers setup for existing roots with zero or partial skills", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -3119,36 +3433,32 @@ test("Settings sets up cloned roots without skills and rereads skills without a 
     await page.waitForFunction(
       () => __completed.filter((p) => p === "/project/skills").length === 2,
     );
-    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
-    await panel
-      .locator(".project-notices")
-      .getByText(/Settings.*set up/i)
-      .waitFor();
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
     assert.equal(
-      await panel
-        .locator(".project-notices")
-        .getByRole("button", { name: "Sync", exact: true })
-        .count(),
+      await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).count(),
       0,
     );
-    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
-    await panel.getByRole("button", { name: "Settings", exact: true }).click();
-    await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).click();
-    const setup = panel.getByRole("dialog", { name: "Set up OpenSpec?", exact: true });
-    assert.match(await setup.innerText(), /saved workflows/);
-    assert.match(await setup.innerText(), /leaves.*openspec.*unchanged/);
-    await setup.getByRole("button", { name: "Set up", exact: true }).click();
+    await panel.getByRole("button", { name: "Close settings", exact: true }).click();
+    await page.evaluate(() => {
+      __skills(["openspec-propose"]);
+      __skillsLocation("project");
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await page.waitForFunction(
       () => __completed.filter((p) => p === "/project/skills").length === 3,
     );
-    assert.equal(
-      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-      2,
-    );
     await panel.getByRole("button", { name: "Settings", exact: true }).click();
     assert.equal(
-      await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).isVisible(),
-      false,
+      await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/setup").length),
+      0,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      3,
     );
   });
 });
@@ -13039,6 +13349,50 @@ test("a missing OpenSpec root returns retained Project and Change views to the s
   });
 });
 
+test("setup refuses a root that appears before confirmation without retrying init", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __noRoot();
+      __directory("/empty");
+    });
+    await panel.getByRole("alert").filter({ hasText: "OpenSpec is not set up" }).waitFor();
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).click();
+    await page.evaluate(() => __rootAppeared());
+    const dialog = panel.getByRole("dialog", { name: "Set up OpenSpec?", exact: true });
+    await dialog.getByRole("button", { name: "Set up", exact: true }).click();
+    await page.waitForFunction(() =>
+      __requests.some(
+        (r) => r.path === "toast" && r.body.message === "An openspec path already exists.",
+      ),
+    );
+    assert.equal(await dialog.isVisible(), true);
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/setup").length),
+      1,
+    );
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForFunction(() => __completed.filter((p) => p === "/changes").length === 3);
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    assert.equal(
+      await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).count(),
+      0,
+    );
+    await panel.getByRole("button", { name: "Close settings", exact: true }).click();
+    await page.evaluate(() => __directory(null));
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    assert.equal(
+      await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).count(),
+      0,
+    );
+  });
+});
+
 test("setup confirms, reconciles an unknown outcome once and accepts synced core skills", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
@@ -14127,6 +14481,7 @@ test("Project alone shows native skills guidance without per-button warnings", a
         "openspec-explore",
         "openspec-apply-change",
         "openspec-update-change",
+        "openspec-sync-specs",
         "openspec-verify-change",
         "openspec-archive-change",
       ]);

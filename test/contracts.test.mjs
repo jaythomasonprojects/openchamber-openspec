@@ -179,10 +179,20 @@ test("workflow settings and skills sync contracts reject malformed used fields",
   await assert.rejects(client.settingsConfig(scope.directory), { code: "BAD_SERVICE_DATA" });
   value = { saved: true, update: { status: "updated", message: null } };
   assert.deepEqual(await client.workflows(scope.directory, ["verify"], scope), value);
+  for (const status of ["missing", "unverified"]) {
+    value = { saved: true, update: { status, message: "Skills could not be verified." } };
+    assert.deepEqual(await client.workflows(scope.directory, ["verify"], scope), value);
+    value = value.update;
+    assert.deepEqual(await client.sync(scope), value);
+  }
+  value = { saved: true, update: { status: "updated", message: null } };
   for (const update of [
     { status: "failed", message: 1 },
     { status: [], message: null },
     { status: "failed", message: null },
+    { status: "missing", message: null },
+    { status: "unverified", message: 2 },
+    { status: "updated", message: "unexpected" },
   ]) {
     value.update = update;
     await assert.rejects(client.workflows(scope.directory, ["verify"], scope), {
@@ -193,9 +203,11 @@ test("workflow settings and skills sync contracts reject malformed used fields",
   assert.deepEqual(await client.skillsCheck(scope), value);
   value.projectFiles = -1;
   await assert.rejects(client.skillsCheck(scope), { code: "BAD_SERVICE_DATA" });
-  value = { updated: true };
-  await client.sync(scope);
-  value.updated = "true";
+  value = { status: "updated", message: null };
+  assert.deepEqual(await client.sync(scope), value);
+  value.status = "unexpected";
+  await assert.rejects(client.sync(scope), { outcome: "unknown" });
+  value = { status: "skipped", message: null };
   await assert.rejects(client.sync(scope), { outcome: "unknown" });
 });
 
