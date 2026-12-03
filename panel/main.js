@@ -10022,6 +10022,9 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const telemetryRoot = document.createElement("div");
     tooltipRoot.querySelector("button").setAttribute("aria-label", "Tooltips");
     let telemetry = true;
+    let telemetryReady = false;
+    let telemetryGeneration = 0;
+    let telemetryMutation = null;
     let directory = null;
     let generation = 0;
     let profileGeneration = 0;
@@ -10030,6 +10033,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let selectedWorkflows = /* @__PURE__ */ new Set();
     let profileReady = false;
     let applying = false;
+    let workflowFailure = null;
     const workflowSection = document.createElement("section");
     workflowSection.className = "settings-workflows section-stack";
     const workflowTitle = document.createElement("h3");
@@ -10095,14 +10099,24 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const changed = savedWorkflows.length !== selectedWorkflows.size || savedWorkflows.some((workflow) => !selectedWorkflows.has(workflow));
       apply3.update({ disabled: !profileReady || applying || !changed, loading: applying });
     }
-    function acceptProfile(value) {
-      telemetry = value.enabled;
-      telemetrySwitch.update({ checked: value.enabled, disabled: false });
+    function acceptProfile(value, telemetryRead) {
+      if (telemetryRead === telemetryGeneration) {
+        telemetryGeneration++;
+        telemetry = value.enabled;
+        telemetryReady = true;
+        paintTelemetry();
+      }
       profileReady = value.profile !== null;
       selectedWorkflows = new Set(value.profile?.workflows ?? []);
       if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
         selectedWorkflows.add("sync");
       savedWorkflows = [...selectedWorkflows];
+      if (workflowFailure?.directory === directory && workflowFailure.scope === scope) {
+        const submitted = workflowFailure.workflows;
+        if (savedWorkflows.length !== submitted.length || savedWorkflows.some((workflow) => !submitted.includes(workflow)))
+          selectedWorkflows = new Set(submitted);
+        if (profileReady) workflowFailure = null;
+      }
       paintWorkflows();
       if (!profileReady) notify("error", "The OpenSpec workflow profile is unavailable.");
     }
@@ -10113,6 +10127,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const submitted = [...selectedWorkflows];
       const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
       applying = true;
+      workflowFailure = null;
       paintWorkflows();
       try {
         const result = await client.workflows(capturedDirectory, submitted, capturedScope);
@@ -10123,26 +10138,30 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
         profileReady = false;
         await callbacks.skillsChanged(capturedScope);
+        if (!current()) return;
         const observation = ++profileGeneration;
+        const telemetryRead = telemetryGeneration;
         const observed = await client.settingsConfig(capturedDirectory);
-        if (current() && observation === profileGeneration) acceptProfile(observed);
+        if (current() && observation === profileGeneration) acceptProfile(observed, telemetryRead);
       } catch (caught) {
         if (!current()) return;
+        workflowFailure = {
+          directory: capturedDirectory,
+          scope: capturedScope,
+          workflows: submitted
+        };
+        selectedWorkflows = new Set(submitted);
         if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
           profileReady = false;
-          selectedWorkflows = new Set(submitted);
+          notify("error", `Workflow save outcome is uncertain. ${caught.message}`);
           try {
             await callbacks.skillsChanged(capturedScope);
+            if (!current()) return;
             const observation = ++profileGeneration;
+            const telemetryRead = telemetryGeneration;
             const observed = await client.settingsConfig(capturedDirectory);
             if (!current() || observation !== profileGeneration) return;
-            acceptProfile(observed);
-            const confirmed = savedWorkflows.length === submitted.length && savedWorkflows.every((workflow) => submitted.includes(workflow));
-            if (!confirmed) selectedWorkflows = new Set(submitted);
-            notify(
-              confirmed ? "info" : "error",
-              confirmed ? `The current workflow profile was read after an uncertain save. ${caught.message}` : `Workflow save was not confirmed. Your selection was kept. ${caught.message}`
-            );
+            acceptProfile(observed, telemetryRead);
           } catch {
             if (current())
               notify(
@@ -10151,7 +10170,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
               );
           }
         } else {
-          selectedWorkflows = new Set(submitted);
           notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
         }
       } finally {
@@ -10159,37 +10177,49 @@ Check archival prerequisites, including verification and spec synchronisation; d
         if (!disposed) paintWorkflows();
       }
     }
+    function paintTelemetry() {
+      telemetrySwitch.update({
+        checked: telemetryMutation?.value ?? telemetry,
+        disabled: !!telemetryMutation || !telemetryReady
+      });
+    }
     const telemetrySwitch = mountSwitch(telemetryRoot, {
       label: "OpenSpec telemetry",
       description: "Send anonymous usage data to the OpenSpec maintainers. Environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off.",
       checked: true,
       disabled: true,
       onChange: (enabled2) => {
-        if (!directory) return;
+        if (!directory || telemetryMutation || !telemetryReady) return;
         const captured = directory;
-        const started = generation;
-        const previous = telemetry;
-        let observed = true;
-        telemetry = enabled2;
-        telemetrySwitch.update({ checked: enabled2, disabled: true });
+        const mutation = { value: enabled2 };
+        const current = () => !disposed && directory === captured;
+        telemetryGeneration++;
+        telemetryMutation = mutation;
+        paintTelemetry();
         void client.telemetry(captured, enabled2).then(
           (value) => {
-            if (started !== generation) return;
+            if (telemetryMutation === mutation) telemetryMutation = null;
+            if (!current()) return;
+            telemetryGeneration++;
             telemetry = value;
+            telemetryReady = true;
             notify("success", "Telemetry setting saved.");
           },
           async (caught) => {
-            if (started !== generation) return;
+            if (telemetryMutation === mutation) telemetryMutation = null;
+            if (!current()) return;
+            const observation = ++telemetryGeneration;
             if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
-              observed = false;
+              telemetryReady = false;
+              paintTelemetry();
               try {
                 const value = await client.telemetry(captured);
-                if (started !== generation) return;
+                if (!current() || observation !== telemetryGeneration) return;
                 telemetry = value;
-                observed = true;
+                telemetryReady = true;
                 notify("info", "The current telemetry setting was read after an uncertain save.");
               } catch {
-                if (started === generation)
+                if (current() && observation === telemetryGeneration)
                   notify(
                     "error",
                     "Outcome is unresolved; telemetry could not be observed. Reopen settings to read it before another attempt."
@@ -10197,15 +10227,15 @@ Check archival prerequisites, including verification and spec synchronisation; d
               }
               return;
             }
-            telemetry = previous;
+            telemetryReady = true;
             notify(
               "error",
               caught instanceof Error ? caught.message : "Telemetry could not be saved."
             );
           }
         ).finally(() => {
-          if (started === generation)
-            telemetrySwitch.update({ checked: telemetry, disabled: !observed });
+          if (telemetryMutation === mutation) telemetryMutation = null;
+          if (!disposed) paintTelemetry();
         });
       }
     });
@@ -10287,11 +10317,13 @@ Check archival prerequisites, including verification and spec synchronisation; d
     function read() {
       const started = ++generation;
       const profileRead = ++profileGeneration;
+      const telemetryRead = telemetryGeneration;
       alert.update(null);
       cli.update({
         value: directory ? "Loading version\u2026" : "Select a project to read OpenSpec settings."
       });
-      telemetrySwitch.update({ disabled: true });
+      telemetryReady = false;
+      paintTelemetry();
       profileReady = false;
       paintWorkflows();
       if (!directory) return;
@@ -10299,7 +10331,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       void client.settingsConfig(captured).then(
         (value) => {
           if (started !== generation || profileRead !== profileGeneration) return;
-          acceptProfile(value);
+          acceptProfile(value, telemetryRead);
         },
         (caught) => {
           if (started === generation && profileRead === profileGeneration)
@@ -10336,9 +10368,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
       update(next, setupAvailable, nextScope) {
         canSetup = !!next && setupAvailable;
         project.hidden = !canSetup;
+        if (directory !== next || scope !== nextScope) workflowFailure = null;
         scope = nextScope;
         if (directory !== next) {
           directory = next;
+          telemetryGeneration++;
           generation++;
           if (dialog.open) read();
         }

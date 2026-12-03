@@ -150,6 +150,15 @@ function hostHtml(status = false) {
     let checkFailure = false;
     let writeMode = "";
     let holdWorkflowWrites = false;
+    let holdSkillsReads = false;
+    const pendingSkillsReads = [];
+    window.__holdSkillsReads = () => { holdSkillsReads = true; };
+    window.__releaseOneSkillsRead = index => pendingSkillsReads.splice(index, 1)[0]?.();
+    window.__releaseSkillsReads = () => { holdSkillsReads = false; pendingSkillsReads.splice(0).forEach(finish => finish()); };
+    let holdTelemetryWrites = false;
+    const pendingTelemetryWrites = [];
+    window.__holdTelemetryWrites = () => { holdTelemetryWrites = true; };
+    window.__releaseTelemetryWrites = () => { holdTelemetryWrites = false; pendingTelemetryWrites.splice(0).forEach(finish => finish()); };
     const pendingWorkflowWrites = [];
     window.__skillsCheck = value => { skillsCheck = value; };
     window.__checkFailure = value => { checkFailure = value; };
@@ -421,7 +430,12 @@ function hostHtml(status = false) {
         if (body.expectedPlanning && body.expectedPlanning !== currentPlanning) {
           send({error:{code:"PLANNING_CHANGED",message:"Planning target changed. Refresh to establish the new scope."}},409); return;
         }
-        if (path === "/project/skills") { send({ location: skillsLocation, skills, profile }); return; }
+        if (path === "/project/skills") {
+          const value = {location: skillsLocation, skills, profile};
+          const finish = () => send(value);
+          if (holdSkillsReads) pendingSkillsReads.push(finish); else finish();
+          return;
+        }
         if (path === "/project/skills-check") {
           if (checkFailure) send({error: {code: "BAD_CLI_OUTPUT", message: "Skills check failed"}}, 502);
           else send(skillsCheck);
@@ -497,9 +511,15 @@ function hostHtml(status = false) {
         }
         if (path === "/settings/telemetry") {
           if (typeof body.enabled === "boolean") {
-            if (telemetryFailure) { telemetryFailure = false; send({ error: { code: "CLI_UNAVAILABLE", message: "Telemetry write failed" } }, 503); return; }
-            telemetry = body.enabled;
-            if (unknownTelemetry) { unknownTelemetry = false; send({error:{code:"MUTATION_UNKNOWN",message:"Lost telemetry reply",outcome:"unknown"}},503); return; }
+            const finish = () => {
+              if (telemetryFailure) { telemetryFailure = false; send({ error: { code: "CLI_UNAVAILABLE", message: "Telemetry write failed" } }, 503); return; }
+              telemetry = body.enabled;
+              if (unknownTelemetry) { unknownTelemetry = false; send({error:{code:"MUTATION_UNKNOWN",message:"Lost telemetry reply",outcome:"unknown"}},503); return; }
+              if (settingsReadFailure) send({error:{code:"CLI_UNAVAILABLE",message:"Settings read unavailable"}},503);
+              else send({enabled: telemetry, profile: profile ?? coreProfile});
+            };
+            if (holdTelemetryWrites) pendingTelemetryWrites.push(finish); else finish();
+            return;
           }
           const value = { enabled: telemetry, profile: profile ?? coreProfile };
           const finish = () => settingsReadFailure ? send({error:{code:"CLI_UNAVAILABLE",message:"Settings read unavailable"}},503) : send(value);
@@ -2470,6 +2490,237 @@ test("Apply reconciles actual service-shaped profile write failures without disc
       assert.equal(
         await page.evaluate(
           () => __requests.filter((r) => r.path === "/settings/workflows").length,
+        ),
+        1,
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        1,
+      );
+    });
+  }
+});
+
+test("a replacement context keeps its profile read when old skills reconciliation finishes", async () => {
+  for (const mode of ["success", "first-write-failed"]) {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await page.waitForFunction(() =>
+        ["/summaries", "/project/skills"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      await panel.getByRole("button", { name: "Settings", exact: true }).click();
+      const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+      await page.waitForFunction(() =>
+        ["/settings/telemetry", "/settings/version"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).check();
+      await page.evaluate((mode) => {
+        __workflowWriteMode(mode);
+        __holdSkillsReads();
+      }, mode);
+      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(
+        () => __requests.filter((r) => r.path === "/project/skills").length === 2,
+      );
+      await page.evaluate(() => {
+        __holdSettingsReads();
+        __directory("/replacement");
+      });
+      await page.waitForFunction(
+        () =>
+          __requests.filter((r) => r.path === "/settings/telemetry").length === 2 &&
+          __requests.filter((r) => r.path === "/settings/version").length === 2 &&
+          __requests.some(
+            (r) => r.path === "/project/skills" && r.body.directory === "/replacement",
+          ),
+      );
+      await page.evaluate(() => __releaseOneSkillsRead(0));
+      await page.waitForFunction(
+        () =>
+          __requests.filter((r) => r.path === "/settings/telemetry").length === 3 ||
+          document
+            .querySelector("iframe")
+            .contentDocument.querySelector(".settings-workflows button[aria-busy='false']"),
+      );
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/settings/telemetry").length,
+        ),
+        2,
+        mode,
+      );
+      await page.evaluate(() => {
+        __releaseSettingsReads();
+        __releaseSkillsReads();
+      });
+      const verify = dialog.getByRole("checkbox", { name: "Verify change", exact: true });
+      await verify.locator(":scope:not(:disabled)").waitFor();
+      assert.equal(await verify.isChecked(), mode === "success");
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/settings/workflows").length,
+        ),
+        1,
+      );
+    });
+  }
+});
+
+test("a newer profile observation retains a failed mutation's draft and original error", async () => {
+  for (const mode of ["first-write-failed", "second-write-failed"]) {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await page.waitForFunction(() =>
+        ["/summaries", "/project/skills"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      await panel.getByRole("button", { name: "Settings", exact: true }).click();
+      const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+      await page.waitForFunction(() =>
+        ["/settings/telemetry", "/settings/version"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).check();
+      await page.evaluate((mode) => {
+        __workflowWriteMode(mode);
+        __holdSettingsReads();
+      }, mode);
+      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(
+        () => __requests.filter((r) => r.path === "/settings/telemetry").length === 2,
+      );
+      await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+      await panel.getByRole("button", { name: "Settings", exact: true }).click();
+      await page.waitForFunction(
+        () =>
+          __requests.filter((r) => r.path === "/settings/telemetry").length === 3 &&
+          __requests.filter((r) => r.path === "/settings/version").length === 2,
+      );
+      await page.evaluate(() => __releaseOneSettingsRead(1));
+      await page.waitForFunction(
+        () => __completed.filter((p) => p === "/settings/telemetry").length === 2,
+      );
+      assert.equal(
+        await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).isChecked(),
+        true,
+        mode,
+      );
+      await page.evaluate(() => {
+        __releaseOneSettingsRead(1);
+        __releaseOneSettingsRead(0);
+      });
+      await dialog
+        .getByRole("button", { name: "Apply", exact: true })
+        .locator(':scope[aria-busy="false"]')
+        .waitFor();
+      assert.equal(
+        await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).isChecked(),
+        true,
+      );
+      assert.equal(
+        await dialog.getByRole("button", { name: "Apply", exact: true }).isEnabled(),
+        true,
+      );
+      const message =
+        mode === "first-write-failed" ? "Cannot write workflows" : "Cannot write profile";
+      assert.equal(
+        await page.evaluate(
+          (message) =>
+            __requests.some((r) => r.path === "toast" && r.body.message.includes(message)),
+          message,
+        ),
+        true,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "/settings/workflows").length,
+        ),
+        1,
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        1,
+      );
+    });
+  }
+});
+
+test("profile observations cannot release or overwrite an independent telemetry mutation", async () => {
+  for (const observation of ["during", "after", "reopen"]) {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await page.waitForFunction(() =>
+        ["/summaries", "/project/skills"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      await panel.getByRole("button", { name: "Settings", exact: true }).click();
+      const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
+      await page.waitForFunction(() =>
+        ["/settings/telemetry", "/settings/version"].every(
+          (path) => __completed.filter((p) => p === path).length === 1,
+        ),
+      );
+      const telemetry = dialog.getByRole("switch", { name: "OpenSpec telemetry", exact: true });
+      await page.evaluate(() => __holdTelemetryWrites());
+      await telemetry.click();
+      assert.equal(await telemetry.isChecked(), false);
+      assert.equal(await telemetry.isDisabled(), true);
+      if (observation === "reopen") {
+        await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+        await panel.getByRole("button", { name: "Settings", exact: true }).click();
+      } else {
+        await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).check();
+        if (observation === "after") await page.evaluate(() => __holdSettingsReads());
+        await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      }
+      await page.waitForFunction(
+        () =>
+          __requests.filter(
+            (r) => r.path === "/settings/telemetry" && typeof r.body.enabled !== "boolean",
+          ).length === 2,
+      );
+      if (observation !== "after") {
+        await page.waitForFunction(
+          () => __completed.filter((p) => p === "/settings/telemetry").length === 2,
+        );
+        assert.equal(await telemetry.isDisabled(), true, observation);
+        assert.equal(await telemetry.isChecked(), false, observation);
+        await telemetry.evaluate((node) => node.click());
+      }
+      await page.evaluate(() => __releaseTelemetryWrites());
+      await telemetry.locator(":scope:not(:disabled)").waitFor();
+      assert.equal(await telemetry.isChecked(), false);
+      if (observation === "after") {
+        await page.evaluate(() => __releaseSettingsReads());
+        await dialog
+          .getByRole("button", { name: "Apply", exact: true })
+          .locator(':scope[aria-busy="false"]')
+          .waitFor();
+        assert.equal(
+          await telemetry.isChecked(),
+          false,
+          "pre-write profile data must not replace the settled setting",
+        );
+      }
+      assert.equal(
+        await page.evaluate(
+          () =>
+            __requests.filter(
+              (r) => r.path === "/settings/telemetry" && typeof r.body.enabled === "boolean",
+            ).length,
         ),
         1,
       );

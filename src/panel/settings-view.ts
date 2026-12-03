@@ -89,6 +89,10 @@ export function mountSettings(
   const telemetryRoot = document.createElement("div");
   tooltipRoot.querySelector("button")!.setAttribute("aria-label", "Tooltips");
   let telemetry = true;
+  let telemetryReady = false;
+  let telemetryGeneration = 0;
+  // Profile reads share this value, but cannot settle an independent telemetry save.
+  let telemetryMutation: { value: boolean } | null = null;
   let directory: string | null = null;
   let generation = 0;
   let profileGeneration = 0;
@@ -97,6 +101,9 @@ export function mountSettings(
   let selectedWorkflows = new Set<string>();
   let profileReady = false;
   let applying = false;
+  // A newer read can win reconciliation without owning the failed save's submitted selection.
+  let workflowFailure: { directory: string; scope: Scope | null; workflows: string[] } | null =
+    null;
   const workflowSection = document.createElement("section");
   workflowSection.className = "settings-workflows section-stack";
   const workflowTitle = document.createElement("h3");
@@ -165,14 +172,30 @@ export function mountSettings(
       savedWorkflows.some((workflow) => !selectedWorkflows.has(workflow));
     apply.update({ disabled: !profileReady || applying || !changed, loading: applying });
   }
-  function acceptProfile(value: Awaited<ReturnType<Client["settingsConfig"]>>) {
-    telemetry = value.enabled;
-    telemetrySwitch.update({ checked: value.enabled, disabled: false });
+  function acceptProfile(
+    value: Awaited<ReturnType<Client["settingsConfig"]>>,
+    telemetryRead: number,
+  ) {
+    if (telemetryRead === telemetryGeneration) {
+      telemetryGeneration++;
+      telemetry = value.enabled;
+      telemetryReady = true;
+      paintTelemetry();
+    }
     profileReady = value.profile !== null;
     selectedWorkflows = new Set(value.profile?.workflows ?? []);
     if (selectedWorkflows.has("archive") || selectedWorkflows.has("bulk-archive"))
       selectedWorkflows.add("sync");
     savedWorkflows = [...selectedWorkflows];
+    if (workflowFailure?.directory === directory && workflowFailure.scope === scope) {
+      const submitted = workflowFailure.workflows;
+      if (
+        savedWorkflows.length !== submitted.length ||
+        savedWorkflows.some((workflow) => !submitted.includes(workflow))
+      )
+        selectedWorkflows = new Set(submitted);
+      if (profileReady) workflowFailure = null;
+    }
     paintWorkflows();
     if (!profileReady) notify("error", "The OpenSpec workflow profile is unavailable.");
   }
@@ -183,6 +206,7 @@ export function mountSettings(
     const submitted = [...selectedWorkflows];
     const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
     applying = true;
+    workflowFailure = null;
     paintWorkflows();
     try {
       const result = await client.workflows(capturedDirectory, submitted, capturedScope);
@@ -197,30 +221,30 @@ export function mountSettings(
       );
       profileReady = false;
       await callbacks.skillsChanged(capturedScope);
+      if (!current()) return;
       const observation = ++profileGeneration;
+      const telemetryRead = telemetryGeneration;
       const observed = await client.settingsConfig(capturedDirectory);
-      if (current() && observation === profileGeneration) acceptProfile(observed);
+      if (current() && observation === profileGeneration) acceptProfile(observed, telemetryRead);
     } catch (caught) {
       if (!current()) return;
+      workflowFailure = {
+        directory: capturedDirectory,
+        scope: capturedScope,
+        workflows: submitted,
+      };
+      selectedWorkflows = new Set(submitted);
       if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
         profileReady = false;
-        selectedWorkflows = new Set(submitted);
+        notify("error", `Workflow save outcome is uncertain. ${caught.message}`);
         try {
           await callbacks.skillsChanged(capturedScope);
+          if (!current()) return;
           const observation = ++profileGeneration;
+          const telemetryRead = telemetryGeneration;
           const observed = await client.settingsConfig(capturedDirectory);
           if (!current() || observation !== profileGeneration) return;
-          acceptProfile(observed);
-          const confirmed =
-            savedWorkflows.length === submitted.length &&
-            savedWorkflows.every((workflow) => submitted.includes(workflow));
-          if (!confirmed) selectedWorkflows = new Set(submitted);
-          notify(
-            confirmed ? "info" : "error",
-            confirmed
-              ? `The current workflow profile was read after an uncertain save. ${caught.message}`
-              : `Workflow save was not confirmed. Your selection was kept. ${caught.message}`,
-          );
+          acceptProfile(observed, telemetryRead);
         } catch {
           if (current())
             notify(
@@ -229,13 +253,18 @@ export function mountSettings(
             );
         }
       } else {
-        selectedWorkflows = new Set(submitted);
         notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
       }
     } finally {
       applying = false;
       if (!disposed) paintWorkflows();
     }
+  }
+  function paintTelemetry() {
+    telemetrySwitch.update({
+      checked: telemetryMutation?.value ?? telemetry,
+      disabled: !!telemetryMutation || !telemetryReady,
+    });
   }
   const telemetrySwitch = mountSwitch(telemetryRoot, {
     label: "OpenSpec telemetry",
@@ -244,33 +273,39 @@ export function mountSettings(
     checked: true,
     disabled: true,
     onChange: (enabled) => {
-      if (!directory) return;
+      if (!directory || telemetryMutation || !telemetryReady) return;
       const captured = directory;
-      const started = generation;
-      const previous = telemetry;
-      let observed = true;
-      telemetry = enabled;
-      telemetrySwitch.update({ checked: enabled, disabled: true });
+      const mutation = { value: enabled };
+      const current = () => !disposed && directory === captured;
+      telemetryGeneration++;
+      telemetryMutation = mutation;
+      paintTelemetry();
       void client
         .telemetry(captured, enabled)
         .then(
           (value) => {
-            if (started !== generation) return;
+            if (telemetryMutation === mutation) telemetryMutation = null;
+            if (!current()) return;
+            telemetryGeneration++;
             telemetry = value;
+            telemetryReady = true;
             notify("success", "Telemetry setting saved.");
           },
           async (caught: unknown) => {
-            if (started !== generation) return;
+            if (telemetryMutation === mutation) telemetryMutation = null;
+            if (!current()) return;
+            const observation = ++telemetryGeneration;
             if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
-              observed = false;
+              telemetryReady = false;
+              paintTelemetry();
               try {
                 const value = await client.telemetry(captured);
-                if (started !== generation) return;
+                if (!current() || observation !== telemetryGeneration) return;
                 telemetry = value;
-                observed = true;
+                telemetryReady = true;
                 notify("info", "The current telemetry setting was read after an uncertain save.");
               } catch {
-                if (started === generation)
+                if (current() && observation === telemetryGeneration)
                   notify(
                     "error",
                     "Outcome is unresolved; telemetry could not be observed. Reopen settings to read it before another attempt.",
@@ -278,7 +313,7 @@ export function mountSettings(
               }
               return;
             }
-            telemetry = previous;
+            telemetryReady = true;
             notify(
               "error",
               caught instanceof Error ? caught.message : "Telemetry could not be saved.",
@@ -286,8 +321,8 @@ export function mountSettings(
           },
         )
         .finally(() => {
-          if (started === generation)
-            telemetrySwitch.update({ checked: telemetry, disabled: !observed });
+          if (telemetryMutation === mutation) telemetryMutation = null;
+          if (!disposed) paintTelemetry();
         });
     },
   });
@@ -372,11 +407,13 @@ export function mountSettings(
   function read() {
     const started = ++generation;
     const profileRead = ++profileGeneration;
+    const telemetryRead = telemetryGeneration;
     alert.update(null);
     cli.update({
       value: directory ? "Loading version…" : "Select a project to read OpenSpec settings.",
     });
-    telemetrySwitch.update({ disabled: true });
+    telemetryReady = false;
+    paintTelemetry();
     profileReady = false;
     paintWorkflows();
     if (!directory) return;
@@ -384,7 +421,7 @@ export function mountSettings(
     void client.settingsConfig(captured).then(
       (value) => {
         if (started !== generation || profileRead !== profileGeneration) return;
-        acceptProfile(value);
+        acceptProfile(value, telemetryRead);
       },
       (caught: unknown) => {
         if (started === generation && profileRead === profileGeneration)
@@ -423,9 +460,11 @@ export function mountSettings(
     update(next: string | null, setupAvailable: boolean, nextScope: Scope | null) {
       canSetup = !!next && setupAvailable;
       project.hidden = !canSetup;
+      if (directory !== next || scope !== nextScope) workflowFailure = null;
       scope = nextScope;
       if (directory !== next) {
         directory = next;
+        telemetryGeneration++;
         generation++;
         if (dialog.open) read();
       }
