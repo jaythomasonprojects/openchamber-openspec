@@ -584,8 +584,13 @@ for (const shared of [false, true])
         await panelFrame.getByRole("button", { name: "Back to changes", exact: true }).click();
         await panelFrame.getByRole("button", { name: "Settings", exact: true }).click();
         const settings = panelFrame.getByRole("dialog", { name: "Settings", exact: true });
+        // Locked core stays checked while the fresh profile read is pending.
+        await settings
+          .getByRole("checkbox", { name: "Verify change", exact: true })
+          .locator(":scope:not(:disabled)")
+          .waitFor();
         const syncCheckbox = settings.getByRole("checkbox", { name: "Sync specs", exact: true });
-        await syncCheckbox.locator(":scope[aria-checked='true']").waitFor();
+        assert.equal(await syncCheckbox.getAttribute("aria-checked"), "true");
         assert.equal(await syncCheckbox.isDisabled(), true);
         assert.equal(
           await settings.getByRole("button", { name: "Set up OpenSpec", exact: true }).count(),
