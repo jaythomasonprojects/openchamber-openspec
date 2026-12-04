@@ -349,8 +349,22 @@
       }
       .field-group {
         display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+        align-items: start;
         gap: 8px;
         min-width: 0;
+      }
+      .workflow-picker {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+        gap: 8px;
+        min-width: 0;
+      }
+      .workflow-picker > div {
+        display: flex;
+      }
+      .settings-workflows p {
+        margin: 0;
       }
       /* Closed native dialogues retain their browser-owned visibility. */
       .section-stack:not(dialog),
@@ -772,7 +786,7 @@
         max-height: max(0px, calc(100dvh - var(--oc-keyboard, 0px) - 32px));
         overflow-y: auto;
       }
-      .settings-about h3 {
+      .settings-dialog h3 {
         font-size: inherit;
         margin: 0;
       }

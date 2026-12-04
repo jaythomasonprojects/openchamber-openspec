@@ -15,9 +15,18 @@ for all three would lose those distinctions.
   `7e018a3a3fcae80574578a749e5494b6aa56bf02`: receive the known initial reads before the baseline,
   await the applied theme, and retain the no-extra-request assertion. Do not implement it twice.
 - Keep the already-fixed Project-tab initial-read baseline separate from this guidance test.
-- Leave menu and historical setup causes unresolved until a failing sequence supplies evidence. This
-  report does not authorise implementation, native access, remote CI changes/reruns/pushes,
-  live-host operations or release publication.
+- Retain the two failed RC1 macOS attempts, the passing instrumented native comparison, bounded
+  Linux trials and clearly separated historical context in [evidence](README.md).
+- Preserve the later macOS Escape and Windows `ERR_NO_BUFFER_SPACE` evidence under this existing
+  investigation. Root causes and any corrective approach remain unproven; passing observations and
+  reviewed test corrections do not resolve those risks. Leave menu and historical setup causes
+  unresolved until a failing sequence supplies evidence.
+- Defer this bug from RC2 under the user's explicit scope exception and fix the flakiness before the
+  following release. Keep it unscheduled without assigning a future version. This is not bug
+  closure, a native pass or full native acceptance.
+- Park further experiments. This investigation does not authorise new product, test or CI changes,
+  native access, reruns, pushes or live-host operations. Final code and Docker approval and RC2
+  release authorisation were given separately, not by this bug.
 
 ## Capabilities
 

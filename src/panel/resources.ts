@@ -98,6 +98,12 @@ export function createResources(
     ): Read<T> {
       return read(scope, keyFor(scope, id, kind), load, retry);
     },
+    invalidateRetained(scope: Scope, kind: string, id = "") {
+      const key = keyFor(scope, id, kind);
+      const entry = cache.get(key);
+      if (entry) bytes -= entry.bytes;
+      cache.delete(key);
+    },
     taskState(scope: Scope, change: string): ReadState<Task[]> | null {
       const entry = cache.get(keyFor(scope, change, "tasks")) as Entry<Task[]> | undefined;
       return active(scope) && entry ? state(entry) : null;

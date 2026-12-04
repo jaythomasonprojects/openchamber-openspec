@@ -20,16 +20,19 @@ Requires:
    npm install --global @fission-ai/openspec@latest
    ```
 
-2. Run `openspec config profile` to keep the core workflows and add **Verify change**.
-3. Run `openspec init --tools opencode` in your project to set up OpenSpec and install its skills.
-4. In OpenChamber's **Settings > Extensions**, add
+2. In OpenChamber's **Settings > Extensions**, add
    `https://github.com/jaythomasonprojects/openchamber-openspec.git`.
-5. Choose **Allow and enable** if you trust the requested permissions:
+3. Choose **Allow and enable** if you trust the requested permissions:
    - `prompt`: prepare workflows in the current chat.
    - `sessions`: read session activity and start workflow sessions or worktrees.
    - `model`: generate goals and labels with your Small Model.
    - `service` (`exec: openspec`): run the CLI with your full user access.
-6. Open **OpenSpec** in the rail or under **Extension pages**.
+4. Open **OpenSpec** in the rail or under **Extension pages**.
+5. Open the board's **Settings**, choose your **Workflows** and click **Apply**. These apply to
+   every project on this OpenChamber server. Core workflows stay selected; add **Verify change** if
+   you want a verification step.
+6. Without an OpenSpec root, choose **Set up OpenSpec** in the same Settings dialog. For an existing
+   project, use **Sync** on the Project page instead.
 
 ## Making a change
 
@@ -38,11 +41,11 @@ Requires:
 3. Follow the change and its linked session activity on the board.
 4. Choose **Apply** to implement the plan. Using **New worktree**? Commit the change first. A new
    worktree only gets files already committed on your base branch.
-5. Once complete, choose **Verify** to check the implementation against the plan.
+5. Once complete, choose **Verify**, if enabled, to check the implementation against the plan.
 6. Choose **Archive** to finish the change.
 
-A workflow button prepares a draft in the current chat for you to send; from its arrow, click **New
-chat** and **New worktree** to start the workflow separately.
+A workflow button prepares a draft in the current chat for you to send. Its arrow offers **New
+chat**; **Apply** also offers **New worktree**.
 
 ## The tour
 
@@ -53,7 +56,10 @@ collapse stages, or use **Archive all** for completed changes. Use **Refresh** a
 with your Small Model.
 
 **Project page.** Select the caret beside the project name to see project-wide OpenSpec **Config**
-and **Specs**.
+and **Specs**. **Sync** runs `openspec update` for the saved workflows and verifies the installed
+skills. With no tools or skills configured, update cannot install missing skills: the panel reports
+that limitation and keeps the guidance, without initialising the existing root. Apply and Sync
+refresh skills without reloading the board; initial setup loads the new board.
 
 Having trouble?
 [Raise an issue](https://github.com/jaythomasonprojects/openchamber-openspec/issues).

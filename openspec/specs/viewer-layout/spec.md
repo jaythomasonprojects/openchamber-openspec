@@ -7,6 +7,30 @@ sit at the bottom left and actions sit at the bottom right wherever the user is.
 
 ## Requirements
 
+### Requirement: Field groups flow into columns
+
+Field groups in Change, Project, Settings and New change SHALL place their fields in as many equal
+columns as fit, each at least 260 CSS pixels wide, in reading order, and use one column when
+narrower. Each field SHALL keep its own label above its control, fields in a row SHALL align to the
+top, and columns and rows SHALL be 8 CSS pixels apart.
+
+#### Scenario: Wide Change view
+
+- **WHEN** Change is wider than two 260px columns plus their gap
+- **THEN** Goal and Labels sit side by side, top-aligned, each with its own label
+- **AND** a multi-line goal does not stretch Labels or move the artefact toolbar above the taller
+  field
+
+#### Scenario: Phone width
+
+- **WHEN** Change is 360px wide
+- **THEN** Goal and Labels stack in one column as before, without horizontal overflow
+
+#### Scenario: Dialogs at their default width
+
+- **WHEN** Settings About or New change opens at its default dialog width
+- **THEN** its fields stay in one column because two 260px columns do not fit
+
 ### Requirement: Hide the unfinished filter in 1.3.0
 
 For 1.3.0, the Board SHALL NOT mount the Filter button or an associated entry point. Search,
@@ -47,9 +71,9 @@ The bars SHALL fill the viewport width, and the content SHALL scroll without hor
 overflow. Opening a modal dialog SHALL dim the bars with the rest of the viewport.
 
 In Change, the order SHALL be title row, Goal, Labels, artefact tabs, then document/tasks content.
-In Project, the order SHALL be title row, optional notices, Planning root, Skills, artefact tabs,
-then document content. In both document views, only the title row and footer SHALL remain outside
-the shared scroller. Each toolbar SHALL follow the properties and stick to the scroller's top once
+In Project, the order SHALL be title row, optional notices, Planning root, artefact tabs, then
+document content. In both document views, only the title row and footer SHALL remain outside the
+shared scroller. Each toolbar SHALL follow the properties and stick to the scroller's top once
 reached, with an opaque panel background. The tablist SHALL be outside the document/tasks region
 carrying `role="tabpanel"` and its controlled id. Tabs and that panel SHALL retain their reciprocal
 ARIA links, keyboard focus and ordinary-render scroll retention.
@@ -283,8 +307,8 @@ field internals SHALL remain unchanged.
 
 #### Scenario: Compare property groups
 
-- **WHEN** Change shows Goal and Labels and Project shows Planning root and Skills
-- **THEN** both pairs have an 8px field gap and a 16px gap before their artefact toolbar
+- **WHEN** Change shows Goal and Labels and Project shows Planning root
+- **THEN** both groups have 8px field gaps and a 16px gap before their artefact toolbar
 - **AND** SDK spacing inside each field remains unchanged
 
 #### Scenario: Compare dialogue field groups
@@ -294,6 +318,16 @@ field internals SHALL remain unchanged.
 - **THEN** consecutive rows within each field group have an 8px gap
 - **AND** headings, groups and footer sections remain separated by 16px
 - **AND** SDK label/input spacing and descriptions remain unchanged
+
+#### Scenario: Distinguish Settings heading levels without extra gaps
+
+- **WHEN** Settings shows Extension, OpenSpec and About beneath its root title
+- **THEN** the root retains native dialog-title styling and the peer section headings use consistent
+  section styling rather than browser-default heading sizing or margins
+- **AND** section headings and following groups keep the shared 16px spacing without extra heading
+  gaps
+- **AND** field groups retain their 8px spacing and ordinary updates retain mounted controls and
+  focus
 
 #### Scenario: Show and hide a warning above fields
 

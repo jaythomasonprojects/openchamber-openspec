@@ -1,6 +1,6 @@
 import { mountButton, mountProgress, mountSearchField } from "@openchamber/sdk/ui";
 import type { DerivedChange } from "../model.js";
-import { stages } from "./workflow.js";
+import { stages, type Workflow } from "./workflow.js";
 import { mountPrimaryAction } from "./primary-action.js";
 import { mountHelpButton } from "./help-button.js";
 import { addButtonIcon } from "./button-icon.js";
@@ -42,7 +42,7 @@ export type BoardState = {
   collapsed?: CollapseState;
   archived?: BoardCard[];
   archiveError?: string | null;
-  skills?: string[] | null;
+  available?: ReadonlySet<Workflow> | null;
 };
 
 export function mountBoardView(
@@ -297,7 +297,7 @@ export function mountBoardView(
         disabled: item.unavailable,
         pending: item.pending,
         action: item.action,
-        skills: currentSkills,
+        available: currentAvailable,
       });
     entry.actionRoot.hidden = !!item.archived;
     entry.status.hidden = !item.stale && !item.unavailable;
@@ -307,7 +307,7 @@ export function mountBoardView(
       entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
     return entry.node;
   }
-  let currentSkills: string[] | null = null;
+  let currentAvailable: ReadonlySet<Workflow> | null = null;
   return {
     get scrollTop() {
       return body.scrollTop;
@@ -322,7 +322,7 @@ export function mountBoardView(
       projectName.textContent =
         state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
       projectRoot.hidden = !state.canCreate;
-      currentSkills = state.skills ?? null;
+      currentAvailable = state.available ?? null;
       newChange.update({ disabled: !state.canCreate });
       archive.update({ disabled: !state.canArchive, loading: state.archivePending });
       if (searchValue !== state.search) {

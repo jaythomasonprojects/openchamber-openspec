@@ -22,7 +22,8 @@ import { createCollapse, identityHash } from "./collapse.js";
 import { actionPrompt, changeItem, projectPrompt } from "./prompts.js";
 import {
   workflowDestinations,
-  workflows,
+  availableWorkflows,
+  stageWorkflows,
   type Workflow,
   type WorkflowIntent,
   type Destination,
@@ -106,6 +107,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let archiveRead = 0;
   let skills: Skills | null = null;
   let skillsError: string | null = null;
+  let skillsRead = 0;
   let planningRoot = "";
   let projectOpen = false;
   let projectSelection = 0;
@@ -167,6 +169,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     archiveError = null;
     archiveRead++;
     skills = null;
+    skillsRead++;
     skillsError = null;
     planningRoot = "";
     projectOpen = false;
@@ -427,18 +430,20 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   }
 
   async function readSkills(captured: Scope, originatingEpoch: number) {
+    const operation = ++skillsRead;
     try {
       const result = await client.skills(captured);
-      if (scope !== captured || epoch !== originatingEpoch) return;
+      if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
       skills = result;
       skillsError = null;
     } catch (caught) {
-      if (scope !== captured || epoch !== originatingEpoch) return;
+      if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
       skills = null;
       skillsError = caught instanceof Error ? caught.message : "Skills could not be read.";
       notify("error", `${skillsError} Use Refresh to try again.`);
     }
     render();
+    return skills;
   }
 
   async function readArchived(captured: Scope, originatingEpoch: number, refresh = false) {
@@ -557,7 +562,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       unavailableIds.has(change.id) ||
       !current ||
       current.stage !== change.stage ||
-      !workflows[current.stage].includes(workflow) ||
+      !stageWorkflows(current.stage, availableWorkflows(skills)).includes(workflow) ||
       !workflowDestinations(workflow).includes(destination)
     )
       return;
@@ -619,7 +624,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         ? launched || (projectOpen && projectSelection === opening)
         : !unavailableIds.has(target.change.id) &&
           changes.some(
-            (item) => item.id === target.change.id && item.stage === target.change.stage,
+            (item) =>
+              item.id === target.change.id &&
+              item.stage === target.change.stage &&
+              stageWorkflows(item.stage, availableWorkflows(skills)).includes(target.workflow),
           ));
     worktreePending.add(key);
     render();
@@ -1301,6 +1309,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
 
   const projectView = mountProjectView(appRoot, client, resources, {
     notify,
+    skillsChanged: refreshSkills,
     close: () => {
       projectOpen = false;
       projectSelection++;
@@ -1313,12 +1322,23 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       void host.openUrl(url).catch(() => {});
     },
   });
-  const settingsView = mountSettings(appRoot, host, client, { setup: () => setupView.open() });
+  async function refreshSkills(captured: Scope | null) {
+    if (!captured || scope !== captured) return;
+    projectView.skillsChanged();
+    const observed = await readSkills(captured, epoch);
+    if (scope === captured && !observed)
+      throw new Error(skillsError ?? "Installed skills could not be verified.");
+  }
+  const settingsView = mountSettings(appRoot, host, client, {
+    setup: () => setupView.open(),
+    skillsChanged: refreshSkills,
+  });
   const setupView = mountSetupDialog(appRoot, client, {
     notify,
     current: () => (canSetup ? directory : null),
     ready: (origin) => {
-      if (directory === origin) loadBoard(true);
+      if (directory !== origin) return;
+      loadBoard(true);
     },
   });
 
@@ -1368,7 +1388,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           originatingSessionGeneration,
         ),
     });
-    settingsView.update(directory, canSetup);
+    settingsView.update(directory, canSetup, scope);
     setupView.update();
     boardView.update({
       directory,
@@ -1427,7 +1447,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         action: () => {},
       })),
       archiveError,
-      skills: skills?.skills,
+      available: availableWorkflows(skills),
     });
     boardView.setVisible(!selectedChange && !projectOpen);
     detailView.update(
@@ -1446,7 +1466,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             refreshedAt:
               refreshedAt.get(`${selectedArchived ? "archived:" : ""}${selectedChange.id}`) ?? null,
             archived: selectedArchived,
-            skills: skills?.skills,
+            available: availableWorkflows(skills),
             activity: activity.forChange(selectedChange.id),
             openSession: (id) => void host.openSession(id).catch(() => {}),
             metadata: {

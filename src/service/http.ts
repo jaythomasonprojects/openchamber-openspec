@@ -112,6 +112,7 @@ export function createOpenSpecService(
         if (
           (args[0] === "new" && args[1] === "change") ||
           args[0] === "init" ||
+          (args[0] === "update" && !args.includes("--dry-run")) ||
           (args[0] === "config" && args[1] === "set")
         )
           beforeMutation();
@@ -225,20 +226,26 @@ export function createOpenSpecService(
         return { ok: true, value: { request: entry.request } };
       };
       const bridgeWork =
-        path === "/board-request" ||
-        path === "/board-request/claim" ||
-        path === "/board-request/cancel"
-          ? boardRequest()
-          : path === "/settings/notify"
-            ? settingsNotify()
-            : path === "/project/config" || path === "/project/config/document"
-              ? adapter.projectConfig(
-                  directory,
-                  root(),
-                  planning(),
-                  path === "/project/config/document",
-                )
-              : undefined;
+        path === "/settings/workflows"
+          ? adapter.workflows(directory, body.workflows, expectedRoot, expectedPlanning)
+          : path === "/project/skills-check"
+            ? adapter.skillsCheck(directory, root(), expectedPlanning)
+            : path === "/project/sync"
+              ? adapter.sync(directory, root(), expectedPlanning)
+              : path === "/board-request" ||
+                  path === "/board-request/claim" ||
+                  path === "/board-request/cancel"
+                ? boardRequest()
+                : path === "/settings/notify"
+                  ? settingsNotify()
+                  : path === "/project/config" || path === "/project/config/document"
+                    ? adapter.projectConfig(
+                        directory,
+                        root(),
+                        planning(),
+                        path === "/project/config/document",
+                      )
+                    : undefined;
       const extraWork =
         bridgeWork ??
         (path === "/archived"
@@ -266,7 +273,7 @@ export function createOpenSpecService(
                 : path === "/metadata/get"
                   ? adapter.getMetadata(directory, change(), root(), expectedPlanning)
                   : path === "/project/skills"
-                    ? adapter.skills(directory)
+                    ? adapter.skills(directory, expectedRoot)
                     : path === "/project/version"
                       ? adapter.version(directory, root(), expectedPlanning)
                       : path === "/specs"
@@ -279,7 +286,7 @@ export function createOpenSpecService(
                               expectedPlanning,
                             )
                           : path === "/setup"
-                            ? adapter.setup(directory)
+                            ? adapter.setup(directory, expectedRoot, expectedPlanning)
                             : path === "/settings/telemetry"
                               ? adapter.telemetry(directory, body.enabled)
                               : path === "/settings/version"

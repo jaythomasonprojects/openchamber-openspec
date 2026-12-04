@@ -93,6 +93,16 @@ field internals SHALL remain unchanged.
 - **AND** headings, groups and footer sections remain separated by 16px
 - **AND** SDK label/input spacing and descriptions remain unchanged
 
+#### Scenario: Distinguish Settings heading levels without extra gaps
+
+- **WHEN** Settings shows Extension, OpenSpec and About beneath its root title
+- **THEN** the root retains native dialog-title styling and the peer section headings use consistent
+  section styling rather than browser-default heading sizing or margins
+- **AND** section headings and following groups keep the shared 16px spacing without extra heading
+  gaps
+- **AND** field groups retain their 8px spacing and ordinary updates retain mounted controls and
+  focus
+
 #### Scenario: Show and hide a warning above fields
 
 - **WHEN** Project or Settings About shows a warning above a field group

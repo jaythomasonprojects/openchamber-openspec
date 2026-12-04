@@ -71,10 +71,11 @@ properties SHALL NOT trigger additional reads or change their disabled presentat
 
 ### Requirement: The Project top alert names missing workflows
 
-Project's shared optional top alert SHALL report the project's OpenSpec skills. With no OpenSpec
-skills found for the project or the server account, it SHALL direct the user to Settings to set up
-OpenSpec. When `openspec update` would change skills for the project or account, it SHALL say what
-Sync changes and offer a `Sync` button. Otherwise it SHALL be absent.
+Project's shared optional top alert SHALL report missing or out-of-date OpenSpec skills for a usable
+root and offer `Sync`, including when zero or only some expected skills are installed. It SHALL use
+the actual saved effective profile, not Settings' core-inclusive draft, and the CLI update check. An
+empty dry run SHALL NOT hide missing-skills guidance. With no missing skills or update changes, the
+skills alert SHALL be absent.
 
 #### Scenario: Core profile installed globally
 
@@ -95,8 +96,21 @@ Sync changes and offer a `Sync` button. Otherwise it SHALL be absent.
 
 #### Scenario: No skills found
 
-- **WHEN** no OpenSpec skills exist for the project or the server account
-- **THEN** the alert directs the user to Settings to set up OpenSpec and offers no Sync button
+- **WHEN** the project has a usable OpenSpec root but no OpenSpec skills exist for it or the account
+- **THEN** the alert reports missing skills and offers Sync, even if the dry run reports no changes
+- **AND** it does not direct the user to Settings setup or initialise the existing root
+
+#### Scenario: Only some expected skills are installed
+
+- **WHEN** the actual saved profile includes Verify but its skill is missing and other expected
+  skills are installed
+- **THEN** the alert reports the missing skill and offers Sync even if the dry run is empty
+
+#### Scenario: Update cannot install unconfigured skills
+
+- **WHEN** Sync cannot install the missing skills because no tools or skills are configured
+- **THEN** the alert keeps missing-skills guidance and Sync available and explains the limitation
+- **AND** the panel does not offer existing-root setup or run initialisation as a fallback
 
 ### Requirement: Project page reads load on open and are kept until refresh
 
@@ -130,15 +144,30 @@ control SHALL permit another read.
 ### Requirement: Sync updates the project's skills
 
 Activating `Sync` SHALL run `openspec update` in the project, disable Sync while pending, and report
-the outcome with a host-native toast. Success SHALL re-read the skills and Project's sync check
-without reloading the board listing. Failure SHALL keep the alert. A lost response SHALL be
-reconciled by re-reading, never by running Sync again.
+the outcome with a host-native toast. It SHALL freshly read installed skills before claiming success
+and re-read Project's sync check without reloading the board listing. A zero exit status or empty
+dry run alone SHALL NOT prove success. Failure or missing skills SHALL keep guidance. A lost
+response SHALL be reconciled by re-reading, never by running Sync again.
 
 #### Scenario: Sync after a profile change
 
-- **WHEN** the alert offers Sync and the user activates it
-- **THEN** the skills match the profile, the alert disappears and a success toast appears
+- **WHEN** the user activates Sync and fresh installed-skills and sync-check reads confirm the
+  expected skills are installed and up to date
+- **THEN** the skills alert disappears and a success toast appears
 - **AND** the board's offered workflows follow the re-read skills
+
+#### Scenario: Sync exits successfully but skills remain missing
+
+- **WHEN** update exits successfully but a fresh installed-skills read still finds expected skills
+  missing
+- **THEN** feedback reports that the skills were not fully installed and the alert remains with Sync
+- **AND** if no tools or skills are configured, feedback explains that update cannot install them
+- **AND** no success claim or initialisation fallback occurs, even if the dry run is empty
+
+#### Scenario: Post-Sync verification fails
+
+- **WHEN** update exits successfully but a fresh installed-skills read fails
+- **THEN** feedback reports the unverified outcome without claiming success or retrying the mutation
 
 #### Scenario: Sync fails
 

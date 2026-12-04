@@ -5,7 +5,11 @@ import type { Notify } from "./presentation.js";
 export function mountSetupDialog(
   root: HTMLElement,
   client: Client,
-  callbacks: { notify: Notify; current: () => string | null; ready: (directory: string) => void },
+  callbacks: {
+    notify: Notify;
+    current: () => string | null;
+    ready: (directory: string) => void;
+  },
 ) {
   const dialog = document.createElement("dialog");
   const title = document.createElement("h2");

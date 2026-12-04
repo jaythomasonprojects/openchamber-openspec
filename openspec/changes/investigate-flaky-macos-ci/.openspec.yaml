@@ -2,9 +2,9 @@ schema: spec-driven
 created: 2026-12-03
 skip_specs: true
 goal:
-  Reproduce the guidance-test baseline failure without weakening assertions, credit the existing
-  feature correction, and preserve unresolved native menu/setup evidence separately from
-  publication.
+  Preserve the guidance-baseline reproduction and credit for its existing correction, separately
+  from unresolved native macOS and Windows CI risks and historical setup evidence. Defer further
+  investigation from RC2 and fix the remaining flakiness before the following release, without
+  assigning a future version.
 affected_areas:
   - bug
-  - 1.4.0

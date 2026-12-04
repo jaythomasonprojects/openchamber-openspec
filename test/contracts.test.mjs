@@ -140,8 +140,21 @@ test("archived, metadata, project and settings contracts reject malformed used f
   assert.deepEqual(await client.specs(scope), value.specs);
   value = { specs: ["../escape"] };
   await assert.rejects(client.specs(scope), { code: "BAD_SERVICE_DATA" });
-  value = { location: "global", skills: ["openspec-propose"] };
+  value = {
+    location: "global",
+    skills: ["openspec-propose", "openspec-ff-change", "openspec-continue-change"],
+    profile: { name: "custom", workflows: ["ff", "verify"] },
+  };
   assert.deepEqual(await client.skills(scope), value);
+  for (const profile of [
+    undefined,
+    {},
+    { name: "custom", workflows: ["ff", "ff"] },
+    { name: "custom", workflows: [1] },
+  ]) {
+    value.profile = profile;
+    await assert.rejects(client.skills(scope), { code: "BAD_SERVICE_DATA" });
+  }
   value = { enabled: true };
   assert.equal(await client.telemetry(scope.directory), true);
   value = {
@@ -152,6 +165,50 @@ test("archived, metadata, project and settings contracts reject malformed used f
   assert.equal("install" in client, false);
   value.update.command = false;
   await assert.rejects(client.settingsVersion(scope.directory), { code: "BAD_SERVICE_DATA" });
+});
+
+test("workflow settings and skills sync contracts reject malformed used fields", async () => {
+  const scope = { directory: "/project", root: "/project", planning: "identity" };
+  let value;
+  const client = createClient({
+    serviceRequest: async () => ({ status: 200, body: JSON.stringify(value) }),
+  });
+  value = { enabled: true, profile: { name: "core", workflows: ["propose", "archive", "sync"] } };
+  assert.deepEqual(await client.settingsConfig(scope.directory), value);
+  value.profile.workflows = "propose";
+  await assert.rejects(client.settingsConfig(scope.directory), { code: "BAD_SERVICE_DATA" });
+  value = { saved: true, update: { status: "updated", message: null } };
+  assert.deepEqual(await client.workflows(scope.directory, ["verify"], scope), value);
+  for (const status of ["missing", "unverified"]) {
+    value = { saved: true, update: { status, message: "Skills could not be verified." } };
+    assert.deepEqual(await client.workflows(scope.directory, ["verify"], scope), value);
+    value = value.update;
+    assert.deepEqual(await client.sync(scope), value);
+  }
+  value = { saved: true, update: { status: "updated", message: null } };
+  for (const update of [
+    { status: "failed", message: 1 },
+    { status: [], message: null },
+    { status: "failed", message: null },
+    { status: "missing", message: null },
+    { status: "unverified", message: 2 },
+    { status: "updated", message: "unexpected" },
+  ]) {
+    value.update = update;
+    await assert.rejects(client.workflows(scope.directory, ["verify"], scope), {
+      outcome: "unknown",
+    });
+  }
+  value = { projectFiles: 3, global: true };
+  assert.deepEqual(await client.skillsCheck(scope), value);
+  value.projectFiles = -1;
+  await assert.rejects(client.skillsCheck(scope), { code: "BAD_SERVICE_DATA" });
+  value = { status: "updated", message: null };
+  assert.deepEqual(await client.sync(scope), value);
+  value.status = "unexpected";
+  await assert.rejects(client.sync(scope), { outcome: "unknown" });
+  value = { status: "skipped", message: null };
+  await assert.rejects(client.sync(scope), { outcome: "unknown" });
 });
 
 test("dispatched mutation transport failures are unknown and root details survive", async () => {
@@ -165,6 +222,8 @@ test("dispatched mutation transport failures are unknown and root details surviv
     () => failed.metadata(scope, "change", "goal", "Goal"),
     () => failed.setup(scope.directory),
     () => failed.telemetry(scope.directory, false),
+    () => failed.workflows(scope.directory, ["verify"], scope),
+    () => failed.sync(scope),
   ])
     await assert.rejects(work(), { outcome: "unknown" });
   const client = createClient({
@@ -196,7 +255,7 @@ test("enum contracts reject array-valued skills locations", async () => {
   const client = createClient({
     serviceRequest: async () => ({
       status: 200,
-      body: JSON.stringify({ location, skills: ["openspec-propose"] }),
+      body: JSON.stringify({ location, skills: ["openspec-propose"], profile: null }),
     }),
   });
   assert.equal((await client.skills({ directory: "/project" })).location, "global");

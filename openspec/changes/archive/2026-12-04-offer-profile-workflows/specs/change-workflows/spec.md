@@ -215,8 +215,9 @@ launches while pending SHALL be disabled.
 ### Requirement: Warn about missing workflow skills
 
 Skills that differ from the profile SHALL be reported only by Project's skills alert, defined in
-`project-overview`, which offers Sync or directs the user to Settings. Buttons SHALL have no
-missing-skill icons, descriptions or tooltips. Change and Board SHALL show no missing-skill
+`project-overview`, which offers Sync and explains when update cannot install missing skills.
+Missing-skill repair SHALL NOT use Settings setup or initialise an existing root. Buttons SHALL have
+no missing-skill icons, descriptions or tooltips. Change and Board SHALL show no missing-skill
 notification. Existing pending and context guards SHALL remain.
 
 #### Scenario: Verify skill missing

@@ -1,10 +1,10 @@
 "use strict";
 (() => {
-  // node_modules/@openchamber/sdk/dist/api-version.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/api-version.js
   var OPENCHAMBER_SDK_CHANNEL = "openchamber.sdk";
   var OPENCHAMBER_SDK_API_VERSION = 1;
 
-  // node_modules/@openchamber/sdk/dist/scrollbar-style.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/scrollbar-style.js
   var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
   var GUEST_SCROLLBAR_CSS = `
 :root {
@@ -64,15 +64,15 @@
   }
   var GUEST_SCROLLBAR_SCRIPT = `(${installGuestScrollbarActivity.toString()})(document);`;
 
-  // node_modules/@openchamber/sdk/dist/workspace.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/workspace.js
   var GUEST_STORAGE_KEY_MAX = 128;
   var GUEST_STORAGE_VALUE_BYTES = 65536;
 
-  // node_modules/@openchamber/sdk/dist/shells.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/shells.js
   var GUEST_SHELL_ID_MAX = 128;
   var GUEST_SHELL_OUTPUT_TAIL_MAX = 65536;
 
-  // node_modules/@openchamber/sdk/dist/microphone.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/microphone.js
   var GUEST_MICROPHONE_SAMPLE_RATE_MIN = 8e3;
   var GUEST_MICROPHONE_SAMPLE_RATE_MAX = 192e3;
   var GUEST_MICROPHONE_OPEN_TIMEOUT_MS = 12e4;
@@ -117,7 +117,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/status-controls.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/status-controls.js
   var GUEST_STATUS_CONTROLS_MAX = 4;
   var GUEST_STATUS_CONTROL_ID = /^[a-z][a-z0-9-]{0,39}$/;
   var GUEST_STATUS_CONTROL_LABEL_MAX = 60;
@@ -160,12 +160,12 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/manifest.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/manifest.js
   var GUEST_PROVIDER_LOGO_BYTES_MAX = 1024 * 1024;
   var TRACKER_URL_TOKENS = ["{id}", "{segment}", "{segments+}"];
   var TRACKER_URL_TOKEN_SET = new Set(TRACKER_URL_TOKENS);
 
-  // node_modules/@openchamber/sdk/dist/session-events.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/session-events.js
   var GUEST_SESSION_EVENT_TYPES = [
     "turn-finished",
     "turn-failed",
@@ -179,11 +179,11 @@
   var SESSION_EVENTS_IDLE_MS = 10 * 6e4;
   var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
 
-  // node_modules/@openchamber/sdk/dist/service-host.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-host.js
   var SERVICE_SCHEDULE_IDLE_MS = 10 * 6e4;
   var MENTIONS_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/file-editor.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/file-editor.js
   var GUEST_FILE_EDITOR_CONTENT_MAX = 2e7;
   var GUEST_FILE_EDITOR_VERSION_MAX = 256;
   var fileEditorPayloadSize = (value) => "bytes" in value ? value.bytes.byteLength : value.content.length;
@@ -202,7 +202,7 @@
     return true;
   };
 
-  // node_modules/@openchamber/sdk/dist/popover.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/popover.js
   var GUEST_POPOVER_ID = /^[A-Za-z0-9_-]{1,80}$/;
   var GUEST_POPOVER_COORDINATE_MAX = 1e5;
   var GUEST_POPOVER_WIDTH_MIN = 160;
@@ -245,7 +245,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/contract.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
@@ -464,7 +464,7 @@
     return wire;
   };
 
-  // node_modules/@openchamber/sdk/dist/host.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
   var HostRequestError = class extends Error {
@@ -1546,7 +1546,7 @@
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/service-providers.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-providers.js
   var BROWSER_CONTROL_ACTIONS = [
     "browser.open",
     "browser.snapshot",
@@ -1568,11 +1568,11 @@
   var TRACKER_PROVIDER_IDLE_MS = 10 * 6e4;
   var QUOTA_PROVIDER_IDLE_MS = 10 * 6e4;
 
-  // node_modules/@openchamber/sdk/dist/service-surface.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/service-surface.js
   var SURFACE_CONTROLLERS = ["none", "agent", "user"];
   var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 
-  // node_modules/@openchamber/sdk/dist/ui/theme.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/theme.js
   var TOKEN_VARS = [
     ["--oc-bg", "background"],
     ["--oc-elevated", "elevated"],
@@ -1662,7 +1662,7 @@
     }
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/style.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/style.js
   var OC_ALIAS = {
     "surface-background": "bg",
     "surface-elevated": "elevated",
@@ -1973,7 +1973,7 @@ ${GUEST_SCROLLBAR_CSS}
 ${UI_SIZE_CSS}
 ${GUEST_UI_LOOK_CSS}`;
 
-  // node_modules/@openchamber/sdk/dist/ui/dom.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
   var clearNode = (node) => {
     while (node.firstChild) {
@@ -2032,7 +2032,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/button.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/button.js
   var ring = () => {
     const spinner = document.createElement("span");
     spinner.className = "oc-sdk-spinner-ring";
@@ -2080,7 +2080,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/field.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/field.js
   var mountTextField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2128,7 +2128,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/icons.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/icons.js
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ICON_PATH = {
     search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
@@ -2154,7 +2154,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return node;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/search.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/search.js
   var mountSearchField = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2215,7 +2215,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/navigation.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/navigation.js
   var navigationKey = (event, axis = "vertical") => {
     const [next, previous] = axis === "vertical" ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
     if (event.key === next || event.ctrlKey && event.key.toLowerCase() === "n")
@@ -2249,7 +2249,7 @@ ${GUEST_UI_LOOK_CSS}`;
     return target?.id ?? null;
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/option.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/option.js
   var optionId = (uid, id) => `${uid}-${id ?? ""}`;
   var createOption = (uid, role, spec, on) => {
     const node = button("oc-sdk-option");
@@ -2290,7 +2290,7 @@ ${GUEST_UI_LOOK_CSS}`;
     container.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/popup.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/popup.js
   var placePopup = (popup, trigger) => {
     const rect = trigger.getBoundingClientRect();
     popup.style.minWidth = `${Math.round(rect.width)}px`;
@@ -2329,7 +2329,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/checkbox.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/checkbox.js
   var mountToggle = (root2, initial, role) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2370,9 +2370,10 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     };
   };
+  var mountCheckbox = (root2, initial) => mountToggle(root2, initial, "checkbox");
   var mountSwitch = (root2, initial) => mountToggle(root2, initial, "switch");
 
-  // node_modules/@openchamber/sdk/dist/ui/tabs.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/tabs.js
   var mountTabs = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2432,7 +2433,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/badge.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/badge.js
   var applyTone = (node, tone2) => {
     setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
   };
@@ -2457,7 +2458,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/banner.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/banner.js
   var mountBanner = (root2, initial) => {
     ensureStyle(UI_CSS);
     let props = initial;
@@ -2503,7 +2504,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/progress.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/progress.js
   var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
   var mountProgress = (root2, initial) => {
     ensureStyle(UI_CSS);
@@ -2552,7 +2553,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
-  // node_modules/@openchamber/sdk/dist/ui/menu.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/@openchamber/sdk/dist/ui/menu.js
   var actions = (items) => items.filter((item) => !("separator" in item));
   var menuCount = 0;
   var mountMenu = (root2, initial) => {
@@ -2700,14 +2701,40 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   var workflowSkills = [
     "openspec-propose",
+    "openspec-ff-change",
+    "openspec-continue-change",
+    "openspec-new-change",
     "openspec-explore",
     "openspec-apply-change",
     "openspec-update-change",
     "openspec-verify-change",
-    "openspec-archive-change"
+    "openspec-archive-change",
+    "openspec-sync-specs",
+    "openspec-bulk-archive-change",
+    "openspec-onboard"
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
   var discoveredSkills = [...workflowSkills, ...configSkills];
+  var coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"];
+  var workflowSkillNames = {
+    propose: "openspec-propose",
+    explore: "openspec-explore",
+    new: "openspec-new-change",
+    continue: "openspec-continue-change",
+    apply: "openspec-apply-change",
+    update: "openspec-update-change",
+    ff: "openspec-ff-change",
+    sync: "openspec-sync-specs",
+    archive: "openspec-archive-change",
+    "bulk-archive": "openspec-bulk-archive-change",
+    verify: "openspec-verify-change",
+    onboard: "openspec-onboard"
+  };
+  function missingWorkflowSkills(value) {
+    return (value.profile?.workflows ?? coreWorkflows).map(
+      (workflow) => Object.hasOwn(workflowSkillNames, workflow) ? workflowSkillNames[workflow] : null
+    ).filter((skill) => !!skill && !value.skills.includes(skill));
+  }
   var documentKey = (artifactId, selector) => JSON.stringify([artifactId, selector]);
   function record(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid data.");
@@ -2819,7 +2846,44 @@ ${GUEST_UI_LOOK_CSS}`;
     const skills = names(input.skills);
     if (skills.some((skill) => !discoveredSkills.includes(skill)) || new Set(skills).size !== skills.length)
       throw new Error("Invalid skills.");
-    return { location: input.location, skills };
+    return {
+      location: input.location,
+      skills,
+      profile: decodeProfile(input.profile)
+    };
+  }
+  function decodeProfile(value) {
+    if (value === null) return null;
+    const input = record(value);
+    const name = string(input.name);
+    const workflows2 = names(input.workflows);
+    if ([name, ...workflows2].some((item) => item.length > 64) || workflows2.length > 64 || new Set(workflows2).size !== workflows2.length)
+      throw new Error("Invalid profile.");
+    return { name, workflows: workflows2 };
+  }
+  function decodeSettingsConfig(value) {
+    const input = record(value);
+    if (typeof input.enabled !== "boolean") throw new Error("Invalid telemetry.");
+    return { enabled: input.enabled, profile: decodeProfile(input.profile) };
+  }
+  function decodeWorkflowSave(value) {
+    const input = record(value);
+    if (input.saved !== true) throw new Error("Invalid workflows save.");
+    return { saved: true, update: decodeSkillsUpdate(input.update) };
+  }
+  function decodeSkillsUpdate(value) {
+    const update = record(value);
+    if (typeof update.status !== "string" || !["updated", "skipped", "failed", "missing", "unverified"].includes(update.status) || (["failed", "missing", "unverified"].includes(update.status) ? typeof update.message !== "string" || !update.message : update.message !== null))
+      throw new Error("Invalid workflows save.");
+    return {
+      status: update.status,
+      message: update.message
+    };
+  }
+  function decodeSkillsCheck(value) {
+    const input = record(value);
+    if (typeof input.global !== "boolean") throw new Error("Invalid skills update location.");
+    return { projectFiles: count(input.projectFiles), global: input.global };
   }
   function boundedString(value, limit = 4096) {
     const result = string(value);
@@ -3033,6 +3097,7 @@ ${GUEST_UI_LOOK_CSS}`;
       try {
         return decode(await request(path, body), decoder);
       } catch (caught) {
+        if (caught instanceof ServiceRequestError && caught.outcome === "unknown") throw caught;
         if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
           throw caught;
         throw new ServiceRequestError(
@@ -3108,7 +3173,25 @@ ${GUEST_UI_LOOK_CSS}`;
       },
       metadata: async (scope, change, field2, value) => mutation("/metadata", { ...scoped(scope), change, field: field2, value }, decodeMetadata),
       getMetadata: async (scope, change) => decode(await request("/metadata/get", { ...scoped(scope), change }), decodeMetadata),
-      skills: async (scope) => decode(await request("/project/skills", { directory: scope.directory }), decodeSkills),
+      skills: async (scope) => decode(
+        await request("/project/skills", {
+          directory: scope.directory,
+          ...scope.root ? { expectedRoot: scope.root } : {}
+        }),
+        decodeSkills
+      ),
+      skillsCheck: async (scope) => decode(await request("/project/skills-check", scoped(scope)), decodeSkillsCheck),
+      sync: async (scope) => mutation("/project/sync", scoped(scope), (value) => {
+        const update = decodeSkillsUpdate(value);
+        if (update.status === "skipped") throw invalid();
+        return update;
+      }),
+      settingsConfig: async (directory) => decode(await request("/settings/telemetry", { directory }), decodeSettingsConfig),
+      workflows: async (directory, workflows2, scope) => mutation(
+        "/settings/workflows",
+        { directory, workflows: workflows2, ...scope ? scoped(scope) : {} },
+        decodeWorkflowSave
+      ),
       projectVersion: async (scope) => decode(await request("/project/version", scoped(scope)), decodeVersion),
       specs: async (scope) => decode(await request("/specs", scoped(scope)), decodeSpecs),
       spec: async (scope, id) => {
@@ -3330,6 +3413,12 @@ ${GUEST_UI_LOOK_CSS}`;
       retained(scope, kind, id, load, retry = false) {
         return read(scope, keyFor(scope, id, kind), load, retry);
       },
+      invalidateRetained(scope, kind, id = "") {
+        const key = keyFor(scope, id, kind);
+        const entry = cache.get(key);
+        if (entry) bytes -= entry.bytes;
+        cache.delete(key);
+      },
       taskState(scope, change) {
         const entry = cache.get(keyFor(scope, change, "tasks"));
         return active2(scope) && entry ? state(entry) : null;
@@ -3379,14 +3468,36 @@ ${GUEST_UI_LOOK_CSS}`;
     progress: ["apply", "verify", "update"],
     complete: ["archive", "verify"]
   };
+  var candidates = {
+    planning: ["propose", "ff", "continue", "explore"],
+    ready: workflows.ready,
+    progress: workflows.progress,
+    complete: workflows.complete
+  };
   var workflowSkills2 = {
     propose: "openspec-propose",
+    ff: "openspec-ff-change",
+    continue: "openspec-continue-change",
     explore: "openspec-explore",
     apply: "openspec-apply-change",
     update: "openspec-update-change",
     verify: "openspec-verify-change",
     archive: "openspec-archive-change"
   };
+  function availableWorkflows(skills) {
+    const profile = skills?.profile;
+    if (!skills || !profile) return null;
+    return new Set(
+      Object.keys(workflowSkills2).filter(
+        (workflow) => profile.workflows.includes(workflow) || skills.skills.includes(workflowSkills2[workflow])
+      )
+    );
+  }
+  function stageWorkflows(stage, available) {
+    if (!available) return workflows[stage];
+    const offered = candidates[stage].filter((workflow) => available.has(workflow));
+    return offered.length ? offered : workflows[stage];
+  }
 
   // src/panel/tooltips.ts
   var enabled = true;
@@ -3471,6 +3582,7 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // src/panel/primary-action.ts
+  var actionLabel = (workflow) => workflow === "ff" ? "Fast-forward" : workflow[0].toUpperCase() + workflow.slice(1);
   function mountPrimaryAction(root2) {
     root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
@@ -3487,7 +3599,7 @@ ${GUEST_UI_LOOK_CSS}`;
         opened = null;
         if (!captured || !state || state.disabled || state.pending || captured.id !== state.id || captured.stage !== state.stage)
           return;
-        const intent = workflows[captured.stage].slice(1).flatMap(
+        const intent = stageWorkflows(captured.stage, captured.available).slice(1).flatMap(
           (workflow) => workflowDestinations(workflow).map(
             (destination) => `${workflow}:${destination}`
           )
@@ -3509,8 +3621,11 @@ ${GUEST_UI_LOOK_CSS}`;
     return {
       update(next) {
         state = next;
-        const order = workflows[next.stage].slice(0, 1);
-        if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
+        const offered = stageWorkflows(next.stage, next.available);
+        const order = offered.slice(0, 1);
+        const hasMore = offered.length > 1;
+        if (!hasMore) moreRoot.remove();
+        else if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
         for (const [workflow, control] of controls)
           if (!order.includes(workflow)) {
             control.handle.dispose();
@@ -3524,12 +3639,12 @@ ${GUEST_UI_LOOK_CSS}`;
             control = { root: target, handle: mountWorkflowButton(target) };
             controls.set(workflow, control);
           }
-          const label = workflow[0].toUpperCase() + workflow.slice(1);
+          const label = actionLabel(workflow);
           const destinations = workflowDestinations(workflow);
           const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
           control.handle.update({
             label,
-            variant: workflow === workflows[next.stage][0] ? "default" : "secondary",
+            variant: workflow === offered[0] ? "default" : "secondary",
             tooltip: hint,
             disabled: next.disabled || next.pending,
             identity: JSON.stringify([next.id, next.stage, next.action]),
@@ -3544,14 +3659,14 @@ ${GUEST_UI_LOOK_CSS}`;
               if (destination) next.action(`${workflow}:${destination}`);
             }
           });
-          const position = index + 1;
+          const position = index + (hasMore ? 1 : 0);
           if (root2.children[position] !== control.root)
             root2.insertBefore(control.root, root2.children[position] ?? null);
         }
         const items = [];
-        for (const workflow of workflows[next.stage].slice(1)) {
+        for (const workflow of offered.slice(1)) {
           if (items.length) items.push({ separator: true });
-          const label = workflow[0].toUpperCase() + workflow.slice(1);
+          const label = actionLabel(workflow);
           for (const destination of workflowDestinations(workflow)) {
             const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[destination];
             items.push({
@@ -3949,17 +4064,17 @@ ${GUEST_UI_LOOK_CSS}`;
       forChange(change) {
         if (!scope) return null;
         const captured = scope;
-        const candidates = sessions.filter(
+        const candidates2 = sessions.filter(
           (session2) => activityState(session2) && session2.items.some((item) => {
             const data = item.data;
             return data && typeof data === "object" && !Array.isArray(data) && data.kind !== "project" && data.directory === captured.directory && data.root === captured.root && data.planning === captured.planning && data.change === change && data.collection === "active";
           })
         );
         const priority = { failed: 0, waiting: 1, running: 2 };
-        candidates.sort(
+        candidates2.sort(
           (a, b) => priority[activityState(a)] - priority[activityState(b)] || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id)
         );
-        const session = candidates[0];
+        const session = candidates2[0];
         return session ? { sessionId: session.id, title: session.title, state: activityState(session) } : null;
       },
       dispose() {
@@ -4107,12 +4222,7 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   function skillGuidance(skills, custom) {
     if (!skills) return "";
-    const missing = [...new Set(Object.values(workflowSkills2))].filter(
-      (skill) => !skills.includes(skill)
-    );
-    const core = missing.length ? `Missing core skills: ${missing.join(", ")}. Run \`openspec config profile\`, then \`openspec update\`.` : "";
-    const extra = custom && !skills.includes(custom) ? `Missing custom skill: ${custom}. Custom config skills are not supplied by those core commands.` : "";
-    return [core, extra].filter(Boolean).join("\n");
+    return custom && !skills.includes(custom) ? `Missing custom skill: ${custom}. Custom config skills are not supplied by those core commands.` : "";
   }
 
   // src/panel/board-view.ts
@@ -4337,7 +4447,7 @@ ${GUEST_UI_LOOK_CSS}`;
           disabled: item.unavailable,
           pending: item.pending,
           action: item.action,
-          skills: currentSkills
+          available: currentAvailable
         });
       entry.actionRoot.hidden = !!item.archived;
       entry.status.hidden = !item.stale && !item.unavailable;
@@ -4347,7 +4457,7 @@ ${GUEST_UI_LOOK_CSS}`;
         entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
       return entry.node;
     }
-    let currentSkills = null;
+    let currentAvailable = null;
     return {
       get scrollTop() {
         return body.scrollTop;
@@ -4361,7 +4471,7 @@ ${GUEST_UI_LOOK_CSS}`;
       update(state) {
         projectName.textContent = state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
         projectRoot.hidden = !state.canCreate;
-        currentSkills = state.skills ?? null;
+        currentAvailable = state.available ?? null;
         newChange.update({ disabled: !state.canCreate });
         archive.update({ disabled: !state.canArchive, loading: state.archivePending });
         if (searchValue !== state.search) {
@@ -4449,7 +4559,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   }
 
-  // node_modules/marked/lib/marked.esm.js
+  // ../../../../../../Projects/openchamber-openspec/node_modules/marked/lib/marked.esm.js
   function I() {
     return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
   }
@@ -5772,7 +5882,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var Rn = T.parse;
   var Tn = R.lex;
 
-  // node_modules/dompurify/dist/purify.es.mjs
+  // ../../../../../../Projects/openchamber-openspec/node_modules/dompurify/dist/purify.es.mjs
   function _OverloadYield(e, d) {
     this.v = e, this.k = d;
   }
@@ -8611,7 +8721,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             disabled: state.unavailable,
             pending: state.pending,
             action: state.primaryAction,
-            skills: state.skills
+            available: state.available
           });
         actionRoot.hidden = !!state.archived;
         deleteRoot.hidden = !!state.archived;
@@ -9391,6 +9501,14 @@ Investigate the goal, relevant code, options and trade-offs. Discuss findings wi
       return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}
 
 Inspect ${target}'s status and current metadata. Preserve existing decisions and any recorded goal; only if current metadata has no goal, establish and record a concise goal from existing change context. Ask the user for clarification if the goal is unclear. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`;
+    if (workflow === "ff")
+      return `${start}${goal}
+
+This change already exists. Skip the skill's steps for asking what to build and creating the change, and do not suggest continuing it instead: start at openspec status --change "${change.id}" --json and create its remaining planning artefacts in dependency order until it is ready to apply. Do not create another change or implement code.`;
+    if (workflow === "continue")
+      return `${start}${goal}
+
+This change already exists. Create the next ready planning artefact for this change, then stop. Do not create another change or implement code.`;
     if (workflow === "update")
       return `${start}${goal}
 
@@ -9410,17 +9528,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
   }
 
   // src/panel/project-view.ts
-  function skillsText(value, error) {
-    if (error) return "Unavailable";
-    if (!value) return "Loading skills\u2026";
-    const labels = {
-      project: "Project",
-      global: "Global",
-      both: "Project and global",
-      none: "Not found"
-    };
-    return labels[value.location];
-  }
   function mountProjectView(root2, client, resources, callbacks) {
     const layout = mountDocumentLayout(root2, "project-page");
     layout.panel.id = "project-document-panel";
@@ -9433,7 +9540,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     titleRow.append(backRoot, title);
     const fieldsRoot = layout.properties;
     const values = /* @__PURE__ */ new Map();
-    for (const label of ["Planning root", "Skills"]) {
+    for (const label of ["Planning root"]) {
       const target = document.createElement("div");
       fieldsRoot.append(target);
       values.set(
@@ -9503,6 +9610,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const specsAction = release_features_default.projectAuthoring ? mountWorkflowButton(specsActionRoot) : null;
     let scope = null;
     let generation = 0;
+    let scopeGeneration = 0;
     let visible = false;
     let specs = null;
     let specCount = 0;
@@ -9510,6 +9618,85 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let configDocument = null;
     let actionState = null;
     let availableSkills = null;
+    let skillsCheck = null;
+    let checkGeneration = 0;
+    let syncing = false;
+    let syncIssue = null;
+    function readSkillsCheck() {
+      if (!scope) return Promise.resolve(null);
+      const captured = scope;
+      const started = checkGeneration;
+      const read = resources.retained(
+        captured,
+        "skills-check",
+        "",
+        () => client.skillsCheck(captured)
+      );
+      skillsCheck = read.state;
+      paintAlert();
+      if (read.completion)
+        void read.completion.then((state) => {
+          if (scope !== captured || checkGeneration !== started) return;
+          skillsCheck = state;
+          paintAlert();
+        });
+      return read.completion ?? Promise.resolve(read.state);
+    }
+    async function syncSkills() {
+      if (!scope || syncing) return;
+      const captured = scope;
+      const started = scopeGeneration;
+      const current = () => scope === captured && scopeGeneration === started;
+      syncing = true;
+      paintAlert();
+      try {
+        const result = await client.sync(captured);
+        if (!current()) return;
+        await callbacks.skillsChanged(captured);
+        if (!current()) return;
+        let check;
+        let observation;
+        do {
+          observation = checkGeneration;
+          check = await readSkillsCheck();
+          if (!current()) return;
+        } while (observation !== checkGeneration);
+        if (check?.error) throw check.error;
+        if (!check?.value || check.pending)
+          throw new Error("The current skills check could not verify Sync.");
+        const stillMissing = !availableSkills || availableSkills.location === "none" || missingWorkflowSkills(availableSkills).length > 0;
+        const outOfDate = !!check?.value && (check.value.global || check.value.projectFiles > 0);
+        syncIssue = result.status !== "updated" ? result.message : stillMissing ? "Expected OpenSpec skills are still missing." : outOfDate ? "OpenSpec skills are still out of sync." : null;
+        callbacks.notify(syncIssue ? "error" : "success", syncIssue ?? "OpenSpec skills synced.");
+      } catch (caught) {
+        if (!current()) return;
+        syncIssue = caught instanceof Error ? caught.message : "Skills could not be verified.";
+        const failure = syncIssue;
+        if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
+          try {
+            await callbacks.skillsChanged(captured);
+            if (current()) {
+              syncIssue = `${failure} Sync outcome was uncertain. The current skills were read without repeating the update.`;
+              callbacks.notify("error", syncIssue);
+            }
+          } catch (verification) {
+            if (current()) {
+              syncIssue = `${failure} Sync outcome is unresolved. ${verification instanceof Error ? verification.message : "Skills could not be verified."}`;
+              callbacks.notify("error", syncIssue);
+            }
+          }
+        } else
+          callbacks.notify(
+            "error",
+            caught instanceof Error ? caught.message : "Skills could not be synced."
+          );
+      } finally {
+        if (current()) {
+          syncing = false;
+          paintAlert();
+        }
+      }
+    }
     function linkTabs() {
       tabRoot.querySelectorAll('[role="tab"]').forEach((tab, index) => {
         tab.id = `project-document-tab-${index}`;
@@ -9577,14 +9764,39 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     function paintAlert() {
       const custom = release_features_default.projectAuthoring && config?.value ? config.value.config === null ? "openspec-create-config" : "openspec-update-config" : void 0;
-      const guidance = skillGuidance(availableSkills?.skills ?? null, custom);
+      const extra = skillGuidance(availableSkills?.skills ?? null, custom);
+      const check = skillsCheck?.value;
+      const noSkills = availableSkills?.location === "none";
+      const missing = availableSkills ? missingWorkflowSkills(availableSkills) : [];
+      const outOfSync = noSkills || missing.length > 0 || !!check && (check.global || check.projectFiles > 0);
+      const locations = check ? [
+        check.projectFiles ? `${check.projectFiles} project ${check.projectFiles === 1 ? "file" : "files"}` : "",
+        check.global ? "OpenSpec skills kept for this machine" : ""
+      ].filter(Boolean).join(" and ") : "";
+      const guidance = [
+        noSkills ? "No OpenSpec skills found. OpenSpec update cannot install skills when no tools or skills are configured." : "",
+        missing.length ? `Missing OpenSpec skills: ${missing.join(", ")}.` : "",
+        outOfSync && locations ? `Skills are out of sync with the workflows or CLI version. Sync updates ${locations}.` : "",
+        syncIssue,
+        extra
+      ].filter(Boolean).join("\n");
       alert.update(
         guidance ? {
           tone: "warning",
-          title: "Missing skills",
-          body: guidance
+          title: outOfSync ? "Skills out of sync" : "Missing skills",
+          body: guidance,
+          ...outOfSync || syncIssue ? {
+            action: {
+              label: "Sync",
+              onClick: () => {
+                void syncSkills();
+              }
+            }
+          } : {}
         } : null
       );
+      const button2 = notices.querySelector("button");
+      if (button2) button2.disabled = syncing;
     }
     function paintActions() {
       const configActionId = config?.value?.config === null ? "create config" : "update config";
@@ -9713,6 +9925,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     function clear() {
       generation++;
+      scopeGeneration++;
+      checkGeneration++;
+      skillsCheck = null;
+      syncing = false;
+      syncIssue = null;
       documentPanel.reset();
       configPanel.reset();
       files.clear();
@@ -9733,11 +9950,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
         }
         title.textContent = show ? next?.directory.split("/").filter(Boolean).at(-1) ?? "" : "";
         values.get("Planning root").update({ value: planningRoot });
-        values.get("Skills").update({ value: skillsText(skills, skillsError) });
         actionState = actions2;
         availableSkills = skills;
         if (show && (!visible || replaced)) {
           readSpecs();
+          readSkillsCheck();
           readConfig();
           if (activeTab === "config") readConfigDocument();
           for (const id of documentPanel.expanded()) readSpec(id);
@@ -9746,16 +9963,29 @@ Check archival prerequisites, including verification and spec synchronisation; d
         paintActions();
       },
       refresh() {
+        syncIssue = null;
         generation++;
         specs = null;
         config = null;
+        checkGeneration++;
+        skillsCheck = null;
         for (const entry of files.values()) entry.state = null;
         if (visible) {
           readSpecs();
+          readSkillsCheck();
           readConfig();
           if (activeTab === "config" || configDocument) readConfigDocument();
           for (const id of documentPanel.expanded()) readSpec(id);
         }
+      },
+      skillsChanged() {
+        if (!scope) return;
+        syncIssue = null;
+        resources.invalidateRetained(scope, "skills-check");
+        checkGeneration++;
+        skillsCheck = null;
+        if (visible) readSkillsCheck();
+        else paintAlert();
       },
       dispose() {
         clear();
@@ -9782,8 +10012,14 @@ Check archival prerequisites, including verification and spec synchronisation; d
     dialog.setAttribute("aria-labelledby", title.id);
     const body = document.createElement("div");
     body.className = "section-stack";
-    const preferences = document.createElement("div");
-    preferences.className = "field-group";
+    const extensionSection = document.createElement("section");
+    extensionSection.className = "settings-extension section-stack";
+    const extensionTitle = document.createElement("h3");
+    extensionTitle.textContent = "Extension";
+    const openSpecSection = document.createElement("section");
+    openSpecSection.className = "settings-openspec section-stack";
+    const openSpecTitle = document.createElement("h3");
+    openSpecTitle.textContent = "OpenSpec";
     let canSetup = false;
     const project = document.createElement("section");
     project.className = "settings-project section-stack";
@@ -9805,7 +10041,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let tooltipGeneration = 0;
     const tooltipsSwitch = mountSwitch(tooltipRoot, {
       label: "Tooltips",
-      description: "Show hints on hover. Saved in this extension.",
+      description: "Show hints on hover.",
       checked: true,
       onChange: (enabled2) => {
         const operation = ++tooltipGeneration;
@@ -9846,39 +10082,211 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const telemetryRoot = document.createElement("div");
     tooltipRoot.querySelector("button").setAttribute("aria-label", "Tooltips");
     let telemetry = true;
+    let telemetryReady = false;
+    let telemetryGeneration = 0;
+    let telemetryMutation = null;
     let directory = null;
     let generation = 0;
+    let profileGeneration = 0;
+    let scope = null;
+    let savedWorkflows = [];
+    let selectedWorkflows = /* @__PURE__ */ new Set();
+    let profileReady = false;
+    let applying = false;
+    let workflowFailure = null;
+    const workflowSection = document.createElement("section");
+    workflowSection.className = "settings-workflows section-stack";
+    workflowSection.setAttribute("role", "group");
+    const workflowTitle = document.createElement("div");
+    workflowTitle.id = "settings-workflows-label";
+    workflowTitle.className = "oc-sdk oc-sdk-field-label";
+    workflowTitle.textContent = "Workflows";
+    workflowSection.setAttribute("aria-labelledby", workflowTitle.id);
+    const workflowDescription = document.createElement("p");
+    workflowDescription.textContent = "Choose the OpenSpec workflows your agents get. Applies to every project on this OpenChamber server.";
+    const picker = document.createElement("div");
+    picker.className = "workflow-picker";
+    const workflowOptions = [
+      ["propose", "Propose change", "Create proposal, design, and tasks from a request"],
+      ["explore", "Explore ideas", "Investigate a problem before implementation"],
+      ["new", "New change", "Create a new change scaffold quickly"],
+      ["continue", "Continue change", "Create a change's next planning artefact"],
+      ["apply", "Apply tasks", "Implement tasks from the current change"],
+      ["update", "Update change", "Revise the planning artefacts of an existing change"],
+      ["ff", "Fast-forward", "Create all of a change's planning artefacts in one go"],
+      ["sync", "Sync specs", "Sync change artefacts with specs"],
+      ["archive", "Archive change", "Finalise and archive a completed change"],
+      ["bulk-archive", "Bulk archive", "Archive multiple completed changes together"],
+      ["verify", "Verify change", "Run verification checks against a change"],
+      ["onboard", "Onboard", "Guided onboarding flow for OpenSpec"]
+    ];
+    const checkboxes = workflowOptions.map(([id, label, hint]) => {
+      const target = document.createElement("div");
+      picker.append(target);
+      const handle = mountCheckbox(target, {
+        label,
+        checked: false,
+        disabled: true,
+        onChange: (checked) => {
+          if (!profileReady || applying || coreWorkflows.includes(id)) return;
+          if (checked) selectedWorkflows.add(id);
+          else selectedWorkflows.delete(id);
+          paintWorkflows();
+        }
+      });
+      return { id, hint, target, handle };
+    });
+    const applyRoot = document.createElement("div");
+    const apply3 = mountButton(applyRoot, {
+      label: "Apply",
+      size: "sm",
+      disabled: true,
+      onClick: () => {
+        if (profileReady && !applying) void applyWorkflows();
+      }
+    });
+    addButtonIcon(applyRoot, "settings");
+    workflowSection.append(workflowTitle, workflowDescription, picker, applyRoot);
+    function paintWorkflows() {
+      for (const { id, hint, target, handle } of checkboxes) {
+        handle.update({
+          checked: selectedWorkflows.has(id),
+          disabled: !profileReady || applying || coreWorkflows.includes(id)
+        });
+        tooltip(target.querySelector("button"), hint);
+      }
+      const changed = savedWorkflows.length !== selectedWorkflows.size || savedWorkflows.some((workflow) => !selectedWorkflows.has(workflow));
+      apply3.update({ disabled: !profileReady || applying || !changed, loading: applying });
+    }
+    function acceptProfile(value, telemetryRead) {
+      if (telemetryRead === telemetryGeneration) {
+        telemetryGeneration++;
+        telemetry = value.enabled;
+        telemetryReady = true;
+        paintTelemetry();
+      }
+      profileReady = value.profile !== null;
+      savedWorkflows = [...value.profile?.workflows ?? []];
+      selectedWorkflows = /* @__PURE__ */ new Set([...coreWorkflows, ...savedWorkflows]);
+      if (workflowFailure?.directory === directory && workflowFailure.scope === scope) {
+        const submitted = workflowFailure.workflows;
+        if (savedWorkflows.length !== submitted.length || savedWorkflows.some((workflow) => !submitted.includes(workflow)))
+          selectedWorkflows = new Set(submitted);
+      }
+      paintWorkflows();
+      if (!profileReady) notify("error", "The OpenSpec workflow profile is unavailable.");
+    }
+    async function applyWorkflows() {
+      if (!directory) return;
+      const capturedDirectory = directory;
+      const capturedScope = scope;
+      const submitted = [...selectedWorkflows];
+      let saved = false;
+      const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
+      applying = true;
+      workflowFailure = null;
+      paintWorkflows();
+      try {
+        const result = await client.workflows(capturedDirectory, submitted, capturedScope);
+        saved = true;
+        if (!current()) return;
+        profileReady = false;
+        await callbacks.skillsChanged(capturedScope);
+        if (!current()) return;
+        const observation = ++profileGeneration;
+        const telemetryRead = telemetryGeneration;
+        const observed = await client.settingsConfig(capturedDirectory);
+        if (current() && observation === profileGeneration) acceptProfile(observed, telemetryRead);
+        if (!current()) return;
+        notify(
+          ["updated", "skipped"].includes(result.update.status) ? "success" : "error",
+          result.update.status === "updated" ? "Workflows saved and skills updated." : result.update.status === "skipped" ? "Workflows saved." : result.update.status === "failed" ? `Workflows saved, but skills were not updated: ${result.update.message}` : result.update.status === "missing" ? `Workflows saved, but skills were not fully installed. ${result.update.message}` : `Workflows saved, but installation could not be verified. ${result.update.message}`
+        );
+      } catch (caught) {
+        if (!current()) return;
+        if (saved) {
+          notify(
+            "error",
+            `Workflows saved, but installation could not be verified. ${caught instanceof Error ? caught.message : "Refresh to read the current skills."}`
+          );
+          return;
+        }
+        workflowFailure = {
+          directory: capturedDirectory,
+          scope: capturedScope,
+          workflows: submitted
+        };
+        selectedWorkflows = new Set(submitted);
+        if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
+          profileReady = false;
+          notify("error", `Workflow save outcome is uncertain. ${caught.message}`);
+          try {
+            await callbacks.skillsChanged(capturedScope);
+            if (!current()) return;
+            const observation = ++profileGeneration;
+            const telemetryRead = telemetryGeneration;
+            const observed = await client.settingsConfig(capturedDirectory);
+            if (!current() || observation !== profileGeneration) return;
+            acceptProfile(observed, telemetryRead);
+          } catch {
+            if (current())
+              notify(
+                "error",
+                `Outcome is unresolved; reopen Settings to read the profile before another attempt. ${caught.message}`
+              );
+          }
+        } else {
+          notify("error", caught instanceof Error ? caught.message : "Workflows could not be saved.");
+        }
+      } finally {
+        if (current()) workflowFailure = null;
+        applying = false;
+        if (!disposed) paintWorkflows();
+      }
+    }
+    function paintTelemetry() {
+      telemetrySwitch.update({
+        checked: telemetryMutation?.value ?? telemetry,
+        disabled: !!telemetryMutation || !telemetryReady
+      });
+    }
     const telemetrySwitch = mountSwitch(telemetryRoot, {
       label: "OpenSpec telemetry",
       description: "Send anonymous usage data to the OpenSpec maintainers. Environment variables such as OPENSPEC_TELEMETRY or DO_NOT_TRACK still turn it off.",
       checked: true,
       disabled: true,
       onChange: (enabled2) => {
-        if (!directory) return;
+        if (!directory || telemetryMutation || !telemetryReady) return;
         const captured = directory;
-        const started = generation;
-        const previous = telemetry;
-        let observed = true;
-        telemetry = enabled2;
-        telemetrySwitch.update({ checked: enabled2, disabled: true });
+        const mutation = { value: enabled2 };
+        const current = () => !disposed && directory === captured;
+        telemetryGeneration++;
+        telemetryMutation = mutation;
+        paintTelemetry();
         void client.telemetry(captured, enabled2).then(
           (value) => {
-            if (started !== generation) return;
+            if (telemetryMutation === mutation) telemetryMutation = null;
+            if (!current()) return;
+            telemetryGeneration++;
             telemetry = value;
+            telemetryReady = true;
             notify("success", "Telemetry setting saved.");
           },
           async (caught) => {
-            if (started !== generation) return;
+            if (telemetryMutation === mutation) telemetryMutation = null;
+            if (!current()) return;
+            const observation = ++telemetryGeneration;
             if (caught instanceof ServiceRequestError && caught.outcome === "unknown") {
-              observed = false;
+              telemetryReady = false;
+              paintTelemetry();
               try {
                 const value = await client.telemetry(captured);
-                if (started !== generation) return;
+                if (!current() || observation !== telemetryGeneration) return;
                 telemetry = value;
-                observed = true;
+                telemetryReady = true;
                 notify("info", "The current telemetry setting was read after an uncertain save.");
               } catch {
-                if (started === generation)
+                if (current() && observation === telemetryGeneration)
                   notify(
                     "error",
                     "Outcome is unresolved; telemetry could not be observed. Reopen settings to read it before another attempt."
@@ -9886,15 +10294,15 @@ Check archival prerequisites, including verification and spec synchronisation; d
               }
               return;
             }
-            telemetry = previous;
+            telemetryReady = true;
             notify(
               "error",
               caught instanceof Error ? caught.message : "Telemetry could not be saved."
             );
           }
         ).finally(() => {
-          if (started === generation)
-            telemetrySwitch.update({ checked: telemetry, disabled: !observed });
+          if (telemetryMutation === mutation) telemetryMutation = null;
+          if (!disposed) paintTelemetry();
         });
       }
     });
@@ -9951,9 +10359,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
       onClick: () => dialog.close()
     });
     closeRoot.querySelector("button").setAttribute("aria-label", "Close settings");
-    preferences.append(tooltipRoot, telemetryRoot);
+    extensionSection.append(extensionTitle, tooltipRoot);
+    openSpecSection.append(openSpecTitle, telemetryRoot, workflowSection);
     aboutRoot.append(versionTitle, aboutAlert, versions);
-    body.append(project, preferences, aboutRoot);
+    body.append(project, extensionSection, openSpecSection, aboutRoot);
     const actions2 = document.createElement("footer");
     actions2.className = "dialog-actions";
     actions2.append(closeRoot);
@@ -9975,21 +10384,25 @@ Check archival prerequisites, including verification and spec synchronisation; d
     }
     function read() {
       const started = ++generation;
+      const profileRead = ++profileGeneration;
+      const telemetryRead = telemetryGeneration;
       alert.update(null);
       cli.update({
         value: directory ? "Loading version\u2026" : "Select a project to read OpenSpec settings."
       });
-      telemetrySwitch.update({ disabled: true });
+      telemetryReady = false;
+      paintTelemetry();
+      profileReady = false;
+      paintWorkflows();
       if (!directory) return;
       const captured = directory;
-      void client.telemetry(captured).then(
+      void client.settingsConfig(captured).then(
         (value) => {
-          if (started !== generation) return;
-          telemetry = value;
-          telemetrySwitch.update({ checked: value, disabled: false });
+          if (started !== generation || profileRead !== profileGeneration) return;
+          acceptProfile(value, telemetryRead);
         },
         (caught) => {
-          if (started === generation)
+          if (started === generation && profileRead === profileGeneration)
             notify(
               "error",
               caught instanceof Error ? caught.message : "Telemetry could not be read. Reopen settings to try again."
@@ -10020,11 +10433,14 @@ Check archival prerequisites, including verification and spec synchronisation; d
         dialog.showModal();
         closeRoot.querySelector("button").focus();
       },
-      update(next, setupAvailable) {
+      update(next, setupAvailable, nextScope) {
         canSetup = !!next && setupAvailable;
         project.hidden = !canSetup;
+        if (directory !== next || scope !== nextScope) workflowFailure = null;
+        scope = nextScope;
         if (directory !== next) {
           directory = next;
+          telemetryGeneration++;
           generation++;
           if (dialog.open) read();
         }
@@ -10036,6 +10452,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
         setup.dispose();
         tooltipsSwitch.dispose();
         telemetrySwitch.dispose();
+        checkboxes.forEach(({ handle }) => handle.dispose());
+        apply3.dispose();
         cli.dispose();
         extension.dispose();
         versionLinks.forEach((link) => link.dispose());
@@ -10232,6 +10650,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let archiveRead = 0;
     let skills = null;
     let skillsError = null;
+    let skillsRead = 0;
     let planningRoot = "";
     let projectOpen = false;
     let projectSelection = 0;
@@ -10290,6 +10709,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       archiveError = null;
       archiveRead++;
       skills = null;
+      skillsRead++;
       skillsError = null;
       planningRoot = "";
       projectOpen = false;
@@ -10512,18 +10932,20 @@ Check archival prerequisites, including verification and spec synchronisation; d
       })();
     }
     async function readSkills(captured, originatingEpoch) {
+      const operation = ++skillsRead;
       try {
         const result = await client.skills(captured);
-        if (scope !== captured || epoch !== originatingEpoch) return;
+        if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
         skills = result;
         skillsError = null;
       } catch (caught) {
-        if (scope !== captured || epoch !== originatingEpoch) return;
+        if (scope !== captured || epoch !== originatingEpoch || skillsRead !== operation) return;
         skills = null;
         skillsError = caught instanceof Error ? caught.message : "Skills could not be read.";
         notify("error", `${skillsError} Use Refresh to try again.`);
       }
       render();
+      return skills;
     }
     async function readArchived(captured, originatingEpoch, refresh = false) {
       const operation = ++archiveRead;
@@ -10613,7 +11035,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     async function preparePrompt(change, captured, originatingEpoch, intent, originatingSession = sessionId, originatingSessionGeneration = sessionGeneration) {
       const current = changes.find((item) => item.id === change.id);
       const [workflow, destination] = intent.split(":");
-      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || sessionGeneration !== originatingSessionGeneration || unavailableIds.has(change.id) || !current || current.stage !== change.stage || !workflows[current.stage].includes(workflow) || !workflowDestinations(workflow).includes(destination))
+      if (!captured || scope !== captured || epoch !== originatingEpoch || sessionId !== originatingSession || sessionGeneration !== originatingSessionGeneration || unavailableIds.has(change.id) || !current || current.stage !== change.stage || !stageWorkflows(current.stage, availableWorkflows(skills)).includes(workflow) || !workflowDestinations(workflow).includes(destination))
         return;
       if (destination !== "current") {
         await runWorkflow(
@@ -10652,7 +11074,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const expectedSessionGeneration = sessionGeneration;
       const opening = projectSelection;
       const current = (launched = false) => !disposed && scope === captured && epoch === originatingEpoch && sessionId === expectedSession && sessionGeneration === expectedSessionGeneration && (target.kind === "project" ? launched || projectOpen && projectSelection === opening : !unavailableIds.has(target.change.id) && changes.some(
-        (item) => item.id === target.change.id && item.stage === target.change.stage
+        (item) => item.id === target.change.id && item.stage === target.change.stage && stageWorkflows(item.stage, availableWorkflows(skills)).includes(target.workflow)
       ));
       worktreePending.add(key);
       render();
@@ -11167,6 +11589,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     });
     const projectView = mountProjectView(appRoot, client, resources, {
       notify,
+      skillsChanged: refreshSkills,
       close: () => {
         projectOpen = false;
         projectSelection++;
@@ -11180,12 +11603,23 @@ Check archival prerequisites, including verification and spec synchronisation; d
         });
       }
     });
-    const settingsView = mountSettings(appRoot, host2, client, { setup: () => setupView.open() });
+    async function refreshSkills(captured) {
+      if (!captured || scope !== captured) return;
+      projectView.skillsChanged();
+      const observed = await readSkills(captured, epoch);
+      if (scope === captured && !observed)
+        throw new Error(skillsError ?? "Installed skills could not be verified.");
+    }
+    const settingsView = mountSettings(appRoot, host2, client, {
+      setup: () => setupView.open(),
+      skillsChanged: refreshSkills
+    });
     const setupView = mountSetupDialog(appRoot, client, {
       notify,
       current: () => canSetup ? directory : null,
       ready: (origin) => {
-        if (directory === origin) loadBoard(true);
+        if (directory !== origin) return;
+        loadBoard(true);
       }
     });
     function render() {
@@ -11227,7 +11661,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           originatingSessionGeneration
         )
       });
-      settingsView.update(directory, canSetup);
+      settingsView.update(directory, canSetup, scope);
       setupView.update();
       boardView.update({
         directory,
@@ -11286,7 +11720,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
         })),
         archiveError,
-        skills: skills?.skills
+        available: availableWorkflows(skills)
       });
       boardView.setVisible(!selectedChange && !projectOpen);
       detailView.update(
@@ -11303,7 +11737,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           loading,
           refreshedAt: refreshedAt.get(`${selectedArchived ? "archived:" : ""}${selectedChange.id}`) ?? null,
           archived: selectedArchived,
-          skills: skills?.skills,
+          available: availableWorkflows(skills),
           activity: activity.forChange(selectedChange.id),
           openSession: (id) => void host2.openSession(id).catch(() => {
           }),

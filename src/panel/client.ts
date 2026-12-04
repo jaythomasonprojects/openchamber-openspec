@@ -10,6 +10,10 @@ import {
   decodeSettingsVersion,
   decodeSpecs,
   decodeSkills,
+  decodeSettingsConfig,
+  decodeWorkflowSave,
+  decodeSkillsUpdate,
+  decodeSkillsCheck,
   decodeProjectConfig,
   decodeProjectConfigDocument,
   decodeBoardRequest,
@@ -102,6 +106,7 @@ export function createClient(host: HostClient) {
     try {
       return decode(await request(path, body), decoder);
     } catch (caught) {
+      if (caught instanceof ServiceRequestError && caught.outcome === "unknown") throw caught;
       if (
         caught instanceof ServiceRequestError &&
         caught.outcome !== "unknown" &&
@@ -207,8 +212,30 @@ export function createClient(host: HostClient) {
       mutation("/metadata", { ...scoped(scope), change, field, value }, decodeMetadata),
     getMetadata: async (scope: Scope, change: string): Promise<Metadata> =>
       decode(await request("/metadata/get", { ...scoped(scope), change }), decodeMetadata),
-    skills: async (scope: Pick<Scope, "directory">) =>
-      decode(await request("/project/skills", { directory: scope.directory }), decodeSkills),
+    skills: async (scope: Pick<Scope, "directory"> & Partial<Pick<Scope, "root">>) =>
+      decode(
+        await request("/project/skills", {
+          directory: scope.directory,
+          ...(scope.root ? { expectedRoot: scope.root } : {}),
+        }),
+        decodeSkills,
+      ),
+    skillsCheck: async (scope: Scope) =>
+      decode(await request("/project/skills-check", scoped(scope)), decodeSkillsCheck),
+    sync: async (scope: Scope) =>
+      mutation("/project/sync", scoped(scope), (value) => {
+        const update = decodeSkillsUpdate(value);
+        if (update.status === "skipped") throw invalid();
+        return update;
+      }),
+    settingsConfig: async (directory: string) =>
+      decode(await request("/settings/telemetry", { directory }), decodeSettingsConfig),
+    workflows: async (directory: string, workflows: string[], scope: Scope | null) =>
+      mutation(
+        "/settings/workflows",
+        { directory, workflows, ...(scope ? scoped(scope) : {}) },
+        decodeWorkflowSave,
+      ),
     projectVersion: async (scope: Scope) =>
       decode(await request("/project/version", scoped(scope)), decodeVersion),
     specs: async (scope: Scope) => decode(await request("/specs", scoped(scope)), decodeSpecs),

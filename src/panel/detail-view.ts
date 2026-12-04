@@ -4,7 +4,7 @@ import type { DerivedChange } from "../model.js";
 import type { ReadState } from "./resources.js";
 import { mountDocumentPanel } from "./document-panel.js";
 import { mountTasksView } from "./tasks-view.js";
-import { stageLabel } from "./workflow.js";
+import { stageLabel, type Workflow } from "./workflow.js";
 import { mountPrimaryAction, type PrimaryIntent } from "./primary-action.js";
 import { addButtonIcon } from "./button-icon.js";
 import { documentFormat } from "./document-renderer.js";
@@ -26,7 +26,7 @@ export type DetailState = {
   refreshError: string | null;
   pending?: boolean;
   archived?: boolean;
-  skills?: string[] | null;
+  available?: ReadonlySet<Workflow> | null;
   activity?: Activity | null;
   openSession?: (id: string) => void;
   metadata: MetadataState;
@@ -215,7 +215,7 @@ export function mountDetailView(
           disabled: state.unavailable,
           pending: state.pending,
           action: state.primaryAction,
-          skills: state.skills,
+          available: state.available,
         });
       actionRoot.hidden = !!state.archived;
       deleteRoot.hidden = !!state.archived;

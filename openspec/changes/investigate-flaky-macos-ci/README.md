@@ -1,5 +1,45 @@
 # Native macOS CI investigation
 
+Unscheduled CI investigation. The user deferred the unresolved macOS and Windows risks from RC2 and
+requested a fix before the following release, without assigning a future version. Further
+experiments remain parked; this is not a bug fix or a native CI pass. Release authorisation is
+handled separately.
+
+## RC2 reconciliation
+
+The clean candidate `6580aa40b05430a78817dd60883b750b3c4b185c` retains product source tree
+`79f359a90128b55c40336fbfcfe646b7d0474a99`. Its one clean native execution was
+[run 47215822365](https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47215822365),
+attempt 1:
+
+- Windows job `144644943579`: 366 passed, 0 failed, 53 skipped; npm and checksum-verified standalone
+  launcher checks passed.
+- macOS job `144644943316`: 365 passed, 1 failed, 53 skipped; npm launcher passed, standalone
+  installation and launcher skipped after the suite failure. The New chat locator timed out at
+  `press("Escape")`, `test/panel.test.mjs:13043`.
+- Each platform's 53 skips comprise 36 disabled Work Status and 17 disabled Project authoring cases.
+  They are separate from the missing macOS standalone coverage.
+
+Windows `ERR_NO_BUFFER_SPACE` did not reproduce in that run, but its earlier failures remain
+unresolved. The reviewed Settings-readiness, service-clock/request-gate and complete detail-read
+baseline corrections are test corrections, not fixes for either original intermittent failure. No
+rerun, replacement job or corrective implementation followed this clean execution.
+
+The complete clean-run logs, source mapping and 58-file hash manifest are retained at
+`/tmp/opencode/native-profile-ci-1-4/clean-candidate/native/`, starting with `REPORT.md`. Earlier
+diagnostic proof remains in the sibling `diagnostics/`, `expanded-diagnostics/` and
+`windows-light-capture/` directories. The historical evidence below is preserved unchanged.
+
+The RC2 scope exception does not satisfy the original two-platform pass criterion or complete the
+archived offer-profile-workflows task 7.4. The final code handoff and revised Docker acceptance are
+approved, and the release-pinned local checks and strict change validation passed. Physical Android
+validation remains pending in its active change. RC2 release authorisation was given separately and
+does not establish a fix or full native acceptance for this investigation.
+
+## Historical reproduction authorisation
+
+This records the earlier reproduction boundary, not the current release scope.
+
 Target 1.4.0, separate from release authorisation. The original capture is preserved below. Jay
 subsequently authorised disposable local reproduction and a proposed correction, not permanent
 implementation, native macOS access, remote CI operations or publication.

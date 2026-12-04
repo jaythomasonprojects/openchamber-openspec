@@ -429,6 +429,11 @@ export async function runOpenSpec(
       }
       if (code === 0 && value && typeof value === "object" && !Array.isArray(value)) {
         finish({ ok: true, value: value as Json });
+      } else if (code === 0) {
+        finish({
+          ok: false,
+          error: serviceError("BAD_CLI_OUTPUT", "OpenSpec returned invalid JSON data.", 502),
+        });
       } else {
         finish({
           ok: false,
