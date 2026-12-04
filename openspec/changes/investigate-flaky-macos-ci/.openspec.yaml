@@ -1,8 +1,8 @@
 schema: spec-driven
 created: 2026-12-03
 goal:
-  Investigate recurring native macOS CI failures without weakening assertions; preserve full
-  diagnostics for later analysis, separately from RC1 publication.
+  Preserve the unresolved native macOS and Windows CI risks without weakening assertions. Defer
+  investigation from RC2 and fix the flakiness before the following release, without assigning a
+  future version.
 affected_areas:
   - bug
-  - 1.4.0

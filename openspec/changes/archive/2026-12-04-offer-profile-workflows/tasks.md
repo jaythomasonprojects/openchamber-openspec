@@ -116,11 +116,95 @@ independent telemetry mutations and failed drafts after settled reconciliation.
 - [ ] 7.4 With approval, push a temporary testing branch following AGENTS.md and require passing
       Windows and macOS checks. Remove the temporary trigger and record the final run and revision.
 
-Verification evidence for 6.3 and 7.1 to 7.3: [verification.md](verification.md). Task 7.4 is in
-progress in the separate native-CI worktree; its approval is granted, but its results are not
-covered here.
+Verification evidence for 6.3 and 7.1 to 7.3: [verification.md](verification.md). Clean candidate
+`6580aa40` ran both platforms once in run `47215822365`: Windows passed; macOS failed the New chat
+Escape locator. The temporary trigger was removed locally, without a cleanup push. Task 7.4 remains
+unchecked because its original two-platform pass criterion was not met.
+
+The user explicitly deferred the unresolved CI flakiness from RC2 to the existing
+`investigate-flaky-macos-ci` change, requesting a fix before the following release without assigning
+a future version. This scope exception is not a native pass or full acceptance. Independent static
+RC1-to-RC2 code review cleared without new actionable blockers; the user's final handoff approval
+and physical Android acceptance remain pending. Jay approved the Docker preview identified below.
+Reconciliation stays uncommitted; no release or integration operation is authorised by this record.
+
+## 8. RC2 Settings feedback
+
+These UI tasks refine the implemented feature after Jay's Docker feedback. Tasks 6.3 and 7.1 to 7.3
+and their receipts remain historical proof of the old candidate; 7.4 stays unchecked under the
+recorded parked-CI exception. The old 6580 freeze and code review do not clear changed UI. For this
+round, build/typecheck and the bounded geometry observation may precede review, but no test suite,
+lint, format check or OpenSpec validation may run until Jay manually approves the updated Docker
+preview in 8.5. Tasks 8.1 to 8.3 track implementation/observation, not manual or automated
+acceptance; their later focused regression obligations belong to 8.6. All work remains uncommitted.
+
+The earlier UI-preview receipt remains historical; the checkbox-container revision needs a fresh
+build and installed-runtime identity.
+
+- [x] 8.1 Apply the supported flex mount-container row correction without changing SDK internals.
+      Under the separately coordinated loopback-host lease, freshly capture saved configuration
+      before host actions. Compare same-row New change/Continue change in all four checked
+      combinations before and after the correction, with New focused, Continue focused and neither
+      focused at fixed viewport/text scale/zoom/DPR. Reuse the proven four-state before-ledger only
+      when its working UI hash, fonts, viewport/text scale/zoom/DPR and context still match;
+      otherwise collect one bounded fresh before-comparison. Record wrapper, button, square,
+      label-text and neighbour rectangles and confirm row-position stability, without requiring
+      absolute heights or preventing legitimate wrapping at different widths. Retain native
+      square/label alignment, keyboard/focus/accessibility and core locks. Keep interaction
+      draft-only, restore the original draft and preserve freshly captured saved configuration,
+      never older user data. Record the implementation and observed result; post-fix verification
+      remains pending until performed.
+- [x] 8.2 Reuse `addButtonIcon` and the existing settings icon for stable idle/pending/settled Apply
+      presentation, without fixed widths, a new helper or save-state changes. Record the scoped
+      implementation and successful bundle build, retaining the accessible Apply label, SDK
+      busy/disabled handling and all saved-profile/error/reconciliation guards. Completion records
+      implementation, not manual or automated acceptance.
+- [x] 8.3 Use exactly two heading levels with peer Extension/OpenSpec/About sections, a labelled
+      Workflows group within OpenSpec, both versions/update notice under About, native dialog-title
+      styling, normalised peer headings and 16px/8px rhythm. Remove only the Tooltips storage
+      sentence and retain the exact all-projects Workflows helper and telemetry caveat. Record the
+      scoped implementation and successful bundle build without claiming manual or automated
+      acceptance.
+- [x] 8.4 Build the panel/status/service bundles and run typecheck, then update only the leased
+      isolated loopback Docker preview. Verify the actual installed files against a new
+      source/runtime receipt, Disable/Enable and confirm Enabled/service reachability; preserve
+      profile, credentials, fixtures, volumes and network. Return the URL and screenshots for Jay
+      without automated Apply/Sync/init, prompts, sessions or worktrees. Do not overwrite the old
+      freeze/archive or claim its review covers the update.
+- [x] 8.5 Obtain Jay's manual approval of the updated Settings preview, including stable Apply,
+      stable checkbox rows with native internal alignment retained, ownership/headings/helper copy
+      and desktop/narrow layout. Record the exact preview identity and outcome; readiness or
+      automated observation alone does not complete manual acceptance. Stop before automated
+      validation until this approval occurs.
+- [x] 8.6 After 8.5, extend the existing Settings fake-host seam in `test/panel.test.mjs` to pin
+      Apply's equal idle/pending/settled width, accessible label, busy/disabled and
+      error/reconciliation behaviour; heading hierarchy/ownership, helper copy, spacing, tooltip
+      persistence and About; and all four same-row checkbox combinations with retained native
+      internal alignment, wrapping and keyboard/focus/core-lock behaviour. Confirm the new
+      presentation assertions fail against the frozen baseline and pass against the update. Then run
+      `npm run check`, strict OpenSpec planning validation and a fresh changed-code handoff review.
+      Use relevant targeted Settings checks for required Chromium/Firefox/WebKit verification; do
+      not add a full cross-browser panel/integration/document matrix for this UI polish unless an
+      actual mandatory check requires it. Record exact revisions/receipts, results and unverified
+      coverage. Keep the known CLI 2.2 warning on unchanged Project text as a caveat, without an
+      automatic CLI install or unrelated warning fix. Do not weaken assertions, rerun native CI or
+      experiment on parked flakes. Leave 7.4 and physical Android acceptance honest and retain the
+      no-commit/publication boundary.
+
+Jay explicitly approved Docker acceptance of working source manifest
+`c29c3f34604f22899ed0464d85107f06a96831841334f559af84d7c2601f7eb9`. Its eight-file runtime identity
+and observation receipt remain at `/tmp/opencode/profile-rc2-checkbox-flex/final-preservation.json`.
+This approval completes 8.5, not physical Android acceptance, the parked 7.4 criterion, 8.6
+verification or release approval.
 
 ## Workflow follow-up
+
+Current archive handoff: 8.5 and 8.6 are complete, with 23 of 24 tasks checked. Jay's approved
+working UI, post-fix checks, isolated CLI 2.1 validation and fresh changed-code review are
+summarised in verification.md's final acceptance section. Earlier pending-status statements and
+receipts remain historical. Task 7.4 stays unchecked under the explicit parked-CI exception;
+physical Android task 3.1 remains unperformed in its separate active change. Approval covers this
+archive and spec sync, not committing, versioning or publication.
 
 - Do not merge or approve PR #14, tag or publish without separate authority.
 - Archive after acceptance and user dogfooding of the release candidate.

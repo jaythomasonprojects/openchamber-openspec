@@ -17,12 +17,20 @@ this change adopts that and adds the controls, superseding the `explore-skill-ma
   a stage's workflows when the profile configures them or their skill is installed, including
   Fast-forward and Continue for Planning changes. Keep its fixed-set fallback and hide More when a
   stage has one action.
-- Add a `Workflows` section to Settings: one native checkbox per OpenSpec workflow, laid out in as
-  many columns as fit, with descriptions in tooltips and an `Apply` button underneath. The six core
-  workflows stay checked and locked; optional workflows are selectable. Apply saves core plus the
-  selected optionals, then runs `openspec update` when the current project has a usable root.
-  Opening or closing Settings never writes configuration, and an externally saved custom profile
-  without core workflows remains authoritative for the board until Apply changes it.
+- Add a labelled `Workflows` group under Settings' `OpenSpec` section: one native checkbox per
+  OpenSpec workflow, laid out in as many columns as fit, with descriptions in tooltips and an
+  `Apply` button underneath. The six core workflows stay checked and locked; optional workflows are
+  selectable. Apply saves core plus the selected optionals, then runs `openspec update` when the
+  current project has a usable root. Opening or closing Settings never writes configuration, and an
+  externally saved custom profile without core workflows remains authoritative for the board until
+  Apply changes it.
+- Finish Settings' presentation from the RC2 manual feedback: use peer `Extension`, `OpenSpec` and
+  `About` sections beneath `Settings`, with no third heading level; keep Tooltips under Extension,
+  telemetry and the labelled Workflows group under OpenSpec, and both version fields and the CLI
+  update notice under About. Keep Apply's width stable through its busy state using the existing
+  icon/spinner pattern. Shorten the Tooltips helper to `Show hints on hover.` Remove checkbox row
+  movement through normal mount-container layout while retaining the SDK's native internal
+  alignment.
 - Keep `Set up OpenSpec` in Settings exclusive to projects without an OpenSpec root. Never run
   initialisation to repair missing skills in an existing root.
 - Replace Project's `Skills` property and missing-skills alert with one alert that appears when the
@@ -47,11 +55,13 @@ None.
 
 - `change-workflows`: profile-aware stage actions, Fast-forward and Continue, and missing-skill
   guidance pointing to Project's sync alert.
-- `extension-settings`: the `Workflows` section and its Apply behaviour.
+- `extension-settings`: the Workflows group and Apply behaviour, two-level ownership sections, and
+  concise Tooltips guidance.
 - `project-setup`: post-setup missing-skills guidance points to Sync and explains its limitations,
   without forcing a different profile or initialising an existing root.
 - `project-overview`: Planning root as the only property, and the skills sync alert with Sync.
-- `viewer-layout`: Project's property order and multi-column field groups.
+- `viewer-layout`: Project's property order, multi-column field groups and consistent Settings
+  heading/field rhythm.
 
 ## Impact
 

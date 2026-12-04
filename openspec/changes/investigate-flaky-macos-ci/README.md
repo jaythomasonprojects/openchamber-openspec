@@ -1,7 +1,38 @@
 # Native macOS CI investigation
 
-Unscheduled bug, deliberately partial planning. Capture only, outside RC1 scope. No fix or release
-operation is part of this change. Keep it unstaged and uncommitted until after the next RC.
+Unscheduled bug, deliberately partial planning. The user deferred it from RC2 and requested a fix
+before the following release, without assigning a future version. The causes remain unresolved.
+Further experiments are parked; no fix, archive or release operation is authorised here. Keep this
+reconciliation uncommitted pending the user's final review and Docker acceptance.
+
+## RC2 reconciliation
+
+The clean candidate `6580aa40b05430a78817dd60883b750b3c4b185c` retains product source tree
+`79f359a90128b55c40336fbfcfe646b7d0474a99`. Its one clean native execution was
+[run 47215822365](https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47215822365),
+attempt 1:
+
+- Windows job `144644943579`: 366 passed, 0 failed, 53 skipped; npm and checksum-verified standalone
+  launcher checks passed.
+- macOS job `144644943316`: 365 passed, 1 failed, 53 skipped; npm launcher passed, standalone
+  installation and launcher skipped after the suite failure. The New chat locator timed out at
+  `press("Escape")`, `test/panel.test.mjs:13043`.
+- Each platform's 53 skips comprise 36 disabled Work Status and 17 disabled Project authoring cases.
+  They are separate from the missing macOS standalone coverage.
+
+Windows `ERR_NO_BUFFER_SPACE` did not reproduce in that run, but its earlier failures remain
+unresolved. The reviewed Settings-readiness, service-clock/request-gate and complete detail-read
+baseline corrections are test corrections, not fixes for either original intermittent failure. No
+rerun, replacement job or corrective implementation followed this clean execution.
+
+The complete clean-run logs, source mapping and 58-file hash manifest are retained at
+`/tmp/opencode/native-profile-ci-1-4/clean-candidate/native/`, starting with `REPORT.md`. Earlier
+diagnostic proof remains in the sibling `diagnostics/`, `expanded-diagnostics/` and
+`windows-light-capture/` directories. The historical evidence below is preserved unchanged.
+
+The RC2 scope exception does not satisfy the original two-platform pass criterion or complete
+`offer-profile-workflows` task 7.4. The user's final handoff approval, manual Docker acceptance and
+physical Android acceptance remain pending; no full release acceptance is claimed.
 
 ## Start here
 

@@ -10,10 +10,15 @@ later investigation can establish causes rather than treating a green rerun as a
 
 - Capture the two failed RC1 macOS attempts, the passing instrumented native comparison, bounded
   Linux trials and clearly separated historical context in [evidence](README.md).
-- Investigate later while preserving the original assertions, interaction sequence and timeouts.
-  Root cause, regression classification and any corrective approach remain unproven.
-- Keep this bug unscheduled and outside RC1 scope. Leave this capture uncommitted until after the
-  next RC, as requested. No product, test or CI configuration changes are authorised here.
+- Preserve the later macOS Escape and Windows `ERR_NO_BUFFER_SPACE` evidence under this existing
+  investigation. Root causes and any corrective approach remain unproven; passing observations and
+  reviewed test corrections do not resolve those risks.
+- Defer this bug from RC2 under the user's explicit scope exception and fix the flakiness before the
+  following release. Keep it unscheduled without assigning a future version. This is not bug
+  closure, a native pass or full release acceptance.
+- Park further experiments while RC2 undergoes final code review and the user's Docker acceptance.
+  No product, test or CI configuration changes are authorised here. The reconciliation remains
+  uncommitted until the user approves committing it.
 
 ## Capabilities
 

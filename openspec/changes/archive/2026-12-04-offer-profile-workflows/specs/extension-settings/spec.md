@@ -12,9 +12,12 @@ as its first control.
 - **WHEN** this feature is used within its applicable release scope
 - **THEN** the following constraints apply:
 
-Activating it SHALL open a modal dialog titled `Settings` with the sections `Tooltips`,
-`OpenSpec telemetry`, `Workflows` and `About`, a right-aligned ghost `Close` control (accessible
-name `Close settings`), and Escape to close.
+Activating it SHALL open a modal dialog titled `Settings` with exactly two heading levels: the
+Settings root and the peer sections `Extension`, `OpenSpec` and `About`. Extension SHALL contain
+Tooltips. OpenSpec SHALL contain OpenSpec telemetry and a labelled Workflows group with Apply,
+without another heading level. About SHALL identify both the CLI and extension and retain the CLI
+update notice. The dialog SHALL retain its right-aligned ghost `Close` control (accessible name
+`Close settings`) and Escape dismissal.
 
 When the current project is confirmed to have no OpenSpec root, an area without a Project heading
 SHALL precede preferences with a native SDK `Set up OpenSpec` button. It SHALL close Settings and
@@ -26,6 +29,25 @@ discovery read. Missing skills SHALL NOT make setup available.
 
 - **WHEN** the user activates the gear and then presses Escape
 - **THEN** the dialog opens and then closes, leaving the board unchanged
+
+#### Scenario: Distinguish Settings ownership
+
+- **WHEN** the user opens Settings
+- **THEN** Extension, OpenSpec and About are peer sections beneath Settings
+- **AND** Workflows is a labelled control group within OpenSpec, not another heading tier
+- **AND** About covers both CLI and extension information
+
+### Requirement: Tooltips can be turned off
+
+`Tooltips` SHALL be a switch, on by default, with the text `Show hints on hover.` Turning it off
+SHALL stop the panel showing tooltips on its controls while keeping their accessible names. The
+choice SHALL be saved in extension storage and apply to every project.
+
+#### Scenario: Turn tooltips off
+
+- **WHEN** the user turns tooltips off and hovers over refresh
+- **THEN** no tooltip appears, and refresh keeps its accessible name `Refresh`
+- **AND** tooltips stay off after the panel reloads
 
 ## ADDED Requirements
 
@@ -91,6 +113,17 @@ them.
 - **WHEN** the dialog is narrow or the user's text size is larger
 - **THEN** fewer columns are used, labels stay whole and no horizontal overflow appears
 
+#### Scenario: Toggle same-row optional workflows without moving the rows
+
+- **WHEN** New change and Continue change share a row and the user checks or unchecks them at a
+  fixed viewport and text scale
+- **THEN** their labels and neighbouring controls retain layout positions across
+  unchecked/unchecked, unchecked/checked, checked/unchecked and checked/checked combinations when
+  compared at the same focus state
+- **AND** this holds with either control focused and with neither focused
+- **AND** checkbox state, native SDK internal square/label alignment, label wrapping, keyboard
+  operation, visible focus and the disabled core workflows remain intact
+
 ### Requirement: Apply saves the profile and updates skills
 
 `Apply` SHALL compare the draft against the actual saved effective set and be enabled only for a
@@ -98,6 +131,16 @@ difference while idle. It SHALL save core plus selected optionals as core or cus
 `openspec update` only with a usable root. Feedback SHALL distinguish a saved profile from verified
 installed skills; a fresh skills read SHALL precede installation success. No initialisation fallback
 SHALL run.
+
+#### Scenario: Keep Apply stable while saving
+
+- **WHEN** the user activates enabled Apply and the save is pending
+- **THEN** the button keeps its label, accessible name and width while the busy indicator replaces
+  its idle icon
+- **AND** it is disabled and reports its busy state until the existing save/reconciliation flow
+  settles
+- **AND** settled feedback and eligibility still follow the actual saved profile and verified skill
+  outcome
 
 #### Scenario: Save only the core workflows
 

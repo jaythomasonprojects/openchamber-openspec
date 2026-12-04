@@ -2370,6 +2370,60 @@ test("Settings workflow checkboxes lock core, save optionals and refresh actions
     }
     const apply = dialog.getByRole("button", { name: "Apply", exact: true });
     assert.equal(await apply.isDisabled(), true);
+    assert.deepEqual(await dialog.locator("h2,h3,h4").allTextContents(), [
+      "Settings",
+      "Extension",
+      "OpenSpec",
+      "About",
+    ]);
+    assert.equal(await dialog.getByRole("group", { name: "Workflows", exact: true }).count(), 1);
+    assert.equal(
+      await dialog.locator('[aria-label="Tooltips"] .oc-sdk-check-desc').textContent(),
+      "Show hints on hover.",
+    );
+    const newChange = dialog.getByRole("checkbox", { name: "New change", exact: true });
+    const continueChange = dialog.getByRole("checkbox", { name: "Continue change", exact: true });
+    for (const focus of ["new", "continue", "neither"]) {
+      let original;
+      for (const [left, right] of [
+        [false, false],
+        [false, true],
+        [true, false],
+        [true, true],
+      ]) {
+        await newChange.setChecked(left);
+        await continueChange.setChecked(right);
+        await newChange.focus();
+        await newChange.press("Tab");
+        if (focus === "new") await continueChange.press("Shift+Tab");
+        if (focus === "neither")
+          await dialog.getByRole("button", { name: "Close settings" }).focus();
+        const geometry = await dialog.locator(".workflow-picker").evaluate((grid) => ({
+          grid: grid.getBoundingClientRect().toJSON(),
+          controls: [...grid.children].map((host) => {
+            const button = host.querySelector("button");
+            return {
+              host: host.getBoundingClientRect().toJSON(),
+              button: button.getBoundingClientRect().toJSON(),
+              label: button.querySelector(".oc-sdk-check-label").getBoundingClientRect().toJSON(),
+              square: button.querySelector(".oc-sdk-check-box").getBoundingClientRect().toJSON(),
+            };
+          }),
+        }));
+        if (!original) original = geometry;
+        assert.deepEqual(geometry, original);
+        if (focus !== "neither") {
+          assert.equal(
+            await (focus === "new" ? newChange : continueChange).evaluate(
+              (node) => node === document.activeElement && node.matches(":focus-visible"),
+            ),
+            true,
+          );
+        }
+      }
+    }
+    await newChange.uncheck();
+    await continueChange.uncheck();
     const sync = dialog.getByRole("checkbox", { name: "Sync specs", exact: true });
     assert.equal(await sync.isDisabled(), true);
     assert.equal(await sync.getAttribute("title"), "Sync change artefacts with specs");
@@ -2390,13 +2444,20 @@ test("Settings workflow checkboxes lock core, save optionals and refresh actions
     await dialog.getByRole("checkbox", { name: "Bulk archive", exact: true }).uncheck();
     assert.equal(await apply.isDisabled(), true, "set comparison ignores click order");
     await dialog.getByRole("checkbox", { name: "Verify change", exact: true }).check();
+    const idleWidth = await apply.evaluate((node) => node.getBoundingClientRect().width);
     await page.evaluate(() => __holdWorkflowWrites());
     await apply.click();
     assert.equal(await apply.isDisabled(), true);
+    assert.equal(await apply.getAttribute("aria-busy"), "true");
+    assert.equal(await apply.textContent(), "Apply");
+    assert.equal(await apply.evaluate((node) => node.getBoundingClientRect().width), idleWidth);
     await page.evaluate(() => __releaseWorkflowWrites());
     await page.waitForFunction(
       () => __completed.filter((p) => p === "/project/skills").length === 3,
     );
+    await apply.locator(':scope[aria-busy="false"]').waitFor();
+    assert.equal(await apply.getAttribute("aria-busy"), "false");
+    assert.equal(await apply.evaluate((node) => node.getBoundingClientRect().width), idleWidth);
     assert.equal(
       await page.evaluate(() =>
         __requests.some(
@@ -14851,16 +14912,27 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
           const fields = [...n.querySelectorAll(".field-label-row")].map(
             (row) => row.parentElement,
           );
-          const preferences = [...n.querySelectorAll('[role="switch"]')].map(
-            (control) => control.parentElement,
-          );
+          const extension = n.querySelector(".settings-extension");
+          const openSpec = n.querySelector(".settings-openspec");
+          const workflows = n.querySelector(".settings-workflows");
           const warning = n.querySelector(".about-alert").getBoundingClientRect();
           return {
             fields:
               fields[1].getBoundingClientRect().top - fields[0].getBoundingClientRect().bottom,
-            preferences:
-              preferences[1].getBoundingClientRect().top -
-              preferences[0].getBoundingClientRect().bottom,
+            sections:
+              openSpec.getBoundingClientRect().top - extension.getBoundingClientRect().bottom,
+            extensionHeading:
+              extension.lastElementChild.getBoundingClientRect().top -
+              extension.firstElementChild.getBoundingClientRect().bottom,
+            openSpecHeading:
+              openSpec.children[1].getBoundingClientRect().top -
+              openSpec.firstElementChild.getBoundingClientRect().bottom,
+            workflows:
+              workflows.getBoundingClientRect().top -
+              openSpec.children[1].getBoundingClientRect().bottom,
+            pickerGap: parseFloat(
+              getComputedStyle(workflows.querySelector(".workflow-picker")).gap,
+            ),
             warning: fields[0].getBoundingClientRect().top - warning.bottom,
             heading:
               warning.top - n.querySelector(".settings-about h3").getBoundingClientRect().bottom,
@@ -14869,7 +14941,15 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
           };
         });
         assert.ok(Math.abs(spacing.fields - 8) < 0.01);
-        assert.ok(Math.abs(spacing.preferences - 8) < 0.01);
+        for (const gap of [
+          spacing.sections,
+          spacing.extensionHeading,
+          spacing.openSpecHeading,
+          spacing.workflows,
+        ]) {
+          assert.ok(Math.abs(gap - 16) < 0.01);
+        }
+        assert.ok(Math.abs(spacing.pickerGap - 8) < 0.01);
         assert.ok(Math.abs(spacing.warning - 16) < 0.01);
         assert.ok(Math.abs(spacing.heading - 16) < 0.01);
         assert.ok(Math.abs(spacing.internal - (4 * fontSize) / 14) < 0.01);

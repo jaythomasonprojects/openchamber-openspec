@@ -5,6 +5,7 @@ import { setTooltips, tooltip } from "./tooltips.js";
 import { createNotifier, fieldLabelRow, mountAlert, mountIconButton } from "./presentation.js";
 import manifest from "../../package.json";
 import { coreWorkflows } from "../contracts.js";
+import { addButtonIcon } from "./button-icon.js";
 
 export function mountSettings(
   root: HTMLElement,
@@ -21,8 +22,14 @@ export function mountSettings(
   dialog.setAttribute("aria-labelledby", title.id);
   const body = document.createElement("div");
   body.className = "section-stack";
-  const preferences = document.createElement("div");
-  preferences.className = "field-group";
+  const extensionSection = document.createElement("section");
+  extensionSection.className = "settings-extension section-stack";
+  const extensionTitle = document.createElement("h3");
+  extensionTitle.textContent = "Extension";
+  const openSpecSection = document.createElement("section");
+  openSpecSection.className = "settings-openspec section-stack";
+  const openSpecTitle = document.createElement("h3");
+  openSpecTitle.textContent = "OpenSpec";
   let canSetup = false;
   const project = document.createElement("section");
   project.className = "settings-project section-stack";
@@ -44,7 +51,7 @@ export function mountSettings(
   let tooltipGeneration = 0;
   const tooltipsSwitch = mountSwitch(tooltipRoot, {
     label: "Tooltips",
-    description: "Show hints on hover. Saved in this extension.",
+    description: "Show hints on hover.",
     checked: true,
     onChange: (enabled) => {
       const operation = ++tooltipGeneration;
@@ -107,8 +114,12 @@ export function mountSettings(
     null;
   const workflowSection = document.createElement("section");
   workflowSection.className = "settings-workflows section-stack";
-  const workflowTitle = document.createElement("h3");
+  workflowSection.setAttribute("role", "group");
+  const workflowTitle = document.createElement("div");
+  workflowTitle.id = "settings-workflows-label";
+  workflowTitle.className = "oc-sdk oc-sdk-field-label";
   workflowTitle.textContent = "Workflows";
+  workflowSection.setAttribute("aria-labelledby", workflowTitle.id);
   const workflowDescription = document.createElement("p");
   workflowDescription.textContent =
     "Choose the OpenSpec workflows your agents get. Applies to every project on this OpenChamber server.";
@@ -153,6 +164,7 @@ export function mountSettings(
       if (profileReady && !applying) void applyWorkflows();
     },
   });
+  addButtonIcon(applyRoot, "settings");
   workflowSection.append(workflowTitle, workflowDescription, picker, applyRoot);
   function paintWorkflows() {
     for (const { id, hint, target, handle } of checkboxes) {
@@ -383,9 +395,10 @@ export function mountSettings(
     onClick: () => dialog.close(),
   });
   closeRoot.querySelector("button")!.setAttribute("aria-label", "Close settings");
-  preferences.append(tooltipRoot, telemetryRoot);
+  extensionSection.append(extensionTitle, tooltipRoot);
+  openSpecSection.append(openSpecTitle, telemetryRoot, workflowSection);
   aboutRoot.append(versionTitle, aboutAlert, versions);
-  body.append(project, preferences, workflowSection, aboutRoot);
+  body.append(project, extensionSection, openSpecSection, aboutRoot);
   const actions = document.createElement("footer");
   actions.className = "dialog-actions";
   actions.append(closeRoot);

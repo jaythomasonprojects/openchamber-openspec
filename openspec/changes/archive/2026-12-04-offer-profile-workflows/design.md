@@ -109,6 +109,34 @@ preflight, new release flags, Work Status, or polling.
   `align-items: start`, matching `.card-grid`. The picker uses its own grid with a rem-based minimum
   sized to its longest label, so larger text reduces columns instead of truncating. Check that the
   Goal field's auto-sizing still measures correctly at column width.
+- **Settings presentation.** Keep the native dialog title and peer Extension/OpenSpec/About headings
+  as the only two heading levels. Workflows is a labelled group, not an additional heading tier.
+  Reuse the existing About heading normalisation and 16px section/8px field rhythm rather than
+  browser-default h3 margins or a heading framework. Keep both CLI and extension versions/update
+  notice in About. Remove only the Tooltips helper's storage sentence; its extension-storage
+  behaviour and OpenSpec's global telemetry/profile scope are unchanged.
+- **Stable Apply.** SDK 2.7.3 `mountButton` inserts/removes a spinner as an extra flex child and has
+  no public icon slot, so a plain label changes intrinsic width. Reuse `addButtonIcon` with the
+  existing settings gear for the action that applies settings: its idle SVG occupies the same slot
+  that the busy spinner replaces, as Delete/Refresh already do. Keep `mountButton`'s loading,
+  `aria-busy` and disabled handling and all save/reconciliation state. Reject hard-coded widths, a
+  new helper or a run-workflow icon for this configuration action.
+- **Stable checkbox rows through normal mount layout.** The four New/Continue checked combinations
+  reproduced a one-pixel row change only when both were checked, with constant button height and the
+  same result across focus conditions. These are evidence, not required dimensions. The bare
+  grid-item hosts leave SDK 2.7.3 inline-flex checkboxes in inline formatting; source and geometry
+  support tick SVG `none/block` changing baseline participation and the host's line-box
+  contribution. Make each retained mount host a normal flex container: flex-item formatting removes
+  that extra inline line box rather than fixing height or counter-offsetting content. SDK 2.7.3's
+  examples at `cf18602cc77146f35e26e103dbee1ab8e218b663` mount checkboxes into
+  [SDK Playground's flex stack](https://github.com/openchamber/openchamber/blob/cf18602cc77146f35e26e103dbee1ab8e218b663/packages/sdk/examples/shared.ts#L9-L10)
+  and
+  [Git Graph's flex picker](https://github.com/openchamber/openchamber/blob/cf18602cc77146f35e26e103dbee1ab8e218b663/packages/sdk/examples/git-graph-status/status/view.ts#L24-L26).
+  Expect slightly more compact rows; post-fix measurement is pending. Retain native internal
+  alignment, the SDK's existing 3px square margin, label/description wrapping, focus, accessibility,
+  core locks and saved-profile behaviour. The exact margin rationale is undocumented; no extension
+  font/reset misuse or optical alignment defect was established. No SDK changes or private styling
+  overrides.
 
 ## Risks / Trade-offs
 
@@ -132,3 +160,10 @@ Integrate PR #14 first, then layer the settings, sync and layout work. Rebuild p
 service bundles together because private replies change. No manifest, permission, dependency or
 user-data migration. Profiles and skills users change remain OpenSpec configuration that the CLI
 manages; the extension does not back up or roll back those writes.
+
+For this approved UI feedback round, prepare the corrected Docker preview for Jay before automated
+test or validation runs. The bounded checkbox geometry observation, build and typecheck are allowed
+during implementation; tests, lint, formatting checks and OpenSpec validation wait for Jay's manual
+approval of that preview. Preserve the old 6580 freeze/review as historical evidence and create a
+separate identity receipt for changed UI; it needs fresh code review. No commit, version,
+publication or parked-CI experiment is authorised.
