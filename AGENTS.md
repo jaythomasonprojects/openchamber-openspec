@@ -27,8 +27,17 @@
   `npm run build:resources:test && node --test test/resources.test.mjs`.
 - Browser tests use a fake SDK host for deterministic races. Service and integration tests also
   invoke the real CLI against disposable OpenSpec roots, not an installed extension or live project.
+  Both run the real CLI under a disposable home (`isolateHome()` in `test/helpers/openspec.mjs`),
+  because OpenSpec init and update otherwise register projects and rewrite `~/.agents/skills`. Any
+  new test file that runs the real CLI calls it too. For automated local investigation and
+  verification, give every ad hoc OpenSpec command disposable `HOME`, `USERPROFILE` and `XDG_*`
+  directories. Even version, list, status and validation queries can write telemetry settings.
 - Theme tests check applied root tokens and visible views, then reveal retained views before
   checking their computed colours. WebKit can retain stale computed styles while a view is hidden.
+- Panel tests that change the viewport wait for the panel frame's own `resize` at each size before
+  measuring or opening menus, with the listener registered before the first change. Native macOS can
+  deliver it after `setViewportSize` returns, and SDK menus close on window resize. The event
+  synchronises the frame's dimensions and resize handling only, not touch media or coarse styling.
 - Validate GitHub Actions changes on a separate testing branch. Temporarily add that exact branch to
   the push filter in `.github/workflows/verify.yml`, then push and inspect with `gh run list`,
   `gh run watch` and `gh run view --log-failed`. Repeat until Windows and macOS pass the candidate

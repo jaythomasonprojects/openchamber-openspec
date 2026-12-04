@@ -1,0 +1,263 @@
+{
+  "directory": "<scratch>/probe-control/setup-vG5IOI",
+  "platform": "linux",
+  "node": "22.22.1",
+  "loadStart": [
+    1.49,
+    0.91,
+    0.81
+  ],
+  "commands": [
+    {
+      "seq": 0,
+      "path": "/changes",
+      "args": [
+        "list"
+      ],
+      "remaining": 14999,
+      "at": 19,
+      "inRequest": 13,
+      "snapshots": [],
+      "ms": 184,
+      "ok": false,
+      "rootKind": "null",
+      "error": {
+        "code": "OPENSPEC_ERROR",
+        "status": 422,
+        "message": "No OpenSpec root found from the current directory."
+      }
+    },
+    {
+      "seq": 1,
+      "path": "/setup",
+      "args": [
+        "context"
+      ],
+      "remaining": 14999,
+      "at": 212,
+      "inRequest": 3,
+      "snapshots": [],
+      "ms": 172,
+      "ok": false,
+      "rootKind": "null",
+      "error": {
+        "code": "OPENSPEC_ERROR",
+        "status": 422,
+        "message": "No OpenSpec root found from the current directory."
+      }
+    },
+    {
+      "seq": 2,
+      "path": "/setup",
+      "args": [
+        "init",
+        "--tools",
+        "opencode"
+      ],
+      "remaining": 14826,
+      "at": 385,
+      "inRequest": 177,
+      "snapshots": [
+        {
+          "offset": 6000,
+          "at": 6387,
+          "load": 1.49,
+          "processes": [
+            {
+              "pid": 4091083,
+              "ppid": 4090959,
+              "etime": "00:06",
+              "time": "00:00:00",
+              "cpu": "8.1",
+              "stat": "Sl",
+              "command": "node <scratch>/os210/node_modules/.bin/openspec init --tools opencode"
+            },
+            {
+              "pid": 4091122,
+              "ppid": 4091083,
+              "etime": "00:05",
+              "time": "00:00:00",
+              "cpu": "0.0",
+              "stat": "S",
+              "command": "git -c filter.lfs.required=false -c filter.lfs.smudge= -c filter.lfs.clean= -c filter.lfs.process= -c core.longpaths=true clone --depth 1 --branch v2.1.0 -- https://github.com/Fission-AI/OpenSpec.git /tmp/skills-FTXv4e"
+            },
+            {
+              "pid": 4091123,
+              "ppid": 4091122,
+              "etime": "00:05",
+              "time": "00:00:00",
+              "cpu": "0.0",
+              "stat": "S",
+              "command": "/usr/lib/git-core/git remote-https origin https://github.com/Fission-AI/OpenSpec.git"
+            },
+            {
+              "pid": 4091124,
+              "ppid": 4091123,
+              "etime": "00:05",
+              "time": "00:00:00",
+              "cpu": "0.1",
+              "stat": "S",
+              "command": "/usr/lib/git-core/git-remote-https origin https://github.com/Fission-AI/OpenSpec.git"
+            }
+          ],
+          "sockets": [
+            "COMMAND       PID      USER FD   TYPE   DEVICE SIZE/OFF NODE NAME",
+            "git-remot 4091124 <user> 8u  IPv4 13212786      0t0  TCP 127.0.0.1:47504->127.0.0.1:47999 (ESTABLISHED)"
+          ]
+        },
+        {
+          "offset": 11000,
+          "at": 11385,
+          "load": 1.45,
+          "processes": [
+            {
+              "pid": 4091083,
+              "ppid": 4090959,
+              "etime": "00:11",
+              "time": "00:00:00",
+              "cpu": "5.4",
+              "stat": "Sl",
+              "command": "node <scratch>/os210/node_modules/.bin/openspec init --tools opencode"
+            },
+            {
+              "pid": 4091122,
+              "ppid": 4091083,
+              "etime": "00:10",
+              "time": "00:00:00",
+              "cpu": "0.0",
+              "stat": "S",
+              "command": "git -c filter.lfs.required=false -c filter.lfs.smudge= -c filter.lfs.clean= -c filter.lfs.process= -c core.longpaths=true clone --depth 1 --branch v2.1.0 -- https://github.com/Fission-AI/OpenSpec.git /tmp/skills-FTXv4e"
+            },
+            {
+              "pid": 4091123,
+              "ppid": 4091122,
+              "etime": "00:10",
+              "time": "00:00:00",
+              "cpu": "0.0",
+              "stat": "S",
+              "command": "/usr/lib/git-core/git remote-https origin https://github.com/Fission-AI/OpenSpec.git"
+            },
+            {
+              "pid": 4091124,
+              "ppid": 4091123,
+              "etime": "00:10",
+              "time": "00:00:00",
+              "cpu": "0.2",
+              "stat": "S",
+              "command": "/usr/lib/git-core/git-remote-https origin https://github.com/Fission-AI/OpenSpec.git"
+            }
+          ],
+          "sockets": [
+            "COMMAND       PID      USER FD   TYPE   DEVICE SIZE/OFF NODE NAME",
+            "git-remot 4091124 <user> 8u  IPv4 13212786      0t0  TCP 127.0.0.1:47504->127.0.0.1:47999 (ESTABLISHED)"
+          ]
+        },
+        {
+          "offset": 14000,
+          "at": 14385,
+          "load": 1.45,
+          "processes": [
+            {
+              "pid": 4091083,
+              "ppid": 4090959,
+              "etime": "00:14",
+              "time": "00:00:00",
+              "cpu": "4.2",
+              "stat": "Sl",
+              "command": "node <scratch>/os210/node_modules/.bin/openspec init --tools opencode"
+            },
+            {
+              "pid": 4091122,
+              "ppid": 4091083,
+              "etime": "00:13",
+              "time": "00:00:00",
+              "cpu": "0.0",
+              "stat": "S",
+              "command": "git -c filter.lfs.required=false -c filter.lfs.smudge= -c filter.lfs.clean= -c filter.lfs.process= -c core.longpaths=true clone --depth 1 --branch v2.1.0 -- https://github.com/Fission-AI/OpenSpec.git /tmp/skills-FTXv4e"
+            },
+            {
+              "pid": 4091123,
+              "ppid": 4091122,
+              "etime": "00:13",
+              "time": "00:00:00",
+              "cpu": "0.0",
+              "stat": "S",
+              "command": "/usr/lib/git-core/git remote-https origin https://github.com/Fission-AI/OpenSpec.git"
+            },
+            {
+              "pid": 4091124,
+              "ppid": 4091123,
+              "etime": "00:13",
+              "time": "00:00:00",
+              "cpu": "0.2",
+              "stat": "S",
+              "command": "/usr/lib/git-core/git-remote-https origin https://github.com/Fission-AI/OpenSpec.git"
+            }
+          ],
+          "sockets": [
+            "COMMAND       PID      USER FD   TYPE   DEVICE SIZE/OFF NODE NAME",
+            "git-remot 4091124 <user> 8u  IPv4 13212786      0t0  TCP 127.0.0.1:47504->127.0.0.1:47999 (ESTABLISHED)"
+          ]
+        }
+      ],
+      "ms": 14841,
+      "ok": false,
+      "rootKind": "absent",
+      "error": {
+        "code": "CLI_TIMEOUT",
+        "status": 504,
+        "message": "OpenSpec request timed out."
+      }
+    }
+  ],
+  "responses": [
+    {
+      "path": "/changes",
+      "at": 6,
+      "status": 404,
+      "ms": 203,
+      "error": {
+        "code": "NO_OPENSPEC_ROOT",
+        "status": 404,
+        "openspec": "absent",
+        "message": "This directory does not resolve to an OpenSpec project."
+      },
+      "bodyBytes": 138,
+      "body": "{\"error\":{\"message\":\"This directory does not resolve to an OpenSpec project.\",\"code\":\"NO_OPENSPEC_ROOT\",\"status\":404,\"openspec\":\"absent\"}}",
+      "pending": []
+    },
+    {
+      "path": "/setup",
+      "at": 209,
+      "status": 504,
+      "ms": 15011,
+      "error": {
+        "code": "CLI_TIMEOUT",
+        "status": 504,
+        "outcome": "unknown",
+        "message": "OpenSpec request timed out."
+      },
+      "bodyBytes": 105,
+      "body": "{\"error\":{\"message\":\"OpenSpec request timed out.\",\"code\":\"CLI_TIMEOUT\",\"status\":504,\"outcome\":\"unknown\"}}",
+      "pending": [
+        {
+          "seq": 2,
+          "args": [
+            "init",
+            "--tools",
+            "opencode"
+          ],
+          "age": 14835
+        }
+      ]
+    }
+  ],
+  "loadEnd": [
+    1.33,
+    0.91,
+    0.81
+  ],
+  "loopDelayMaxMs": 36,
+  "loopDelayP99Ms": 22,
+  "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- '/tmp/openspec-setup-B7Dwd7'\n\n    at file://<worktrees>/setup-response-3-2/test/service.test.mjs:1074:16\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async withService (file://<worktrees>/setup-response-3-2/test/service.test.mjs:2363:5)\n    at async TestContext.<anonymous> (file://<worktrees>/setup-response-3-2/test/service.test.mjs:1062:7)\n    at async Test.run (node:internal/test_runner/test:1054:7)\n    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)"
+}

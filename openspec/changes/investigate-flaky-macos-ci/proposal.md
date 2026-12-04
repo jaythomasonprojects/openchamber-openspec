@@ -18,15 +18,25 @@ for all three would lose those distinctions.
 - Retain the two failed RC1 macOS attempts, the passing instrumented native comparison, bounded
   Linux trials and clearly separated historical context in [evidence](README.md).
 - Preserve the later macOS Escape and Windows `ERR_NO_BUFFER_SPACE` evidence under this existing
-  investigation. Root causes and any corrective approach remain unproven; passing observations and
-  reviewed test corrections do not resolve those risks. Leave menu and historical setup causes
-  unresolved until a failing sequence supplies evidence.
+  investigation. Before RC2, root causes and any corrective approach were unproven; passing
+  observations and reviewed test corrections do not resolve those risks. Menu and historical setup
+  causes stay unresolved until a failing sequence supplies evidence; the post-RC2 work below records
+  that evidence where it exists.
 - Defer this bug from RC2 under the user's explicit scope exception and fix the flakiness before the
   following release. Keep it unscheduled without assigning a future version. This is not bug
   closure, a native pass or full native acceptance.
-- Park further experiments. This investigation does not authorise new product, test or CI changes,
-  native access, reruns, pushes or live-host operations. Final code and Docker approval and RC2
-  release authorisation were given separately, not by this bug.
+- Experiments stayed parked through RC2. Final code and Docker approval and RC2 release
+  authorisation were given separately, not by this bug.
+- Reopen the investigation after RC2 at the user's explicit request: reproduce the native failures
+  on GitHub Actions from temporary CI branches, select a correction only from failing-sequence
+  evidence, prove it with repeated native macOS runs and passing Windows runs, then integrate it on
+  `dev` and confirm the resulting `dev` run. Temporary diagnostic and repeat workflows stay on those
+  branches. No tags, releases, stable `main` promotion or live-host operations.
+- Keep the proven menu resize correction. The main candidate stays on the locked Playwright 1.63
+  browsers with the CLI 2.1.1 pin. For the Windows connect failure, prefer a narrow same-browser
+  network-feature workaround once a native A/B supports it and normal CI passes. A broad Playwright
+  upgrade is experimental only: its native data is recorded as such, and its fallout is not pursued.
+- Focus the touch-geometry work on the observed absence of touch emulation, not on browser upgrades.
 
 ## Capabilities
 
@@ -42,7 +52,8 @@ this test/evidence-only scope, not acceptance of the unresolved symptoms.
 
 ## Impact
 
-Planning and evidence only in this change. Disposable diagnostic changes used the existing
-panel/fake-SDK seam and were restored outside the repository's retained test source. Separate copied
-dependencies matched the locked packages. No permanent test, runtime, bundle or workflow changes are
-included. Feature integration and exact-revision native release gates remain separate work.
+Evidence, plus the test or product correction that native failing evidence selects. Disposable
+diagnostic changes use the existing panel/fake-SDK seam and stay outside the retained test source;
+the permanent workflow keeps its `dev`/`main` filters. Separate copied dependencies matched the
+locked packages for the earlier local reproduction. Feature integration and exact-revision native
+release gates remain separate work.

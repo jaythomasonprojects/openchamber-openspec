@@ -4,10 +4,13 @@ import { mkdir, readFile, writeFile, rm, symlink, realpath, rename } from "node:
 import { basename, join } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
 import { parse as parseYaml } from "yaml";
-import test from "node:test";
+import test, { after } from "node:test";
 import { createOpenSpecService, runOpenSpec } from "../service/main.js";
-import { fixtureChange, withProjects } from "./helpers/openspec.mjs";
+import { fixtureChange, isolateHome, withProjects } from "./helpers/openspec.mjs";
+import { launchLoopbackBrowser } from "./helpers/loopback-browser.mjs";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
+
+after(await isolateHome());
 
 const browserName = process.env.OPENSPEC_TEST_BROWSER ?? "chromium";
 const browserType = { chromium, firefox, webkit }[browserName];
@@ -238,7 +241,7 @@ for (const shared of [false, true])
           }
         });
         const hostUrl = await listen(host);
-        browser = await browserType.launch({ headless: true });
+        browser = await launchLoopbackBrowser(browserType);
         const page = await browser.newPage();
         livePage = page;
         page.on("pageerror", (error) => errors.push(error.message));

@@ -1,0 +1,87 @@
+
+added 111 packages in 3s
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.19.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+added 66 packages in 3s
+2.1.1
+v24.20.0
+
+> openchamber-openspec@1.4.0-rc.2 build
+> npm run build:panel && npm run build:status && npm run build:service
+
+
+> openchamber-openspec@1.4.0-rc.2 build:panel
+> esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js
+
+
+  panel/main.js  474.5kb
+
+⚡ Done in 28ms
+
+> openchamber-openspec@1.4.0-rc.2 build:status
+> esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js
+
+
+  panel/status.js  141.4kb
+
+⚡ Done in 12ms
+
+> openchamber-openspec@1.4.0-rc.2 build:service
+> esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js
+
+
+  service/main.js  364.3kb
+
+⚡ Done in 21ms
+webkit 26.6 /ms-playwright/webkit-2359/pw_run.sh
+OPENSPEC_TEST_BROWSER=webkit node --test --test-reporter=tap --test-name-pattern='^workflows retain current and new-chat launches with worktrees only for Apply$' test/panel.test.mjs
+TAP version 13
+# Subtest: workflows retain current and new-chat launches with worktrees only for Apply
+ok 1 - workflows retain current and new-chat launches with worktrees only for Apply
+  ---
+  duration_ms: 11593.764052
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12128.756721
+Test command exit: 0
+OPENSPEC_TEST_BROWSER=webkit node --test --test-reporter=tap --test-name-pattern='^Project alone shows native skills guidance without per-button warnings$' test/panel.test.mjs
+TAP version 13
+# Subtest: Project alone shows native skills guidance without per-button warnings
+    # Subtest: disabled Project authoring has no per-button warnings
+    ok 1 - disabled Project authoring has no per-button warnings
+      ---
+      duration_ms: 12.617348
+      type: 'test'
+      ...
+    1..1
+ok 1 - Project alone shows native skills guidance without per-button warnings
+  ---
+  duration_ms: 1812.339537
+  type: 'test'
+  ...
+1..1
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2305.496276
+Test command exit: 0

@@ -1,0 +1,101 @@
+++ id -u
+++ id -g
++ docker run --rm --init --user 1001:1001 --mount type=bind,src=/tmp/opencode/guidance-menu-be7b6ff-kNmVPm/docker,dst=/work --mount type=bind,src=/tmp/opencode/guidance-menu-be7b6ff-kNmVPm/logs,dst=/evidence -w /work -e HOME=/tmp/portability-home -e OPENSPEC_TELEMETRY=0 mcr.microsoft.com/playwright:v1.63.0-noble bash -c $'\n  set -euxo pipefail\n  mkdir -p "$HOME"\n  node --version\n  npm --version\n  npm ci --no-audit --no-fund\n  npm install --global --prefix "$HOME/cli" --no-audit --no-fund @fission-ai/openspec@2.1.0\n  export PATH="$HOME/cli/bin:$PATH"\n  openspec --version\n  npm run build\n  sha256sum --check /evidence/candidate.sha256 > /evidence/docker-built.sha256-check\n  bash /evidence/run-engine.sh webkit\n'
++ mkdir -p /tmp/portability-home
++ node --version
+v24.20.0
++ npm --version
+11.19.0
++ npm ci --no-audit --no-fund
+
+added 111 packages in 2s
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.19.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
++ npm install --global --prefix /tmp/portability-home/cli --no-audit --no-fund @fission-ai/openspec@2.1.0
+
+added 66 packages in 3s
++ export PATH=/tmp/portability-home/cli/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++ PATH=/tmp/portability-home/cli/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
++ openspec --version
+2.1.0
++ npm run build
+
+> openchamber-openspec@1.4.0-rc.2 build
+> npm run build:panel && npm run build:status && npm run build:service
+
+
+> openchamber-openspec@1.4.0-rc.2 build:panel
+> esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js
+
+
+  panel/main.js  474.5kb
+
+⚡ Done in 18ms
+
+> openchamber-openspec@1.4.0-rc.2 build:status
+> esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js
+
+
+  panel/status.js  141.4kb
+
+⚡ Done in 10ms
+
+> openchamber-openspec@1.4.0-rc.2 build:service
+> esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js
+
+
+  service/main.js  364.3kb
+
+⚡ Done in 17ms
++ sha256sum --check /evidence/candidate.sha256
++ bash /evidence/run-engine.sh webkit
+OPENSPEC_TEST_BROWSER=webkit node --test --test-reporter=tap --test-name-pattern='^workflows retain current and new-chat launches with worktrees only for Apply$' test/panel.test.mjs
+TAP version 13
+# Subtest: workflows retain current and new-chat launches with worktrees only for Apply
+ok 1 - workflows retain current and new-chat launches with worktrees only for Apply
+  ---
+  duration_ms: 8445.967456
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8846.633126
+Test command exit: 0
+OPENSPEC_TEST_BROWSER=webkit node --test --test-reporter=tap --test-name-pattern='^Project alone shows native skills guidance without per-button warnings$' test/panel.test.mjs
+TAP version 13
+# Subtest: Project alone shows native skills guidance without per-button warnings
+    # Subtest: disabled Project authoring has no per-button warnings
+    ok 1 - disabled Project authoring has no per-button warnings
+      ---
+      duration_ms: 6.768436
+      type: 'test'
+      ...
+    1..1
+ok 1 - Project alone shows native skills guidance without per-button warnings
+  ---
+  duration_ms: 1397.806323
+  type: 'test'
+  ...
+1..1
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1778.963321
+Test command exit: 0

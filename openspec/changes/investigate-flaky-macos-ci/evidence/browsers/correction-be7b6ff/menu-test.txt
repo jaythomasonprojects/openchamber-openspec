@@ -1,0 +1,155 @@
+test("workflows retain current and new-chat launches with worktrees only for Apply", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      const card = panel
+        .locator(".change-card")
+        .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
+      await card.waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Apply"]);
+      await card.getByRole("button", { name: "More", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
+      assert.match(await page.evaluate(() => __draft()), /openspec-verify-change/);
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((item) => item.path === "start-session").length,
+        ),
+        0,
+      );
+      const attachment = await page.evaluate(
+        () => __requests.filter((item) => item.path === "attach").at(-1).body,
+      );
+      assert.equal(attachment.providerId, "openspec-board");
+      assert.equal(attachment.id, "first-change");
+      assert.equal(attachment.data.change, "first-change");
+      await card.getByRole("button", { name: "More", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "Verify in new chat", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));
+      const chat = await page.evaluate(
+        () => __requests.filter((item) => item.path === "start-session").at(-1).body,
+      );
+      assert.equal(chat.providerId, "openspec-board");
+      assert.equal(chat.worktree, undefined);
+      assert.match(chat.text, /openspec-verify-change/);
+      assert.deepEqual(chat.data, attachment.data);
+      await page.evaluate(() =>
+        __startResult({
+          sessionId: "apply-session",
+          directory: "/apply-tree",
+          worktree: { name: "first-change", directory: "/apply-tree" },
+          sent: "sent",
+          linked: true,
+        }),
+      );
+      await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+      await page.waitForFunction(
+        () => __requests.filter((item) => item.path === "start-session").length === 2,
+      );
+      await card.getByRole("button", { name: "More", exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(
+          () =>
+            __requests.filter((item) => item.path === "start-session").at(-1).body.worktree.name,
+        ),
+        "first-change",
+      );
+      await page.evaluate(() => __proposalStatus("ready"));
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Propose"]);
+      await card.getByRole("button", { name: "first-change", exact: true }).click();
+      assert.deepEqual(await panel.locator(".detail .workflow-main").allTextContents(), [
+        "Propose",
+      ]);
+      await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+      await page.evaluate(() => {
+        __proposalStatus("done");
+        __edit("Complete");
+      });
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Archive"]);
+      await page.evaluate(() => __clearTasks());
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: "Apply", exact: true }).waitFor();
+      assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Apply"]);
+      await card.getByRole("button", { name: "More", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "Update in current chat", exact: true }).click();
+      await page.waitForFunction(() => __draft().includes("openspec-update-change"));
+      assert.match(await page.evaluate(() => __draft()), /Do not implement tasks or edit code/);
+      assert.equal(
+        await card.getByRole("button", { name: "Apply", exact: true }).getAttribute("data-variant"),
+        "default",
+      );
+      assert.equal(
+        await card.getByRole("button", { name: "More", exact: true }).getAttribute("data-variant"),
+        "secondary",
+      );
+      assert.equal(
+        await card
+          .locator(".workflow-button")
+          .first()
+          .evaluate((n) => getComputedStyle(n.parentElement.parentElement).gap),
+        "6px",
+      );
+      await card.getByRole("button", { name: "first-change", exact: true }).click();
+      const footer = panel.locator(".detail-footer");
+      assert.deepEqual(await footer.locator(".workflow-main").allTextContents(), ["Apply"]);
+      // The SDK closes an open menu on window resize, and native macOS can dispatch the panel's
+      // resize after the following steps have started. Record every panel resize before the
+      // first change, so each viewport step waits for its own event and none can be missed.
+      await page.evaluate(() => {
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [];
+        frame.addEventListener("resize", () =>
+          window.__panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+      });
+      for (const width of [1076, 640, 360]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x700`);
+        const geometry = await footer.evaluate((n) => {
+          const groups = [...n.querySelectorAll(".workflow-button")];
+          return {
+            gap: getComputedStyle(groups[0].parentElement.parentElement).gap,
+            joined: groups.every((group) => {
+              const [main, menu] = group.querySelectorAll("button");
+              return (
+                Math.abs(main.getBoundingClientRect().right - menu.getBoundingClientRect().left) < 1
+              );
+            }),
+            rows: new Set(
+              [...n.querySelectorAll("button")].map((b) => b.getBoundingClientRect().top),
+            ).size,
+          };
+        });
+        assert.equal(geometry.gap, width <= 640 ? "4px" : "6px");
+        assert.equal(geometry.joined, true);
+        if (!hasTouch || width > 640) assert.equal(geometry.rows, 1);
+        assert.equal(
+          await footer
+            .locator("button")
+            .first()
+            .evaluate((n) => n.getBoundingClientRect().height),
+          hasTouch ? 44 : 28,
+        );
+      }
+      await page.evaluate(() => __fontSize("20px"));
+      await panel.locator('html[style*="font-size: 20px"]').waitFor();
+      assert.equal(
+        await panel.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
+        true,
+      );
+      const menu = footer.getByRole("button", { name: "Run Apply in", exact: true });
+      await menu.focus();
+      await menu.press("Enter");
+      await panel.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
+      await panel.getByRole("menuitem", { name: "New chat", exact: true }).press("Escape");
+      await page.close();
+    }
+  });
+});

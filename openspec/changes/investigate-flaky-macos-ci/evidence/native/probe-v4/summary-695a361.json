@@ -1,0 +1,466 @@
+{
+ "run": 47276298093,
+ "jobs": [
+  {
+   "job": 144850747940,
+   "name": "Native (macos-latest, 1)",
+   "conclusion": "failure",
+   "headSha": "695a361c7995ca5850777f68448dc0044c1de479",
+   "startedAt": "2026-12-04T05:55:08Z",
+   "completedAt": "2026-12-04T06:08:14Z",
+   "steps": {
+    "Set up job": "success",
+    "Run actions/checkout@v6": "success",
+    "Run actions/setup-node@v6": "success",
+    "Run npm ci": "success",
+    "Run npm install --global @fission-ai/openspec@2.1.0": "success",
+    "Run npx playwright install chromium": "success",
+    "Run npm run build:service": "success",
+    "Installed npm launcher": "success",
+    "Run npm test": "success",
+    "Install pinned standalone OpenSpec": "success",
+    "Installed standalone launcher": "success",
+    "Focused workflow-menu repeats": "failure",
+    "Upload menu probe": "success",
+    "Post Run actions/setup-node@v6": "skipped",
+    "Post Run actions/checkout@v6": "success",
+    "Complete job": "success"
+   },
+   "errNoBufferSpace": 0,
+   "npmLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "npmTest": {
+    "tests": 419,
+    "pass": 366,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 53
+   },
+   "npmTestFailures": [],
+   "standaloneLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "focusedRepeats": {
+    "total": "focused workflow-menu failures: 5/40",
+    "failures": [
+     {
+      "repeat": 4,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true }) to be visible"
+      ]
+     },
+     {
+      "repeat": 7,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 11,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 23,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true }) to be visible"
+      ]
+     },
+     {
+      "repeat": 25,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "job": 144850747583,
+   "name": "Native (macos-latest, 2)",
+   "conclusion": "failure",
+   "headSha": "695a361c7995ca5850777f68448dc0044c1de479",
+   "startedAt": "2026-12-04T05:52:46Z",
+   "completedAt": "2026-12-04T06:03:45Z",
+   "steps": {
+    "Set up job": "success",
+    "Run actions/checkout@v6": "success",
+    "Run actions/setup-node@v6": "success",
+    "Run npm ci": "success",
+    "Run npm install --global @fission-ai/openspec@2.1.0": "success",
+    "Run npx playwright install chromium": "success",
+    "Run npm run build:service": "success",
+    "Installed npm launcher": "success",
+    "Run npm test": "success",
+    "Install pinned standalone OpenSpec": "success",
+    "Installed standalone launcher": "success",
+    "Focused workflow-menu repeats": "failure",
+    "Upload menu probe": "success",
+    "Post Run actions/setup-node@v6": "skipped",
+    "Post Run actions/checkout@v6": "success",
+    "Complete job": "success"
+   },
+   "errNoBufferSpace": 0,
+   "npmLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "npmTest": {
+    "tests": 419,
+    "pass": 366,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 53
+   },
+   "npmTestFailures": [],
+   "standaloneLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "focusedRepeats": {
+    "total": "focused workflow-menu failures: 3/40",
+    "failures": [
+     {
+      "repeat": 10,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true }) to be visible"
+      ]
+     },
+     {
+      "repeat": 26,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true }) to be visible"
+      ]
+     },
+     {
+      "repeat": 29,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "job": 144850747984,
+   "name": "Native (macos-latest, 3)",
+   "conclusion": "failure",
+   "headSha": "695a361c7995ca5850777f68448dc0044c1de479",
+   "startedAt": "2026-12-04T06:06:18Z",
+   "completedAt": "2026-12-04T06:17:28Z",
+   "steps": {
+    "Set up job": "success",
+    "Run actions/checkout@v6": "success",
+    "Run actions/setup-node@v6": "success",
+    "Run npm ci": "success",
+    "Run npm install --global @fission-ai/openspec@2.1.0": "success",
+    "Run npx playwright install chromium": "success",
+    "Run npm run build:service": "success",
+    "Installed npm launcher": "success",
+    "Run npm test": "success",
+    "Install pinned standalone OpenSpec": "success",
+    "Installed standalone launcher": "success",
+    "Focused workflow-menu repeats": "failure",
+    "Upload menu probe": "success",
+    "Post Run actions/setup-node@v6": "skipped",
+    "Post Run actions/checkout@v6": "success",
+    "Complete job": "success"
+   },
+   "errNoBufferSpace": 0,
+   "npmLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "npmTest": {
+    "tests": 419,
+    "pass": 366,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 53
+   },
+   "npmTestFailures": [],
+   "standaloneLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "focusedRepeats": {
+    "total": "focused workflow-menu failures: 3/40",
+    "failures": [
+     {
+      "repeat": 9,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 25,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 29,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "job": 144850748006,
+   "name": "Native (macos-latest, 4)",
+   "conclusion": "failure",
+   "headSha": "695a361c7995ca5850777f68448dc0044c1de479",
+   "startedAt": "2026-12-04T05:57:02Z",
+   "completedAt": "2026-12-04T06:08:09Z",
+   "steps": {
+    "Set up job": "success",
+    "Run actions/checkout@v6": "success",
+    "Run actions/setup-node@v6": "success",
+    "Run npm ci": "success",
+    "Run npm install --global @fission-ai/openspec@2.1.0": "success",
+    "Run npx playwright install chromium": "success",
+    "Run npm run build:service": "success",
+    "Installed npm launcher": "success",
+    "Run npm test": "success",
+    "Install pinned standalone OpenSpec": "success",
+    "Installed standalone launcher": "success",
+    "Focused workflow-menu repeats": "failure",
+    "Upload menu probe": "success",
+    "Post Run actions/setup-node@v6": "skipped",
+    "Post Run actions/checkout@v6": "success",
+    "Complete job": "success"
+   },
+   "errNoBufferSpace": 0,
+   "npmLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "npmTest": {
+    "tests": 419,
+    "pass": 366,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 53
+   },
+   "npmTestFailures": [],
+   "standaloneLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "focusedRepeats": {
+    "total": "focused workflow-menu failures: 1/40",
+    "failures": [
+     {
+      "repeat": 37,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "job": 144850747833,
+   "name": "Native (macos-latest, 5)",
+   "conclusion": "failure",
+   "headSha": "695a361c7995ca5850777f68448dc0044c1de479",
+   "startedAt": "2026-12-04T05:54:00Z",
+   "completedAt": "2026-12-04T06:06:16Z",
+   "steps": {
+    "Set up job": "success",
+    "Run actions/checkout@v6": "success",
+    "Run actions/setup-node@v6": "success",
+    "Run npm ci": "success",
+    "Run npm install --global @fission-ai/openspec@2.1.0": "success",
+    "Run npx playwright install chromium": "success",
+    "Run npm run build:service": "success",
+    "Installed npm launcher": "success",
+    "Run npm test": "success",
+    "Install pinned standalone OpenSpec": "success",
+    "Installed standalone launcher": "success",
+    "Focused workflow-menu repeats": "failure",
+    "Upload menu probe": "success",
+    "Post Run actions/setup-node@v6": "skipped",
+    "Post Run actions/checkout@v6": "success",
+    "Complete job": "success"
+   },
+   "errNoBufferSpace": 0,
+   "npmLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "npmTest": {
+    "tests": 419,
+    "pass": 366,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 53
+   },
+   "npmTestFailures": [],
+   "standaloneLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "focusedRepeats": {
+    "total": "focused workflow-menu failures: 6/40",
+    "failures": [
+     {
+      "repeat": 6,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 20,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true }) to be visible"
+      ]
+     },
+     {
+      "repeat": 25,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 31,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 34,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "locator.press: Timeout 30000ms exceeded.",
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true })"
+      ]
+     },
+     {
+      "repeat": 39,
+      "location": "test/panel.test.mjs:13136:1",
+      "signature": [
+       "- waiting for locator('iframe').contentFrame().getByRole('menuitem', { name: 'New chat', exact: true }) to be visible"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "job": 144850748070,
+   "name": "Native (macos-latest, 6)",
+   "conclusion": "success",
+   "headSha": "695a361c7995ca5850777f68448dc0044c1de479",
+   "startedAt": "2026-12-04T06:03:47Z",
+   "completedAt": "2026-12-04T06:13:37Z",
+   "steps": {
+    "Set up job": "success",
+    "Run actions/checkout@v6": "success",
+    "Run actions/setup-node@v6": "success",
+    "Run npm ci": "success",
+    "Run npm install --global @fission-ai/openspec@2.1.0": "success",
+    "Run npx playwright install chromium": "success",
+    "Run npm run build:service": "success",
+    "Installed npm launcher": "success",
+    "Run npm test": "success",
+    "Install pinned standalone OpenSpec": "success",
+    "Installed standalone launcher": "success",
+    "Focused workflow-menu repeats": "success",
+    "Upload menu probe": "success",
+    "Post Run actions/setup-node@v6": "success",
+    "Post Run actions/checkout@v6": "success",
+    "Complete job": "success"
+   },
+   "errNoBufferSpace": 0,
+   "npmLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "npmTest": {
+    "tests": 419,
+    "pass": 366,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 53
+   },
+   "npmTestFailures": [],
+   "standaloneLauncher": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+   },
+   "focusedRepeats": {
+    "total": "focused workflow-menu failures: 0/40",
+    "failures": []
+   }
+  }
+ ]
+}

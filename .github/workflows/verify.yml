@@ -28,7 +28,7 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm install --global @fission-ai/openspec@2.1.0
+      - run: npm install --global @fission-ai/openspec@2.1.1
       - run: npx playwright install chromium
       - run: npm run build:service
       - name: Installed npm launcher
@@ -46,7 +46,7 @@ jobs:
           $download = Join-Path $env:RUNNER_TEMP "openspec-release"
           $install = Join-Path $env:RUNNER_TEMP "openspec-standalone"
           New-Item -ItemType Directory -Force $download, $install | Out-Null
-          gh release download v2.1.0 --repo Fission-AI/OpenSpec --pattern $asset --pattern SHA256SUMS --dir $download
+          gh release download v2.1.1 --repo Fission-AI/OpenSpec --pattern $asset --pattern SHA256SUMS --dir $download
           if ($LASTEXITCODE -ne 0) { throw "OpenSpec release download failed" }
           $archive = Join-Path $download $asset
           $checksum = @(Get-Content (Join-Path $download "SHA256SUMS") | Where-Object {

@@ -15,7 +15,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import fsPromises from "node:fs/promises";
 import childProcess from "node:child_process";
 import { parse as parseYaml } from "yaml";
@@ -26,8 +26,15 @@ import {
   resolveWindowsCommand,
   resolveOpenSpecLaunch,
 } from "../service/main.js";
-import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
+import {
+  fixtureChange,
+  isolateHome,
+  runFixtureCommand,
+  withProjects,
+} from "./helpers/openspec.mjs";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
+
+after(await isolateHome());
 const coreProfile = {
   name: "core",
   workflows: ["propose", "explore", "apply", "update", "sync", "archive"],

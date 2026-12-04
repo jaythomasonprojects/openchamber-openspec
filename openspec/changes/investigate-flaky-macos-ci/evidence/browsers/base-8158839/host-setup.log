@@ -1,0 +1,113 @@
++ node --version
+v22.22.1
++ npm --version
+9.2.0
++ openspec --version
+2.3.0
++ npm ci --prefer-offline --no-audit --no-fund
+
+added 111 packages in 1s
++ npm run build
+
+> openchamber-openspec@1.4.0-rc.2 build
+> npm run build:panel && npm run build:status && npm run build:service
+
+
+> openchamber-openspec@1.4.0-rc.2 build:panel
+> esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js
+
+
+  panel/main.js  474.5kb
+
+⚡ Done in 15ms
+
+> openchamber-openspec@1.4.0-rc.2 build:status
+> esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js
+
+
+  panel/status.js  141.4kb
+
+⚡ Done in 9ms
+
+> openchamber-openspec@1.4.0-rc.2 build:service
+> esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js
+
+
+  service/main.js  364.3kb
+
+⚡ Done in 17ms
++ sha256sum --check ../logs/candidate.sha256
++ node -p 'require("playwright/package.json").version'
+1.63.0
++ cat /etc/os-release
++ head -5
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="26.04"
+VERSION="26.04.1 LTS (Resolute Raccoon)"
+VERSION_CODENAME=resolute
++ for engine in chromium firefox
++ for engine in chromium firefox
++ cat ../logs/chromium.log ../logs/firefox.log
++ set +e
++ export OPENSPEC_TEST_BROWSER=chromium
++ OPENSPEC_TEST_BROWSER=chromium
++ node --test --test-reporter=tap '--test-name-pattern=^Project alone shows native skills guidance without per-button warnings$' test/panel.test.mjs
+TAP version 13
+# Subtest: Project alone shows native skills guidance without per-button warnings
+    # Subtest: disabled Project authoring has no per-button warnings
+    ok 1 - disabled Project authoring has no per-button warnings
+      ---
+      duration_ms: 5.956968
+      type: 'test'
+      ...
+    1..1
+ok 1 - Project alone shows native skills guidance without per-button warnings
+  ---
+  duration_ms: 893.075467
+  type: 'test'
+  ...
+1..1
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1370.435168
++ rc=0
++ echo 'test command exit: 0'
+test command exit: 0
++ exit 0
++ set +e
++ export OPENSPEC_TEST_BROWSER=firefox
++ OPENSPEC_TEST_BROWSER=firefox
++ node --test --test-reporter=tap '--test-name-pattern=^Project alone shows native skills guidance without per-button warnings$' test/panel.test.mjs
+TAP version 13
+# Subtest: Project alone shows native skills guidance without per-button warnings
+    # Subtest: disabled Project authoring has no per-button warnings
+    ok 1 - disabled Project authoring has no per-button warnings
+      ---
+      duration_ms: 10.380822
+      type: 'test'
+      ...
+    1..1
+ok 1 - Project alone shows native skills guidance without per-button warnings
+  ---
+  duration_ms: 2588.862027
+  type: 'test'
+  ...
+1..1
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3102.510196
++ rc=0
++ echo 'test command exit: 0'
+test command exit: 0
++ exit 0

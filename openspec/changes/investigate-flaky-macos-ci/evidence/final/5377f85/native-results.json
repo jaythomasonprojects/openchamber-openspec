@@ -1,0 +1,897 @@
+[
+  {
+    "job": 144929299184,
+    "name": "Native (macos-latest, 1)",
+    "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47300128680/job/144929299184",
+    "outcome": "success",
+    "steps": {
+      "Set up job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:15Z",
+        "completed_at": "2026-12-04T08:44:17Z"
+      },
+      "Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:17Z",
+        "completed_at": "2026-12-04T08:44:20Z"
+      },
+      "Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:20Z",
+        "completed_at": "2026-12-04T08:44:22Z"
+      },
+      "Run npm ci": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:22Z",
+        "completed_at": "2026-12-04T08:44:26Z"
+      },
+      "Run npm install --global @fission-ai/openspec@2.1.1": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:26Z",
+        "completed_at": "2026-12-04T08:44:30Z"
+      },
+      "Run npx playwright install chromium": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:30Z",
+        "completed_at": "2026-12-04T08:44:48Z"
+      },
+      "Run npm run build:service": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:48Z",
+        "completed_at": "2026-12-04T08:44:49Z"
+      },
+      "Installed npm launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:49Z",
+        "completed_at": "2026-12-04T08:44:51Z"
+      },
+      "Run npm test": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:51Z",
+        "completed_at": "2026-12-04T08:50:56Z"
+      },
+      "Normal suite repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:50:56Z",
+        "completed_at": "2026-12-04T09:03:27Z"
+      },
+      "Install pinned standalone OpenSpec": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:03:27Z",
+        "completed_at": "2026-12-04T09:03:31Z"
+      },
+      "Installed standalone launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:03:31Z",
+        "completed_at": "2026-12-04T09:03:33Z"
+      },
+      "Focused workflow-menu repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:03:33Z",
+        "completed_at": "2026-12-04T09:07:37Z"
+      },
+      "Focused touch-target repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:07:37Z",
+        "completed_at": "2026-12-04T09:12:10Z"
+      },
+      "Post Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:12:10Z",
+        "completed_at": "2026-12-04T09:12:12Z"
+      },
+      "Post Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:12:12Z",
+        "completed_at": "2026-12-04T09:12:13Z"
+      },
+      "Complete job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:12:13Z",
+        "completed_at": "2026-12-04T09:12:17Z"
+      }
+    },
+    "testSummaries": [
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ],
+    "checksums": {
+      "openspec-darwin-arm64.tar.gz": {
+        "actual": "0cd2c6a5b31e8d28b97a3f5a644c533dd0dcb5510162efe2bdeeb67877a41d83",
+        "matchesRelease": true
+      }
+    },
+    "setup": [
+      {
+        "utc": "2026-12-04T08:50:56.5836850Z",
+        "line": "\u2714 setup installs OpenCode skills and refuses physical paths including dangling links (2584.590709ms)"
+      },
+      {
+        "utc": "2026-12-04T08:57:02.6631220Z",
+        "line": "suite 2: \u2714 setup installs OpenCode skills and refuses physical paths including dangling links (1387.294916ms)"
+      },
+      {
+        "utc": "2026-12-04T09:03:27.6630530Z",
+        "line": "suite 3: \u2714 setup installs OpenCode skills and refuses physical paths including dangling links (1153.40175ms)"
+      }
+    ],
+    "repeatResults": {
+      "normal suite repeat": {
+        "failed": 0,
+        "total": 2
+      },
+      "focused workflow-menu": {
+        "failed": 0,
+        "total": 40
+      },
+      "focused touch-target": {
+        "failed": 0,
+        "total": 40
+      }
+    },
+    "restores": [
+      {
+        "utc": "2026-12-04T09:09:14.3256450Z",
+        "line": "repeat 7 coarse narrow typography retains targets: Restored touch emulation that the browser dropped"
+      }
+    ],
+    "failures": []
+  },
+  {
+    "job": 144929299885,
+    "name": "Native (macos-latest, 2)",
+    "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47300128680/job/144929299885",
+    "outcome": "success",
+    "steps": {
+      "Set up job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:14Z",
+        "completed_at": "2026-12-04T08:44:15Z"
+      },
+      "Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:15Z",
+        "completed_at": "2026-12-04T08:44:18Z"
+      },
+      "Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:18Z",
+        "completed_at": "2026-12-04T08:44:19Z"
+      },
+      "Run npm ci": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:19Z",
+        "completed_at": "2026-12-04T08:44:23Z"
+      },
+      "Run npm install --global @fission-ai/openspec@2.1.1": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:23Z",
+        "completed_at": "2026-12-04T08:44:26Z"
+      },
+      "Run npx playwright install chromium": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:26Z",
+        "completed_at": "2026-12-04T08:44:37Z"
+      },
+      "Run npm run build:service": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:37Z",
+        "completed_at": "2026-12-04T08:44:38Z"
+      },
+      "Installed npm launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:38Z",
+        "completed_at": "2026-12-04T08:44:39Z"
+      },
+      "Run npm test": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:39Z",
+        "completed_at": "2026-12-04T08:49:21Z"
+      },
+      "Normal suite repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:49:21Z",
+        "completed_at": "2026-12-04T09:00:32Z"
+      },
+      "Install pinned standalone OpenSpec": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:00:32Z",
+        "completed_at": "2026-12-04T09:00:35Z"
+      },
+      "Installed standalone launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:00:35Z",
+        "completed_at": "2026-12-04T09:00:36Z"
+      },
+      "Focused workflow-menu repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:00:36Z",
+        "completed_at": "2026-12-04T09:04:38Z"
+      },
+      "Focused touch-target repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:04:38Z",
+        "completed_at": "2026-12-04T09:09:12Z"
+      },
+      "Post Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:09:12Z",
+        "completed_at": "2026-12-04T09:09:13Z"
+      },
+      "Post Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:09:13Z",
+        "completed_at": "2026-12-04T09:09:14Z"
+      },
+      "Complete job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:09:14Z",
+        "completed_at": "2026-12-04T09:09:18Z"
+      }
+    },
+    "testSummaries": [
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ],
+    "checksums": {
+      "openspec-darwin-arm64.tar.gz": {
+        "actual": "0cd2c6a5b31e8d28b97a3f5a644c533dd0dcb5510162efe2bdeeb67877a41d83",
+        "matchesRelease": true
+      }
+    },
+    "setup": [
+      {
+        "utc": "2026-12-04T08:49:21.9564040Z",
+        "line": "\u2714 setup installs OpenCode skills and refuses physical paths including dangling links (1126.672667ms)"
+      },
+      {
+        "utc": "2026-12-04T08:54:44.3799410Z",
+        "line": "suite 2: \u2714 setup installs OpenCode skills and refuses physical paths including dangling links (1029.459792ms)"
+      },
+      {
+        "utc": "2026-12-04T09:00:32.0797310Z",
+        "line": "suite 3: \u2714 setup installs OpenCode skills and refuses physical paths including dangling links (965.115083ms)"
+      }
+    ],
+    "repeatResults": {
+      "normal suite repeat": {
+        "failed": 0,
+        "total": 2
+      },
+      "focused workflow-menu": {
+        "failed": 0,
+        "total": 40
+      },
+      "focused touch-target": {
+        "failed": 0,
+        "total": 40
+      }
+    },
+    "restores": [
+      {
+        "utc": "2026-12-04T09:06:57.1144730Z",
+        "line": "repeat 10 coarse narrow typography retains targets: Restored touch emulation that the browser dropped"
+      }
+    ],
+    "failures": []
+  },
+  {
+    "job": 144929299815,
+    "name": "Native (macos-latest, 3)",
+    "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47300128680/job/144929299815",
+    "outcome": "success",
+    "steps": {
+      "Set up job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:14Z",
+        "completed_at": "2026-12-04T08:44:15Z"
+      },
+      "Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:15Z",
+        "completed_at": "2026-12-04T08:44:17Z"
+      },
+      "Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:17Z",
+        "completed_at": "2026-12-04T08:44:18Z"
+      },
+      "Run npm ci": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:18Z",
+        "completed_at": "2026-12-04T08:44:20Z"
+      },
+      "Run npm install --global @fission-ai/openspec@2.1.1": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:20Z",
+        "completed_at": "2026-12-04T08:44:23Z"
+      },
+      "Run npx playwright install chromium": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:23Z",
+        "completed_at": "2026-12-04T08:44:33Z"
+      },
+      "Run npm run build:service": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:33Z",
+        "completed_at": "2026-12-04T08:44:33Z"
+      },
+      "Installed npm launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:33Z",
+        "completed_at": "2026-12-04T08:44:35Z"
+      },
+      "Run npm test": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:35Z",
+        "completed_at": "2026-12-04T08:48:44Z"
+      },
+      "Normal suite repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:48:44Z",
+        "completed_at": "2026-12-04T08:58:39Z"
+      },
+      "Install pinned standalone OpenSpec": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:58:39Z",
+        "completed_at": "2026-12-04T08:58:41Z"
+      },
+      "Installed standalone launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:58:41Z",
+        "completed_at": "2026-12-04T08:58:42Z"
+      },
+      "Focused workflow-menu repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:58:42Z",
+        "completed_at": "2026-12-04T09:02:07Z"
+      },
+      "Focused touch-target repeats": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:02:07Z",
+        "completed_at": "2026-12-04T09:06:25Z"
+      },
+      "Post Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:06:25Z",
+        "completed_at": "2026-12-04T09:06:28Z"
+      },
+      "Post Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:06:28Z",
+        "completed_at": "2026-12-04T09:06:29Z"
+      },
+      "Complete job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T09:06:29Z",
+        "completed_at": "2026-12-04T09:06:32Z"
+      }
+    },
+    "testSummaries": [
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ],
+    "checksums": {
+      "openspec-darwin-arm64.tar.gz": {
+        "actual": "0cd2c6a5b31e8d28b97a3f5a644c533dd0dcb5510162efe2bdeeb67877a41d83",
+        "matchesRelease": true
+      }
+    },
+    "setup": [
+      {
+        "utc": "2026-12-04T08:48:44.3404890Z",
+        "line": "\u2714 setup installs OpenCode skills and refuses physical paths including dangling links (1107.640583ms)"
+      },
+      {
+        "utc": "2026-12-04T08:53:44.0597070Z",
+        "line": "suite 2: \u2714 setup installs OpenCode skills and refuses physical paths including dangling links (1130.777458ms)"
+      },
+      {
+        "utc": "2026-12-04T08:58:39.4233390Z",
+        "line": "suite 3: \u2714 setup installs OpenCode skills and refuses physical paths including dangling links (964.83925ms)"
+      }
+    ],
+    "repeatResults": {
+      "normal suite repeat": {
+        "failed": 0,
+        "total": 2
+      },
+      "focused workflow-menu": {
+        "failed": 0,
+        "total": 40
+      },
+      "focused touch-target": {
+        "failed": 0,
+        "total": 40
+      }
+    },
+    "restores": [],
+    "failures": []
+  },
+  {
+    "job": 144929299826,
+    "name": "Native (windows-latest, 1)",
+    "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47300128680/job/144929299826",
+    "outcome": "success",
+    "steps": {
+      "Set up job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:15Z",
+        "completed_at": "2026-12-04T08:44:16Z"
+      },
+      "Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:16Z",
+        "completed_at": "2026-12-04T08:44:22Z"
+      },
+      "Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:22Z",
+        "completed_at": "2026-12-04T08:44:31Z"
+      },
+      "Run npm ci": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:31Z",
+        "completed_at": "2026-12-04T08:44:39Z"
+      },
+      "Run npm install --global @fission-ai/openspec@2.1.1": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:39Z",
+        "completed_at": "2026-12-04T08:45:03Z"
+      },
+      "Run npx playwright install chromium": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:03Z",
+        "completed_at": "2026-12-04T08:45:23Z"
+      },
+      "Run npm run build:service": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:23Z",
+        "completed_at": "2026-12-04T08:45:24Z"
+      },
+      "Installed npm launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:24Z",
+        "completed_at": "2026-12-04T08:45:26Z"
+      },
+      "Run npm test": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:26Z",
+        "completed_at": "2026-12-04T08:51:03Z"
+      },
+      "Normal suite repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:51:03Z",
+        "completed_at": "2026-12-04T08:51:03Z"
+      },
+      "Install pinned standalone OpenSpec": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:03Z",
+        "completed_at": "2026-12-04T08:51:09Z"
+      },
+      "Installed standalone launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:09Z",
+        "completed_at": "2026-12-04T08:51:10Z"
+      },
+      "Focused workflow-menu repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:51:10Z",
+        "completed_at": "2026-12-04T08:51:10Z"
+      },
+      "Focused touch-target repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:51:10Z",
+        "completed_at": "2026-12-04T08:51:10Z"
+      },
+      "Post Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:10Z",
+        "completed_at": "2026-12-04T08:51:11Z"
+      },
+      "Post Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:11Z",
+        "completed_at": "2026-12-04T08:51:14Z"
+      },
+      "Complete job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:14Z",
+        "completed_at": "2026-12-04T08:51:14Z"
+      }
+    },
+    "testSummaries": [
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ],
+    "checksums": {
+      "openspec-windows-x64.zip": {
+        "actual": "d0596470784b9edf4f015b0763d071908f379913fcef524a5cba5d7ec0fc7943",
+        "matchesRelease": true
+      }
+    },
+    "setup": [
+      {
+        "utc": "2026-12-04T08:51:02.9474299Z",
+        "line": "\u2714 setup installs OpenCode skills and refuses physical paths including dangling links (5968.3329ms)"
+      }
+    ],
+    "repeatResults": {},
+    "restores": [],
+    "failures": []
+  },
+  {
+    "job": 144929299824,
+    "name": "Native (windows-latest, 2)",
+    "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47300128680/job/144929299824",
+    "outcome": "success",
+    "steps": {
+      "Set up job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:14Z",
+        "completed_at": "2026-12-04T08:44:15Z"
+      },
+      "Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:15Z",
+        "completed_at": "2026-12-04T08:44:20Z"
+      },
+      "Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:20Z",
+        "completed_at": "2026-12-04T08:44:26Z"
+      },
+      "Run npm ci": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:26Z",
+        "completed_at": "2026-12-04T08:44:35Z"
+      },
+      "Run npm install --global @fission-ai/openspec@2.1.1": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:36Z",
+        "completed_at": "2026-12-04T08:45:14Z"
+      },
+      "Run npx playwright install chromium": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:14Z",
+        "completed_at": "2026-12-04T08:45:33Z"
+      },
+      "Run npm run build:service": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:33Z",
+        "completed_at": "2026-12-04T08:45:34Z"
+      },
+      "Installed npm launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:34Z",
+        "completed_at": "2026-12-04T08:45:37Z"
+      },
+      "Run npm test": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:37Z",
+        "completed_at": "2026-12-04T08:51:09Z"
+      },
+      "Normal suite repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:51:09Z",
+        "completed_at": "2026-12-04T08:51:09Z"
+      },
+      "Install pinned standalone OpenSpec": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:09Z",
+        "completed_at": "2026-12-04T08:51:17Z"
+      },
+      "Installed standalone launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:17Z",
+        "completed_at": "2026-12-04T08:51:18Z"
+      },
+      "Focused workflow-menu repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:51:18Z",
+        "completed_at": "2026-12-04T08:51:18Z"
+      },
+      "Focused touch-target repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:51:18Z",
+        "completed_at": "2026-12-04T08:51:18Z"
+      },
+      "Post Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:18Z",
+        "completed_at": "2026-12-04T08:51:19Z"
+      },
+      "Post Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:19Z",
+        "completed_at": "2026-12-04T08:51:22Z"
+      },
+      "Complete job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:51:22Z",
+        "completed_at": "2026-12-04T08:51:22Z"
+      }
+    },
+    "testSummaries": [
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ],
+    "checksums": {
+      "openspec-windows-x64.zip": {
+        "actual": "d0596470784b9edf4f015b0763d071908f379913fcef524a5cba5d7ec0fc7943",
+        "matchesRelease": true
+      }
+    },
+    "setup": [
+      {
+        "utc": "2026-12-04T08:51:08.9104130Z",
+        "line": "\u2714 setup installs OpenCode skills and refuses physical paths including dangling links (6099.0938ms)"
+      }
+    ],
+    "repeatResults": {},
+    "restores": [],
+    "failures": []
+  },
+  {
+    "job": 144929299704,
+    "name": "Native (windows-latest, 3)",
+    "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47300128680/job/144929299704",
+    "outcome": "success",
+    "steps": {
+      "Set up job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:15Z",
+        "completed_at": "2026-12-04T08:44:16Z"
+      },
+      "Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:16Z",
+        "completed_at": "2026-12-04T08:44:22Z"
+      },
+      "Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:22Z",
+        "completed_at": "2026-12-04T08:44:30Z"
+      },
+      "Run npm ci": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:30Z",
+        "completed_at": "2026-12-04T08:44:38Z"
+      },
+      "Run npm install --global @fission-ai/openspec@2.1.1": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:44:38Z",
+        "completed_at": "2026-12-04T08:45:09Z"
+      },
+      "Run npx playwright install chromium": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:09Z",
+        "completed_at": "2026-12-04T08:45:28Z"
+      },
+      "Run npm run build:service": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:28Z",
+        "completed_at": "2026-12-04T08:45:29Z"
+      },
+      "Installed npm launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:29Z",
+        "completed_at": "2026-12-04T08:45:31Z"
+      },
+      "Run npm test": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:45:31Z",
+        "completed_at": "2026-12-04T08:50:33Z"
+      },
+      "Normal suite repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:50:33Z",
+        "completed_at": "2026-12-04T08:50:33Z"
+      },
+      "Install pinned standalone OpenSpec": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:50:33Z",
+        "completed_at": "2026-12-04T08:50:40Z"
+      },
+      "Installed standalone launcher": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:50:40Z",
+        "completed_at": "2026-12-04T08:50:42Z"
+      },
+      "Focused workflow-menu repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:50:42Z",
+        "completed_at": "2026-12-04T08:50:42Z"
+      },
+      "Focused touch-target repeats": {
+        "conclusion": "skipped",
+        "started_at": "2026-12-04T08:50:42Z",
+        "completed_at": "2026-12-04T08:50:42Z"
+      },
+      "Post Run actions/setup-node@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:50:42Z",
+        "completed_at": "2026-12-04T08:50:45Z"
+      },
+      "Post Run actions/checkout@v6": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:50:45Z",
+        "completed_at": "2026-12-04T08:50:47Z"
+      },
+      "Complete job": {
+        "conclusion": "success",
+        "started_at": "2026-12-04T08:50:47Z",
+        "completed_at": "2026-12-04T08:50:47Z"
+      }
+    },
+    "testSummaries": [
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "tests": 419,
+        "pass": 366,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 53
+      },
+      {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ],
+    "checksums": {
+      "openspec-windows-x64.zip": {
+        "actual": "d0596470784b9edf4f015b0763d071908f379913fcef524a5cba5d7ec0fc7943",
+        "matchesRelease": true
+      }
+    },
+    "setup": [
+      {
+        "utc": "2026-12-04T08:50:33.0955688Z",
+        "line": "\u2714 setup installs OpenCode skills and refuses physical paths including dangling links (6622.6826ms)"
+      }
+    ],
+    "repeatResults": {},
+    "restores": [],
+    "failures": []
+  }
+]

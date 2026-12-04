@@ -1,0 +1,406 @@
+{
+ "run": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47281065960",
+ "driverCommit": "db4418de",
+ "jobs": [
+  {
+   "job": "144866507480",
+   "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47281065960/job/144866507480",
+   "mode": "focused",
+   "tree": "historical",
+   "cli": "2.1.0",
+   "ref": "df6d2c73939b8463ca8bf9e3de8d6541e1947ba6",
+   "image": "20261130.0538.1",
+   "natural": {
+    "records": 61,
+    "failed": 0,
+    "firstSetupStatuses": [
+     200
+    ],
+    "firstChangesMs": {
+     "n": 61,
+     "min": 124,
+     "p50": 200,
+     "p90": 304,
+     "max": 435
+    },
+    "firstSetupMs": {
+     "n": 61,
+     "min": 1800,
+     "p50": 2488,
+     "p90": 3184,
+     "max": 5073
+    },
+    "initMs": {
+     "n": 61,
+     "min": 1553,
+     "p50": 2071,
+     "p90": 2668,
+     "max": 4409
+    },
+    "cloneMs": {
+     "n": 61,
+     "min": 770,
+     "p50": 1072,
+     "p90": 1401,
+     "max": 2511
+    },
+    "gitTraced": 61
+   },
+   "control": {
+    "firstSetup": {
+     "status": 504,
+     "ms": 15012,
+     "error": "CLI_TIMEOUT",
+     "outcome": "unknown",
+     "pending": [
+      {
+       "seq": 2,
+       "args": [
+        "init",
+        "--tools",
+        "opencode"
+       ],
+       "age": 14785
+      }
+     ]
+    },
+    "commands": [
+     [
+      "list",
+      245,
+      false,
+      "OPENSPEC_ERROR"
+     ],
+     [
+      "context",
+      225,
+      false,
+      "OPENSPEC_ERROR"
+     ],
+     [
+      "init",
+      14799,
+      false,
+      "CLI_TIMEOUT"
+     ]
+    ],
+    "snapshots": 3,
+    "cloneMs": 14336,
+    "cloneExit": 128
+   },
+   "failedTests": []
+  },
+  {
+   "job": "144866507407",
+   "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47281065960/job/144866507407",
+   "mode": "focused",
+   "tree": "current",
+   "cli": "2.1.0",
+   "ref": "82384785ca2e6daf87f607af00a7450efb903198",
+   "image": "20261123.0526.1",
+   "natural": {
+    "records": 61,
+    "failed": 0,
+    "firstSetupStatuses": [
+     200
+    ],
+    "firstChangesMs": {
+     "n": 61,
+     "min": 107,
+     "p50": 143,
+     "p90": 201,
+     "max": 296
+    },
+    "firstSetupMs": {
+     "n": 61,
+     "min": 1588,
+     "p50": 1921,
+     "p90": 2267,
+     "max": 5144
+    },
+    "initMs": {
+     "n": 61,
+     "min": 1351,
+     "p50": 1684,
+     "p90": 1949,
+     "max": 4627
+    },
+    "cloneMs": {
+     "n": 61,
+     "min": 698,
+     "p50": 947,
+     "p90": 1113,
+     "max": 3123
+    },
+    "gitTraced": 61
+   },
+   "control": {
+    "firstSetup": {
+     "status": 504,
+     "ms": 15013,
+     "error": "CLI_TIMEOUT",
+     "outcome": "unknown",
+     "pending": [
+      {
+       "seq": 2,
+       "args": [
+        "init",
+        "--tools",
+        "opencode"
+       ],
+       "age": 14861
+      }
+     ]
+    },
+    "commands": [
+     [
+      "list",
+      176,
+      false,
+      "OPENSPEC_ERROR"
+     ],
+     [
+      "context",
+      149,
+      false,
+      "OPENSPEC_ERROR"
+     ],
+     [
+      "init",
+      14871,
+      false,
+      "CLI_TIMEOUT"
+     ]
+    ],
+    "snapshots": 3,
+    "cloneMs": 14588,
+    "cloneExit": 128
+   },
+   "failedTests": []
+  },
+  {
+   "job": "144866507415",
+   "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47281065960/job/144866507415",
+   "mode": "suite",
+   "tree": "historical",
+   "cli": "2.1.0",
+   "ref": "df6d2c73939b8463ca8bf9e3de8d6541e1947ba6",
+   "image": "20261123.0526.1",
+   "natural": {
+    "records": 1,
+    "failed": 0,
+    "firstSetupStatuses": [
+     200
+    ],
+    "firstChangesMs": {
+     "n": 1,
+     "min": 132,
+     "p50": 132,
+     "p90": 132,
+     "max": 132
+    },
+    "firstSetupMs": {
+     "n": 1,
+     "min": 2424,
+     "p50": 2424,
+     "p90": 2424,
+     "max": 2424
+    },
+    "initMs": {
+     "n": 1,
+     "min": 2115,
+     "p50": 2115,
+     "p90": 2115,
+     "max": 2115
+    },
+    "cloneMs": {
+     "n": 1,
+     "min": 1176,
+     "p50": 1176,
+     "p90": 1176,
+     "max": 1176
+    },
+    "gitTraced": 1
+   },
+   "control": null,
+   "suiteCounts": "tests=340 pass=286 fail=1 skipped=53",
+   "failedTests": [
+    "Project tab changes pin the document start for pointer, touch and keyboard with short, empty or loading content"
+   ]
+  },
+  {
+   "job": "144866507452",
+   "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47281065960/job/144866507452",
+   "mode": "suite",
+   "tree": "current",
+   "cli": "2.1.0",
+   "ref": "82384785ca2e6daf87f607af00a7450efb903198",
+   "image": "20261130.0538.1",
+   "natural": {
+    "records": 1,
+    "failed": 0,
+    "firstSetupStatuses": [
+     200
+    ],
+    "firstChangesMs": {
+     "n": 1,
+     "min": 344,
+     "p50": 344,
+     "p90": 344,
+     "max": 344
+    },
+    "firstSetupMs": {
+     "n": 1,
+     "min": 3983,
+     "p50": 3983,
+     "p90": 3983,
+     "max": 3983
+    },
+    "initMs": {
+     "n": 1,
+     "min": 3331,
+     "p50": 3331,
+     "p90": 3331,
+     "max": 3331
+    },
+    "cloneMs": {
+     "n": 1,
+     "min": 1737,
+     "p50": 1737,
+     "p90": 1737,
+     "max": 1737
+    },
+    "gitTraced": 1
+   },
+   "control": null,
+   "suiteCounts": "tests=419 pass=366 fail=0 skipped=53",
+   "failedTests": []
+  },
+  {
+   "job": "144866507397",
+   "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47281065960/job/144866507397",
+   "mode": "focused",
+   "tree": "historical",
+   "cli": "2.1.1",
+   "ref": "df6d2c73939b8463ca8bf9e3de8d6541e1947ba6",
+   "image": "20261130.0538.1",
+   "natural": {
+    "records": 61,
+    "failed": 0,
+    "firstSetupStatuses": [
+     200
+    ],
+    "firstChangesMs": {
+     "n": 61,
+     "min": 104,
+     "p50": 124,
+     "p90": 143,
+     "max": 254
+    },
+    "firstSetupMs": {
+     "n": 61,
+     "min": 468,
+     "p50": 537,
+     "p90": 660,
+     "max": 887
+    },
+    "initMs": {
+     "n": 61,
+     "min": 278,
+     "p50": 320,
+     "p90": 407,
+     "max": 624
+    },
+    "cloneMs": {
+     "n": 0
+    },
+    "gitTraced": 0
+   },
+   "control": {
+    "firstSetup": {
+     "status": 200,
+     "ms": 619,
+     "pending": []
+    },
+    "commands": [
+     [
+      "list",
+      126,
+      false,
+      "OPENSPEC_ERROR"
+     ],
+     [
+      "context",
+      105,
+      false,
+      "OPENSPEC_ERROR"
+     ],
+     [
+      "init",
+      393,
+      true,
+      null
+     ],
+     [
+      "context",
+      117,
+      true,
+      null
+     ],
+     [
+      "list",
+      130,
+      false,
+      "OPENSPEC_ERROR"
+     ]
+    ],
+    "snapshots": 0
+   },
+   "failedTests": []
+  },
+  {
+   "job": "144866507064",
+   "url": "https://github.com/jaythomasonprojects/openchamber-openspec/actions/runs/47281065960/job/144866507064",
+   "mode": "suite",
+   "tree": "current",
+   "cli": "2.1.1",
+   "ref": "82384785ca2e6daf87f607af00a7450efb903198",
+   "image": "20261123.0526.1",
+   "natural": {
+    "records": 1,
+    "failed": 0,
+    "firstSetupStatuses": [
+     200
+    ],
+    "firstChangesMs": {
+     "n": 1,
+     "min": 210,
+     "p50": 210,
+     "p90": 210,
+     "max": 210
+    },
+    "firstSetupMs": {
+     "n": 1,
+     "min": 1044,
+     "p50": 1044,
+     "p90": 1044,
+     "max": 1044
+    },
+    "initMs": {
+     "n": 1,
+     "min": 673,
+     "p50": 673,
+     "p90": 673,
+     "max": 673
+    },
+    "cloneMs": {
+     "n": 0
+    },
+    "gitTraced": 0
+   },
+   "control": null,
+   "suiteCounts": "tests=419 pass=366 fail=0 skipped=53",
+   "failedTests": []
+  }
+ ]
+}

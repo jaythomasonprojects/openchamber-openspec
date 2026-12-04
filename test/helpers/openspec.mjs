@@ -5,6 +5,48 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveOpenSpecLaunch } from "../../service/main.js";
 
+// OpenSpec keeps machine-wide state under these locations: init and update register projects,
+// and update refreshes the global skills of every agent it finds. A test file that runs the real
+// CLI calls isolateHome() first, so no fixture can change the developer's own home.
+const homeVariables = [
+  "HOME",
+  "USERPROFILE",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "LOCALAPPDATA",
+  "APPDATA",
+  "XDG_STATE_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_RUNTIME_DIR",
+  "XDG_DATA_DIRS",
+  "XDG_CONFIG_DIRS",
+  "CODEX_HOME",
+  "CLAUDE_CONFIG_DIR",
+  "VIBE_HOME",
+  "HERMES_HOME",
+  "AUTOHAND_HOME",
+  "GROK_HOME",
+  "SARVAM_HOME",
+  "REASONIX_HOME",
+  "FLATPAK_XDG_CONFIG_HOME",
+];
+
+/** Point every home variable at a disposable directory; the returned function restores them. */
+export async function isolateHome() {
+  const home = await mkdtemp(join(await realpath(tmpdir()), "openspec-test-home-"));
+  const saved = homeVariables.map((name) => [name, process.env[name]]);
+  for (const name of homeVariables)
+    process.env[name] =
+      name === "HOME" || name === "USERPROFILE" ? home : join(home, name.toLowerCase());
+  return async () => {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(home, { recursive: true, force: true });
+  };
+}
+
 export async function runFixtureCommand(command, args, { cwd, env, timeoutMs = 30_000 } = {}) {
   const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
   let resolutionTimer;

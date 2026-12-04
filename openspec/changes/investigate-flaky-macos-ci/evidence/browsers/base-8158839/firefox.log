@@ -1,0 +1,31 @@
++ set +e
++ export OPENSPEC_TEST_BROWSER=firefox
++ OPENSPEC_TEST_BROWSER=firefox
++ node --test --test-reporter=tap '--test-name-pattern=^Project alone shows native skills guidance without per-button warnings$' test/panel.test.mjs
+TAP version 13
+# Subtest: Project alone shows native skills guidance without per-button warnings
+    # Subtest: disabled Project authoring has no per-button warnings
+    ok 1 - disabled Project authoring has no per-button warnings
+      ---
+      duration_ms: 10.380822
+      type: 'test'
+      ...
+    1..1
+ok 1 - Project alone shows native skills guidance without per-button warnings
+  ---
+  duration_ms: 2588.862027
+  type: 'test'
+  ...
+1..1
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3102.510196
++ rc=0
++ echo 'test command exit: 0'
+test command exit: 0
++ exit 0

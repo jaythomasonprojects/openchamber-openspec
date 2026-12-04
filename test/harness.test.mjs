@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { runFixtureCommand } from "./helpers/openspec.mjs";
+import { isolateHome, runFixtureCommand } from "./helpers/openspec.mjs";
 
 const exec = promisify(execFile);
 const tempDirectory = await realpath(tmpdir());
@@ -50,7 +50,8 @@ test("fixture commands bound stdout and stderr", async () => {
   }
 });
 
-test("fixture commands launch the installed OpenSpec command", async () => {
+test("fixture commands launch the installed OpenSpec command", async (t) => {
+  t.after(await isolateHome());
   const { stdout } = await runFixtureCommand("openspec", ["version", "--json"]);
   assert.match(JSON.parse(stdout).version, /^\d+\.\d+\.\d+/);
 });

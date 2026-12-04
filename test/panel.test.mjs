@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 import test from "node:test";
 import { build } from "esbuild";
+import { launchLoopbackBrowser } from "./helpers/loopback-browser.mjs";
 import releaseFeatures from "../src/release-features.json" with { type: "json" };
 
 const projectAuthoringDisabled =
@@ -1122,7 +1123,10 @@ for (const [platform, formFactor] of [
 }
 
 // Prose links are not standalone controls. Collapsed Add label fields are revealed by their box.
-function smallTouchTargets() {
+async function smallTouchTargets() {
+  // A touch page whose emulation was dropped restores it before measuring (see keepTouchEmulation).
+  if (navigator.maxTouchPoints === 0 && typeof window.__restoreTouchEmulation === "function")
+    await window.__restoreTouchEmulation();
   const selector =
     'button,a[href],input:not([type=hidden]),textarea,select,summary,[role="button"],[role="tab"],[role="switch"],[role="menuitem"],[role="option"],[role="checkbox"],[tabindex]:not([tabindex="-1"])';
   const modal = document.querySelector("dialog:modal");
@@ -1646,6 +1650,26 @@ test("keyboard unknown baseline scrolls and pagehide releases the layout listene
   });
 });
 
+// Native macOS Chromium can drop Playwright's hasTouch emulation partway through a page: both frames
+// then report maxTouchPoints 0 and a fine pointer, and touch styling no longer applies. Reapplying
+// it on the same target restores the same elements without a resize or CSS change, so touch pages
+// restore the emulated device as soon as the pointer query reports the loss. The session is never
+// detached, because detaching a session that set touch emulation resets it for the whole page.
+async function keepTouchEmulation(page) {
+  const session = await page.context().newCDPSession(page);
+  await page.exposeBinding("__restoreTouchEmulation", async () => {
+    await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    console.warn("Restored touch emulation that the browser dropped");
+  });
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    const coarse = matchMedia("(pointer: coarse)");
+    coarse.addEventListener("change", () => {
+      if (!coarse.matches) window.__restoreTouchEmulation();
+    });
+  });
+}
+
 async function withPanel(run) {
   const [html, js] = await Promise.all([
     readFile(new URL("../panel/index.html", import.meta.url)),
@@ -1679,12 +1703,13 @@ async function withPanel(run) {
   let browser;
   const pageErrors = [];
   try {
-    browser = await browserType.launch({ headless: true });
+    browser = await launchLoopbackBrowser(browserType);
     await run(
       {
         newPage: async (...args) => {
           const page = await browser.newPage(...args);
           page.on("pageerror", (error) => pageErrors.push(error.message));
+          if (args[0]?.hasTouch && browserName === "chromium") await keepTouchEmulation(page);
           return page;
         },
       },
@@ -13063,9 +13088,27 @@ test("workflows retain current and new-chat launches with worktrees only for App
       await card.getByRole("button", { name: "first-change", exact: true }).click();
       const footer = panel.locator(".detail-footer");
       assert.deepEqual(await footer.locator(".workflow-main").allTextContents(), ["Apply"]);
+      // The SDK closes an open menu on window resize, and native macOS can dispatch the panel's
+      // resize after the following steps have started. Record every panel resize before the
+      // first change, so each viewport step waits for its own event and none can be missed.
+      await page.evaluate(() => {
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [];
+        frame.addEventListener("resize", () =>
+          window.__panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+      });
       for (const width of [1076, 640, 360]) {
         await page.setViewportSize({ width, height: 700 });
-        const geometry = await footer.evaluate((n) => {
+        await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x700`);
+        const geometry = await footer.evaluate(async (n) => {
+          // A touch page whose emulation was dropped restores it before measuring (see keepTouchEmulation).
+          if (
+            navigator.maxTouchPoints === 0 &&
+            typeof window.__restoreTouchEmulation === "function"
+          )
+            await window.__restoreTouchEmulation();
+
           const groups = [...n.querySelectorAll(".workflow-button")];
           return {
             gap: getComputedStyle(groups[0].parentElement.parentElement).gap,
@@ -13087,7 +13130,15 @@ test("workflows retain current and new-chat launches with worktrees only for App
           await footer
             .locator("button")
             .first()
-            .evaluate((n) => n.getBoundingClientRect().height),
+            .evaluate(async (n) => {
+              // A touch page whose emulation was dropped restores it before measuring (see keepTouchEmulation).
+              if (
+                navigator.maxTouchPoints === 0 &&
+                typeof window.__restoreTouchEmulation === "function"
+              )
+                await window.__restoreTouchEmulation();
+              return n.getBoundingClientRect().height;
+            }),
           hasTouch ? 44 : 28,
         );
       }

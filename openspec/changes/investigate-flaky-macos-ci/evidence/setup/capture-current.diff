@@ -1,0 +1,340 @@
+diff --git a/test/helpers/setup-probe.mjs b/test/helpers/setup-probe.mjs
+new file mode 100644
+index 0000000..fc27243
+--- /dev/null
++++ b/test/helpers/setup-probe.mjs
+@@ -0,0 +1,210 @@
++// Temporary native diagnostic for the setup test (investigate-flaky-macos-ci task 3.2).
++// Enabled only when OPENSPEC_SETUP_PROBE names a directory. It observes; it never changes the
++// request, the runner's arguments, deadlines or the test's assertions.
++import { execFile } from "node:child_process";
++import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
++import { loadavg } from "node:os";
++import { isAbsolute, join } from "node:path";
++import { monitorEventLoopDelay, performance } from "node:perf_hooks";
++
++const SNAPSHOT_AT_MS = [6000, 11000, 14000];
++
++const fields = (error) =>
++  error && typeof error === "object"
++    ? {
++        code: error.code,
++        status: error.status,
++        outcome: error.outcome,
++        openspec: error.openspec,
++        message: String(error.message ?? "").slice(0, 600),
++      }
++    : undefined;
++
++// Mirrors openspec.ts context(): a JSON root object with a string path, an explicit null, or neither.
++const rootKind = (value) =>
++  !value || typeof value !== "object" || !("root" in value)
++    ? "absent"
++    : value.root === null
++      ? "null"
++      : typeof value.root?.path === "string"
++        ? "path"
++        : typeof value.root;
++
++const run = (file, args) =>
++  new Promise((resolve) => {
++    execFile(file, args, { timeout: 3000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) =>
++      resolve({ error: error ? String(error.message).slice(0, 200) : undefined, stdout, stderr }),
++    );
++  });
++
++// Processes started by this test process, so the record shows a CLI, git or helper still running.
++async function processTree() {
++  if (process.platform === "win32") return { skipped: "win32" };
++  const listing = await run("ps", ["-axo", "pid=,ppid=,etime=,time=,%cpu=,stat=,command="]);
++  const rows = listing.stdout
++    .split("\n")
++    .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$/))
++    .filter(Boolean)
++    .map(([, pid, ppid, etime, time, cpu, stat, command]) => ({
++      pid: Number(pid),
++      ppid: Number(ppid),
++      etime,
++      time,
++      cpu,
++      stat,
++      command: command.slice(0, 300),
++    }));
++  const tree = new Set([process.pid]);
++  for (let changed = true; changed;) {
++    changed = false;
++    for (const row of rows)
++      if (tree.has(row.ppid) && !tree.has(row.pid)) {
++        tree.add(row.pid);
++        changed = true;
++      }
++  }
++  const descendants = rows.filter((row) => row.pid !== process.pid && tree.has(row.pid));
++  const pids = descendants.filter((row) => !row.command.startsWith("ps ")).map((row) => row.pid);
++  const sockets = pids.length
++    ? await run("lsof", ["-nP", "-a", "-i", "-p", pids.join(",")])
++    : { stdout: "" };
++  return {
++    error: listing.error,
++    processes: descendants.filter((row) => !row.command.startsWith("ps ")),
++    sockets: sockets.stdout.split("\n").filter(Boolean).slice(0, 40),
++    socketError: sockets.error,
++  };
++}
++
++export async function createSetupProbe(runOpenSpec) {
++  const base = process.env.OPENSPEC_SETUP_PROBE;
++  if (!base || !isAbsolute(base)) return undefined;
++  await mkdir(base, { recursive: true });
++  const directory = await mkdtemp(join(base, "setup-"));
++  const t0 = performance.now();
++  const since = (at = performance.now()) => Math.round(at - t0);
++  const delay = monitorEventLoopDelay({ resolution: 20 });
++  delay.enable();
++  const record = {
++    directory,
++    platform: process.platform,
++    node: process.versions.node,
++    loadStart: loadavg().map((value) => Math.round(value * 100) / 100),
++    commands: [],
++    responses: [],
++  };
++  const settling = [];
++  let current;
++
++  const runner = (directoryArg, args, remaining, options) => {
++    const started = performance.now();
++    const entry = {
++      seq: record.commands.length,
++      path: current?.path,
++      args,
++      remaining,
++      at: since(started),
++      inRequest: current ? Math.round(started - current.started) : undefined,
++      snapshots: [],
++    };
++    record.commands.push(entry);
++    const timers = SNAPSHOT_AT_MS.map((offset) =>
++      setTimeout(async () => {
++        if (entry.ms !== undefined) return;
++        const at = since();
++        const snapshot = await processTree();
++        entry.snapshots.push({ offset, at, load: loadavg()[0], ...snapshot });
++      }, offset),
++    );
++    const work = runOpenSpec(directoryArg, args, remaining, options).then(
++      (result) => {
++        entry.ms = Math.round(performance.now() - started);
++        entry.ok = result.ok;
++        entry.rootKind = rootKind(result.value);
++        if (!result.ok) entry.error = fields(result.error);
++        return result;
++      },
++      (error) => {
++        entry.ms = Math.round(performance.now() - started);
++        entry.thrown = String(error?.stack ?? error).slice(0, 1500);
++        throw error;
++      },
++    );
++    settling.push(work.finally(() => timers.forEach(clearTimeout)).catch(() => {}));
++    return work;
++  };
++
++  const post = async (url, path, body) => {
++    const started = performance.now();
++    current = { path, started };
++    const response = await fetch(`${url}${path}`, {
++      method: "POST",
++      headers: { authorization: "Bearer test-token" },
++      body,
++    });
++    const text = await response.text();
++    const at = performance.now();
++    let parsed;
++    try {
++      parsed = JSON.parse(text);
++    } catch {
++      parsed = undefined;
++    }
++    record.responses.push({
++      path,
++      at: since(started),
++      status: response.status,
++      ms: Math.round(at - started),
++      root: parsed?.root,
++      error: fields(parsed?.error),
++      bodyBytes: text.length,
++      body: text.slice(0, 1500),
++      pending: record.commands
++        .filter((command) => command.ms === undefined)
++        .map((command) => ({
++          seq: command.seq,
++          args: command.args,
++          age: Math.round(at - t0 - command.at),
++        })),
++    });
++    return JSON.parse(text);
++  };
++
++  // git inherits these through OpenSpec and the skills package, which pass process.env on.
++  const environment = {
++    GIT_TRACE2_EVENT: join(directory, "git-trace2.json"),
++    GIT_TRACE_CURL: join(directory, "git-curl.log"),
++    GIT_TRACE_CURL_NO_DATA: "1",
++  };
++
++  const finish = async (failure) => {
++    delay.disable();
++    if (failure) {
++      // A command that lost to the request deadline keeps running briefly; record its outcome.
++      let timer;
++      await Promise.race([
++        Promise.allSettled(settling),
++        new Promise((resolve) => (timer = setTimeout(resolve, 20000))),
++      ]);
++      clearTimeout(timer);
++    }
++    record.loadEnd = loadavg().map((value) => Math.round(value * 100) / 100);
++    record.loopDelayMaxMs = Math.round(delay.max / 1e6);
++    record.loopDelayP99Ms = Math.round(delay.percentile(99) / 1e6);
++    record.failure = failure ? String(failure?.stack ?? failure).slice(0, 1500) : undefined;
++    await writeFile(join(directory, "record.json"), JSON.stringify(record, null, 2));
++    if (failure) console.log(`SETUP_PROBE_FAIL ${JSON.stringify(record)}`);
++    else
++      console.log(
++        `SETUP_PROBE_PASS ${JSON.stringify({
++          directory,
++          responses: record.responses.map(({ path, status, ms }) => [path, status, ms]),
++          commands: record.commands.map(({ args, ms, ok }) => [args[0], ms, ok]),
++          loopDelayMaxMs: record.loopDelayMaxMs,
++          load: record.loadStart[0],
++        })}`,
++      );
++  };
++
++  return { runner, post, environment, finish };
++}
+diff --git a/test/service.test.mjs b/test/service.test.mjs
+index eec9ffd..ea2b46b 100644
+--- a/test/service.test.mjs
++++ b/test/service.test.mjs
+@@ -27,6 +27,7 @@ import {
+   resolveOpenSpecLaunch,
+ } from "../service/main.js";
+ import { fixtureChange, runFixtureCommand, withProjects } from "./helpers/openspec.mjs";
++import { createSetupProbe } from "./helpers/setup-probe.mjs";
+ import releaseFeatures from "../src/release-features.json" with { type: "json" };
+ const coreProfile = {
+   name: "core",
+@@ -1045,55 +1046,68 @@ test("setup installs OpenCode skills and refuses physical paths including dangli
+     "REASONIX_HOME",
+     "FLATPAK_XDG_CONFIG_HOME",
+   ];
++  const probe = await createSetupProbe(runOpenSpec);
+   const savedEnvironment = Object.fromEntries(
+-    homeVariables.map((name) => [name, process.env[name]]),
++    [...homeVariables, ...Object.keys(probe?.environment ?? {})].map((name) => [
++      name,
++      process.env[name],
++    ]),
+   );
+   for (const name of homeVariables)
+     process.env[name] =
+       name === "HOME" || name === "USERPROFILE" ? home : join(home, name.toLowerCase());
++  Object.assign(process.env, probe?.environment);
+   try {
+-    await withService(async (url) => {
+-      const post = async (path) =>
+-        (
+-          await fetch(`${url}${path}`, {
+-            method: "POST",
+-            headers: { authorization: "Bearer test-token" },
+-            body: JSON.stringify({ directory: root }),
+-          })
+-        ).json();
+-      assert.equal((await post("/changes")).error.openspec, "absent");
+-      assert.equal((await post("/setup")).root, root);
+-      assert.ok((await readdir(root)).includes("openspec"));
+-      const skillRoots = [join(root, ".agents", "skills"), join(home, ".agents", "skills")];
+-      const installed = await Promise.all(
+-        skillRoots.map(async (path) => {
+-          try {
+-            return (await readdir(path)).filter((name) => name.startsWith("openspec-"));
+-          } catch (error) {
+-            if (error.code === "ENOENT") return [];
+-            throw error;
+-          }
+-        }),
+-      );
+-      assert.deepEqual(installed.flat().sort(), [
+-        "openspec-apply-change",
+-        "openspec-archive-change",
+-        "openspec-explore",
+-        "openspec-propose",
+-        "openspec-sync-specs",
+-        "openspec-update-change",
+-      ]);
+-      const installedRoot = skillRoots[installed.findIndex((names) => names.length > 0)];
+-      assert.match(
+-        await readFile(join(installedRoot, "openspec-apply-change", "SKILL.md"), "utf8"),
+-        /openspec-apply-change/,
+-      );
+-      assert.equal((await post("/setup")).error.code, "SETUP_REFUSED");
+-      await rm(join(root, "openspec"), { recursive: true });
+-      await symlink(join(root, "absent"), join(root, "openspec"), "dir");
+-      assert.equal((await post("/changes")).error.openspec, "present");
+-      assert.equal((await post("/setup")).error.code, "SETUP_REFUSED");
+-    });
++    try {
++      await withService(async (url) => {
++        const post = async (path) =>
++          probe
++            ? probe.post(url, path, JSON.stringify({ directory: root }))
++            : (
++                await fetch(`${url}${path}`, {
++                  method: "POST",
++                  headers: { authorization: "Bearer test-token" },
++                  body: JSON.stringify({ directory: root }),
++                })
++              ).json();
++        assert.equal((await post("/changes")).error.openspec, "absent");
++        assert.equal((await post("/setup")).root, root);
++        assert.ok((await readdir(root)).includes("openspec"));
++        const skillRoots = [join(root, ".agents", "skills"), join(home, ".agents", "skills")];
++        const installed = await Promise.all(
++          skillRoots.map(async (path) => {
++            try {
++              return (await readdir(path)).filter((name) => name.startsWith("openspec-"));
++            } catch (error) {
++              if (error.code === "ENOENT") return [];
++              throw error;
++            }
++          }),
++        );
++        assert.deepEqual(installed.flat().sort(), [
++          "openspec-apply-change",
++          "openspec-archive-change",
++          "openspec-explore",
++          "openspec-propose",
++          "openspec-sync-specs",
++          "openspec-update-change",
++        ]);
++        const installedRoot = skillRoots[installed.findIndex((names) => names.length > 0)];
++        assert.match(
++          await readFile(join(installedRoot, "openspec-apply-change", "SKILL.md"), "utf8"),
++          /openspec-apply-change/,
++        );
++        assert.equal((await post("/setup")).error.code, "SETUP_REFUSED");
++        await rm(join(root, "openspec"), { recursive: true });
++        await symlink(join(root, "absent"), join(root, "openspec"), "dir");
++        assert.equal((await post("/changes")).error.openspec, "present");
++        assert.equal((await post("/setup")).error.code, "SETUP_REFUSED");
++      }, probe?.runner);
++      await probe?.finish();
++    } catch (error) {
++      await probe?.finish(error);
++      throw error;
++    }
+     const script = join(root, "fake-cli");
+     await writeFile(
+       script,

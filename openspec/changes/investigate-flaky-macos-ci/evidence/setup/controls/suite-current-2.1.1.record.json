@@ -1,0 +1,176 @@
+{
+  "directory": "/Users/runner/work/_temp/setup-probe/suite/setup-XgCdVk",
+  "platform": "darwin",
+  "node": "24.22.3",
+  "loadStart": [
+    29.41,
+    37.18,
+    18.53
+  ],
+  "commands": [
+    {
+      "seq": 0,
+      "path": "/changes",
+      "args": [
+        "list"
+      ],
+      "remaining": 15000,
+      "at": 2,
+      "inRequest": 1,
+      "snapshots": [],
+      "ms": 210,
+      "ok": false,
+      "rootKind": "null",
+      "error": {
+        "code": "OPENSPEC_ERROR",
+        "status": 422,
+        "message": "No OpenSpec root found from the current directory."
+      }
+    },
+    {
+      "seq": 1,
+      "path": "/setup",
+      "args": [
+        "context"
+      ],
+      "remaining": 14999,
+      "at": 215,
+      "inRequest": 2,
+      "snapshots": [],
+      "ms": 169,
+      "ok": false,
+      "rootKind": "null",
+      "error": {
+        "code": "OPENSPEC_ERROR",
+        "status": 422,
+        "message": "No OpenSpec root found from the current directory."
+      }
+    },
+    {
+      "seq": 2,
+      "path": "/setup",
+      "args": [
+        "init",
+        "--tools",
+        "opencode"
+      ],
+      "remaining": 14829,
+      "at": 385,
+      "inRequest": 172,
+      "snapshots": [],
+      "ms": 673,
+      "ok": true,
+      "rootKind": "absent"
+    },
+    {
+      "seq": 3,
+      "path": "/setup",
+      "args": [
+        "context"
+      ],
+      "remaining": 14156,
+      "at": 1058,
+      "inRequest": 845,
+      "snapshots": [],
+      "ms": 198,
+      "ok": true,
+      "rootKind": "path"
+    },
+    {
+      "seq": 4,
+      "path": "/changes",
+      "args": [
+        "list"
+      ],
+      "remaining": 15000,
+      "at": 1262,
+      "inRequest": 1,
+      "snapshots": [],
+      "ms": 203,
+      "ok": false,
+      "rootKind": "null",
+      "error": {
+        "code": "OPENSPEC_ERROR",
+        "status": 422,
+        "message": "No OpenSpec root found from the current directory."
+      }
+    }
+  ],
+  "responses": [
+    {
+      "path": "/changes",
+      "at": 1,
+      "status": 404,
+      "ms": 212,
+      "error": {
+        "code": "NO_OPENSPEC_ROOT",
+        "status": 404,
+        "openspec": "absent",
+        "message": "This directory does not resolve to an OpenSpec project."
+      },
+      "bodyBytes": 138,
+      "body": "{\"error\":{\"message\":\"This directory does not resolve to an OpenSpec project.\",\"code\":\"NO_OPENSPEC_ROOT\",\"status\":404,\"openspec\":\"absent\"}}",
+      "pending": []
+    },
+    {
+      "path": "/setup",
+      "at": 213,
+      "status": 200,
+      "ms": 1044,
+      "root": "/private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/openspec-setup-oUUO7P",
+      "bodyBytes": 89,
+      "body": "{\"root\":\"/private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/openspec-setup-oUUO7P\"}",
+      "pending": []
+    },
+    {
+      "path": "/setup",
+      "at": 1257,
+      "status": 409,
+      "ms": 1,
+      "error": {
+        "code": "SETUP_REFUSED",
+        "status": 409,
+        "message": "An openspec path already exists."
+      },
+      "bodyBytes": 92,
+      "body": "{\"error\":{\"message\":\"An openspec path already exists.\",\"code\":\"SETUP_REFUSED\",\"status\":409}}",
+      "pending": []
+    },
+    {
+      "path": "/changes",
+      "at": 1260,
+      "status": 404,
+      "ms": 205,
+      "error": {
+        "code": "NO_OPENSPEC_ROOT",
+        "status": 404,
+        "openspec": "present",
+        "message": "This directory does not resolve to an OpenSpec project."
+      },
+      "bodyBytes": 139,
+      "body": "{\"error\":{\"message\":\"This directory does not resolve to an OpenSpec project.\",\"code\":\"NO_OPENSPEC_ROOT\",\"status\":404,\"openspec\":\"present\"}}",
+      "pending": []
+    },
+    {
+      "path": "/setup",
+      "at": 1466,
+      "status": 409,
+      "ms": 1,
+      "error": {
+        "code": "SETUP_REFUSED",
+        "status": 409,
+        "message": "An openspec path already exists."
+      },
+      "bodyBytes": 92,
+      "body": "{\"error\":{\"message\":\"An openspec path already exists.\",\"code\":\"SETUP_REFUSED\",\"status\":409}}",
+      "pending": []
+    }
+  ],
+  "loadEnd": [
+    29.41,
+    37.18,
+    18.53
+  ],
+  "loopDelayMaxMs": 24,
+  "loopDelayP99Ms": 24
+}
