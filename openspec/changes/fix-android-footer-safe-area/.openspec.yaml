@@ -1,9 +1,0 @@
-schema: spec-driven
-created: 2026-12-03
-goal: >
-  Fix duplicated bottom safe-area spacing in the Android panel for the next 1.4.0 release candidate,
-  retaining iOS protection. Verify on Android with that RC before archiving. Issue:
-  https://github.com/jaythomasonprojects/openchamber-openspec/issues/17
-affected_areas:
-  - bug
-  - 1.4.0
