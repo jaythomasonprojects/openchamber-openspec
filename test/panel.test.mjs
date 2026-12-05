@@ -55,7 +55,7 @@ const artifacts = [
   { id: "specs", status: "done", outputPath: "specs/**/*.md", requires: ["proposal"] },
   { id: "tasks", status: "done", outputPath: "tasks.md", requires: ["specs"] },
 ];
-function hostHtml(status = false) {
+function hostHtml(status = false, attach = false) {
   const data = JSON.stringify({ directory, root, artifacts, theme: theme("dark") });
   const themes = JSON.stringify({ dark: theme("dark"), light: theme("light") });
   return `<!doctype html><script>
@@ -107,6 +107,8 @@ function hostHtml(status = false) {
     let telemetryFailure = false;
     let notificationFailure = false;
     window.__notificationFailure = value => { notificationFailure = value; };
+    let attachFailure = false;
+    window.__attachFailure = value => { attachFailure = value; };
     let holdTooltipRead = location.search.includes("hold-tooltip-read");
     const pendingTooltipReads = [];
     window.__releaseTooltipReads = () => { holdTooltipRead = false; pendingTooltipReads.splice(0).forEach(finish => finish()); };
@@ -235,6 +237,9 @@ function hostHtml(status = false) {
     let holdBoardSets = false;
     const pendingBoardSets = [];
     window.__holdBoardSets = () => { holdBoardSets = true; };
+    let heldOpenSurface = null;
+    window.__holdOpenSurface = () => { heldOpenSurface = []; };
+    window.__releaseOpenSurface = () => { const held = heldOpenSurface ?? []; heldOpenSurface = null; held.forEach(finish => finish()); };
     window.__releaseBoardSets = () => { holdBoardSets = false; pendingBoardSets.splice(0).forEach(finish => finish()); };
     let holdClaims = false;
     const pendingClaims = [];
@@ -372,7 +377,7 @@ function hostHtml(status = false) {
     window.__item = item => { ready.item = item; for (const guest of guests) guest.postMessage({channel:"openchamber.sdk",v:1,type:"item",payload:{item}}, "*"); };
     window.__retainedItem = item => { ready.item = item; };
     const ready = { directory, theme, locale: "en-AU", session: { id: "fixture-session" },
-      surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
+      surface: statusMode ? "status" : ${attach} ? "dialog" : "panel", features: { deviceStorage: true },
       connection: { connected: true, account: "" }, settings: {}, item: null };
     window.__features = value => { ready.features = value; __surface(ready.surface); };
     window.__device = (pointer, formFactor = pointer === "coarse" ? "phone" : "desktop") => {
@@ -711,6 +716,7 @@ function hostHtml(status = false) {
       }
       if (message.type === "open-surface") {
         window.__requests.push({ path: "open-surface", body: message.payload });
+        if (heldOpenSurface) { heldOpenSurface.push(reply); return; }
         if (openerFailure) source.postMessage({ channel: "openchamber.sdk", v: 1,
           type: "result", id: message.id, ok: false, code: "UNSUPPORTED", error: "Cannot open board" }, "*");
         else {
@@ -729,7 +735,13 @@ function hostHtml(status = false) {
         } return;
       }
       if (message.type === "attach") {
-        window.__requests.push({ path: "attach", body: message.payload }); reply(); return;
+        window.__requests.push({ path: "attach", body: message.payload });
+        if (attachFailure) { source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result",
+          id: message.id, ok: false, code: "HOST_REJECTED", error: "Attach refused" }, "*"); return; }
+        reply(); return;
+      }
+      if (message.type === "close") {
+        window.__requests.push({ path: "close" }); reply(); return;
       }
       if (message.type === "generate") {
         window.__requests.push({ path: "generate", body: message.payload });
@@ -812,7 +824,7 @@ function hostHtml(status = false) {
               { artifactId: "tasks", selector: "tasks.md", label: "tasks.md" }]),
           ] });
     }
-  </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : "panel"}" src="/panel/${status ? "status" : "index"}.html" title="OpenSpec test panel"></iframe>`;
+  </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : attach ? "attach" : "panel"}" src="/panel/${status ? "status" : attach ? "attach" : "index"}.html" title="OpenSpec test panel"></iframe>`;
 }
 
 const deviceBundle = await build({
@@ -1679,14 +1691,19 @@ async function withPanel(run) {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     if (path === "/") {
       response.setHeader("content-type", "text/html");
-      response.end(hostHtml(new URL(request.url, "http://localhost").searchParams.has("status")));
+      const params = new URL(request.url, "http://localhost").searchParams;
+      response.end(hostHtml(params.has("status"), params.has("attach")));
     } else if (path === "/panel/index.html") {
       response.setHeader("content-type", "text/html");
       response.end(html);
     } else if (path === "/panel/main.js") {
       response.setHeader("content-type", "text/javascript");
       response.end(js);
-    } else if (path === "/panel/status.html" || path === "/panel/status.js") {
+    } else if (
+      ["/panel/status.html", "/panel/status.js", "/panel/attach.html", "/panel/attach.js"].includes(
+        path,
+      )
+    ) {
       response.setHeader("content-type", path.endsWith(".html") ? "text/html" : "text/javascript");
       try {
         response.end(await readFile(new URL(".." + path, import.meta.url)));
@@ -1744,7 +1761,7 @@ test("a build under another manifest panel id references only that id", async ()
       );
     },
   };
-  for (const entry of ["src/panel.ts", "src/status.ts"]) {
+  for (const entry of ["src/panel.ts", "src/status.ts", "src/attach.ts"]) {
     const result = await build({
       entryPoints: [entry],
       bundle: true,
@@ -1821,6 +1838,436 @@ test("a build under another manifest panel id references only that id", async ()
       });
     }
   }
+});
+
+function attachSession(changes) {
+  return {
+    id: "fixture-session",
+    title: "Fixture",
+    projectId: "origin-project",
+    directory,
+    parentId: null,
+    createdAt: 1,
+    updatedAt: 1,
+    archivedAt: null,
+    worktree: null,
+    activity: "idle",
+    outcome: null,
+    items: changes.map((id) => ({
+      id,
+      data: { directory, root, planning: "fixture-planning", change: id, collection: "active" },
+    })),
+  };
+}
+
+async function openAttachPicker(browser, url, setup = () => {}, options = {}) {
+  const page = await browser.newPage(options);
+  await page.goto(`${url}?attach&hold-ready`);
+  await page.waitForFunction(() => typeof __releaseReady === "function");
+  await page.evaluate(
+    ({ session, setup }) => {
+      __addChanges([{ id: "third-change", goal: "Third", completedTasks: 0, totalTasks: 2 }]);
+      __sessions([session]);
+      new Function(setup)();
+      __releaseReady();
+    },
+    { session: attachSession(["first-change"]), setup: `(${setup})()` },
+  );
+  return { page, picker: page.frameLocator("#attach") };
+}
+
+test("attach picker attaches the chosen unlinked change as the board's change item, then closes", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url);
+    const choices = picker.getByRole("listbox", { name: "Active changes" });
+    const titles = () =>
+      choices.locator(".oc-sdk-row-title").evaluateAll((ns) => ns.map((n) => n.textContent));
+    await choices.locator('[role="option"]').first().waitFor();
+    assert.deepEqual(await titles(), ["third-change", "second-change"]);
+    const search = picker.getByRole("searchbox", { name: "Search changes" });
+    assert.equal(await search.evaluate((n) => n === document.activeElement), true);
+    await search.fill(" SECOND ");
+    await picker.locator('[role="option"]:has-text("third-change")').waitFor({ state: "detached" });
+    await search.press("ArrowDown");
+    await choices.press("Enter");
+    await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+    const calls = await page.evaluate(() =>
+      __requests.filter((r) => ["attach", "close"].includes(r.path)),
+    );
+    assert.deepEqual(calls, [
+      {
+        path: "attach",
+        body: {
+          providerId: "openspec-board",
+          id: "second-change",
+          title: "OpenSpec change",
+          url: "https://github.com/jaythomasonprojects/openchamber-openspec?change=second-change",
+          text: [
+            "OpenSpec change `second-change`, attached from the OpenSpec board.",
+            `Change folder: openspec/changes/second-change/ under the OpenSpec root ${root}`,
+            "For its current stage, run `openspec status --change second-change` from that root.",
+            "The link https://github.com/jaythomasonprojects/openchamber-openspec?change=second-change in the message opens this change on the OpenSpec board in OpenChamber; it is not a page about the change.",
+          ].join("\n"),
+          kind: "issue",
+          data: {
+            directory,
+            root,
+            planning: "fixture-planning",
+            change: "second-change",
+            collection: "active",
+          },
+        },
+      },
+      { path: "close" },
+    ]);
+  });
+});
+
+test("attach picker opens a clicked change chip or claimed change link on the board", async () => {
+  // The host reopens the dialog with the composer chip's item, or with a link item when the user
+  // clicks a claimed change link in a message or in Context sources. The host draws the dialog
+  // around the page, so the page shows nothing and skips the picker's reads to close sooner.
+  const items = [
+    {
+      providerId: "openspec-board",
+      id: "second-change",
+      title: "OpenSpec change",
+      url: "https://github.com/jaythomasonprojects/openchamber-openspec?change=second-change",
+      kind: "issue",
+      data: { directory, root, planning: "fixture-planning", change: "second-change" },
+    },
+    {
+      kind: "link",
+      identifier: "second-change",
+      url: "https://github.com/jaythomasonprojects/openchamber-openspec?change=second-change",
+    },
+  ];
+  for (const item of items) {
+    await withPanel(async (browser, url) => {
+      const { page } = await openAttachPicker(
+        browser,
+        url,
+        new Function(`__retainedItem(${JSON.stringify(item)})`),
+      );
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
+      const page$ = page.frameLocator("#attach").locator("#root");
+      assert.equal(await page$.getAttribute("data-handoff"), "");
+      assert.equal(await page$.evaluate((node) => getComputedStyle(node).visibility), "hidden");
+      await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+      assert.equal(
+        await page.evaluate(() =>
+          __requests.some((r) => r.path === "workspace-read" && r.body.kind === "sessions"),
+        ),
+        false,
+        "no session read",
+      );
+      const calls = await page.evaluate(() =>
+        __requests
+          .filter((r) => ["/board-request", "open-surface", "close", "attach"].includes(r.path))
+          .map((r) => ({
+            path: r.path,
+            ...(r.path === "/board-request"
+              ? {
+                  action: r.body.action,
+                  change: r.body.change,
+                  sessionId: r.body.sessionId,
+                  precheck: r.body.precheck,
+                }
+              : {}),
+            ...(r.path === "open-surface" ? { surfaceId: r.body.surfaceId } : {}),
+          })),
+      );
+      assert.deepEqual(
+        calls,
+        [
+          {
+            path: "/board-request",
+            action: "change",
+            change: "second-change",
+            sessionId: "fixture-session",
+            precheck: false,
+          },
+          { path: "open-surface", surfaceId: "plugin:openspec-board" },
+          { path: "close" },
+        ],
+        item.kind,
+      );
+    });
+  }
+});
+
+const repoLink = (change) =>
+  `https://github.com/jaythomasonprojects/openchamber-openspec?change=${change}`;
+const chipItem = (change, planning = "fixture-planning") => ({
+  providerId: "openspec-board",
+  id: change,
+  title: "OpenSpec change",
+  url: repoLink(change),
+  kind: "issue",
+  data: { directory, root, planning, change },
+});
+
+test("attach picker hands off once when the host delivers the item twice", async () => {
+  // The host sends the item in `ready` and again as its own message.
+  await withPanel(async (browser, url) => {
+    const item = chipItem("second-change");
+    const { page } = await openAttachPicker(
+      browser,
+      url,
+      new Function(`__retainedItem(${JSON.stringify(item)})`),
+    );
+    await page.evaluate((item) => __item(item), item);
+    await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+    // A replay that arrives after the handoff finished is a duplicate too.
+    await page.evaluate((item) => __item(item), item);
+    await page.waitForTimeout(300);
+    const count = (path) =>
+      page.evaluate((path) => __requests.filter((r) => r.path === path).length, path);
+    assert.equal(await count("/changes"), 1);
+    assert.equal(await count("/board-request"), 1);
+    assert.equal(await count("close"), 1);
+  });
+});
+
+test("attach picker drops a clicked change when the chat changes during the handoff", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url, () => __holdListing());
+    await page.evaluate((item) => __item(item), chipItem("second-change"));
+    await page.waitForFunction(() => __requests.some((r) => r.path === "/changes"));
+    // The host sends the new session, then `ready` again with the retained item.
+    await page.evaluate(() => {
+      __session("other-session");
+      __surface("dialog");
+    });
+    await page.waitForFunction(() =>
+      __requests.some(
+        (r) => r.path === "toast" && r.body.message.includes("was not opened because the chat"),
+      ),
+    );
+    // Held: the picker's first listing, the handoff's, and the picker's for the new chat.
+    await page.waitForFunction(() => __requests.filter((r) => r.path === "/changes").length >= 3);
+    await page.evaluate(() => {
+      for (let index = 0; index < 4; index++) __releaseListing();
+    });
+    await picker.getByRole("listbox", { name: "Active changes" }).waitFor();
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) => ["/board-request", "open-surface", "close"].includes(r.path)),
+      ),
+      false,
+    );
+  });
+});
+
+test("attach picker sends a claimed repository subpage back to the browser", async () => {
+  await withPanel(async (browser, url) => {
+    const link = "https://github.com/jaythomasonprojects/openchamber-openspec/blob/dev/README.md";
+    const { page } = await openAttachPicker(
+      browser,
+      url,
+      new Function(
+        `__retainedItem(${JSON.stringify({ kind: "link", identifier: "second-change", url: `${link}?change=second-change` })})`,
+      ),
+    );
+    // The host also delivers the item on its own.
+    await page.evaluate(
+      (url) => __item({ kind: "link", identifier: "second-change", url }),
+      `${link}?change=second-change`,
+    );
+    await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+    await page.waitForTimeout(200);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __requests
+          .filter((r) => ["open-url", "/board-request", "close"].includes(r.path))
+          .map((r) => (r.path === "open-url" ? r.body.url : r.path)),
+      ),
+      [`${link}?change=second-change`, "close"],
+    );
+  });
+});
+
+test("attach picker shows the picker, not a blank page, when a click arrives without a project", async () => {
+  await withPanel(async (browser, url) => {
+    const item = chipItem("second-change");
+    const { page, picker } = await openAttachPicker(
+      browser,
+      url,
+      new Function(`__directory(null); __retainedItem(${JSON.stringify(item)})`),
+    );
+    await page.evaluate((item) => __item(item), item);
+    await picker.getByText("Open a project to attach an OpenSpec change.").waitFor();
+    assert.equal(await picker.locator("#root").getAttribute("data-handoff"), null);
+    // A project opened later does not take the earlier click, which the host replays with it.
+    await page.evaluate((directory) => __directory(directory), directory);
+    await page.evaluate(() => __surface("dialog"));
+    await picker.getByRole("listbox", { name: "Active changes" }).waitFor();
+    assert.equal(
+      await page.evaluate(() => __requests.some((r) => r.path === "/board-request")),
+      false,
+    );
+  });
+});
+
+test("attach picker opens the newer clicked change when one arrives during a handoff", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url, () => {
+      __holdOpenSurface();
+      __retainedItem({
+        kind: "link",
+        identifier: "second-change",
+        url: "https://github.com/jaythomasonprojects/openchamber-openspec?change=second-change",
+      });
+    });
+    await page.waitForFunction(() => __requests.some((r) => r.path === "open-surface"));
+    await page.evaluate(() => {
+      __item({
+        kind: "link",
+        identifier: "third-change",
+        url: "https://github.com/jaythomasonprojects/openchamber-openspec?change=third-change",
+      });
+    });
+    await picker
+      .locator(".attach-status", { hasText: "Opening third-change on the board…" })
+      .waitFor({ state: "attached" });
+    await page.evaluate(() => __releaseOpenSurface());
+    await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+    const calls = await page.evaluate(() =>
+      __requests
+        .filter((r) =>
+          ["/board-request", "/board-request/cancel", "open-surface", "close"].includes(r.path),
+        )
+        .map((r) => (r.path === "/board-request" ? `${r.path} ${r.body.change}` : r.path)),
+    );
+    // The first handoff reached the board's mailbox; the newer one replaces it there.
+    assert.deepEqual(calls, [
+      "/board-request second-change",
+      "open-surface",
+      "/board-request/cancel",
+      "/board-request third-change",
+      "open-surface",
+      "close",
+    ]);
+  });
+});
+
+test("attach picker reports a clicked change it cannot open and keeps the picker", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url);
+    const choices = picker.getByRole("listbox", { name: "Active changes" });
+    await choices.locator('[role="option"]').first().waitFor();
+    await page.evaluate(() =>
+      __item({
+        kind: "link",
+        identifier: "gone-change",
+        url: "https://github.com/jaythomasonprojects/openchamber-openspec?change=gone-change",
+      }),
+    );
+    await page.waitForFunction(() =>
+      __requests.some(
+        (r) => r.path === "toast" && r.body.message.includes("gone-change is not an active change"),
+      ),
+    );
+    await choices.locator('[role="option"]').first().waitFor();
+    // A chip attached under another planning target names a different change of the same name.
+    await page.evaluate(
+      ({ directory, root }) =>
+        __item({
+          providerId: "openspec-board",
+          id: "second-change",
+          title: "OpenSpec change",
+          url: "https://github.com/jaythomasonprojects/openchamber-openspec?change=second-change",
+          kind: "issue",
+          data: { directory, root, planning: "other-planning", change: "second-change" },
+        }),
+      { directory, root },
+    );
+    await page.waitForFunction(() =>
+      __requests.some(
+        (r) => r.path === "toast" && r.body.message.includes("another OpenSpec root or planning"),
+      ),
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) => ["/board-request", "open-surface", "close"].includes(r.path)),
+      ),
+      false,
+    );
+  });
+});
+
+test("attach picker offers no choices until session coverage is ready", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url, () => __coverage("loading"));
+    await picker.getByText("Session metadata is not ready yet.", { exact: true }).waitFor();
+    assert.equal(await picker.getByRole("option").count(), 0);
+    await page.evaluate(() => __coverage("ready"));
+    await picker.getByRole("button", { name: "Try again", exact: true }).click();
+    const choices = picker.getByRole("listbox", { name: "Active changes" });
+    await choices.locator('[role="option"]').first().waitFor();
+    assert.deepEqual(
+      await choices.locator(".oc-sdk-row-title").evaluateAll((ns) => ns.map((n) => n.textContent)),
+      ["third-change", "second-change"],
+      "the linked first-change stays out",
+    );
+    assert.equal(await page.evaluate(() => __requests.some((r) => r.path === "attach")), false);
+  });
+});
+
+test("attach picker Escape clears a search from the list before closing", async () => {
+  await withPanel(async (browser, url) => {
+    const { page, picker } = await openAttachPicker(browser, url);
+    const choices = picker.getByRole("listbox", { name: "Active changes" });
+    await choices.locator('[role="option"]').first().waitFor();
+    const search = picker.getByRole("searchbox", { name: "Search changes" });
+    await search.fill("third");
+    await search.press("ArrowDown");
+    await choices.press("Escape");
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await choices.locator('[role="option"]').count(), 2);
+    assert.equal(await page.evaluate(() => __requests.some((r) => r.path === "close")), false);
+    await choices.press("Escape");
+    await page.waitForFunction(() => __requests.some((r) => r.path === "close"));
+    assert.equal(await page.evaluate(() => __requests.some((r) => r.path === "attach")), false);
+  });
+});
+
+test("attach picker fits a phone with touch-sized choices and a scrolling list", async () => {
+  await withPanel(async (browser, url) => {
+    const { picker } = await openAttachPicker(
+      browser,
+      url,
+      () =>
+        __addChanges(
+          Array.from({ length: 24 }, (_, n) => ({
+            id: `phone-change-${n}-with-a-long-descriptive-name`,
+            completedTasks: 0,
+            totalTasks: 0,
+          })),
+        ),
+      { viewport: { width: 360, height: 640 }, hasTouch: true },
+    );
+    const choices = picker.getByRole("listbox", { name: "Active changes" });
+    await choices.locator('[role="option"]').first().waitFor();
+    const layout = await picker.locator("html").evaluate(() => {
+      const list = document.querySelector(".attach-choices");
+      const rows = [...document.querySelectorAll('[role="option"]')];
+      return {
+        overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        pageScrolls: document.documentElement.scrollHeight > document.documentElement.clientHeight,
+        listScrolls: list.scrollHeight > list.clientHeight,
+        shortestRow: Math.min(...rows.map((row) => row.getBoundingClientRect().height)),
+        searchFont: getComputedStyle(document.querySelector('[role="searchbox"]')).fontSize,
+      };
+    });
+    assert.deepEqual(layout, {
+      overflowX: false,
+      pageScrolls: false,
+      listScrolls: true,
+      shortestRow: 44,
+      searchFont: "16px",
+    });
+  });
 });
 
 test("board card bounds previews and top-aligns natural cards with footers at their own bottoms", async () => {
@@ -13014,6 +13461,12 @@ test("workflows retain current and new-chat launches with worktrees only for App
       assert.equal(attachment.providerId, "openspec-board");
       assert.equal(attachment.id, "first-change");
       assert.equal(attachment.data.change, "first-change");
+      // The host sends `text` to the agent and copies `url` into the message as the mention.
+      assert.equal(
+        attachment.url,
+        "https://github.com/jaythomasonprojects/openchamber-openspec?change=first-change",
+      );
+      assert.match(attachment.text, /openspec\/changes\/first-change\//);
       await card.getByRole("button", { name: "More", exact: true }).click();
       await panel.getByRole("menuitem", { name: "Verify in new chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));

@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-01
+goal:
+  "Link an active OpenSpec change to a chat from the composer's attach menu, so board activity and
+  Work Status follow it after the message is sent. Issue:
+  https://github.com/jaythomasonprojects/openchamber-openspec/issues/15"
+affected_areas:
+  - feature
