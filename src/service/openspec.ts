@@ -84,9 +84,10 @@ export function createOpenSpecAdapter(
   async function planningScope(root: string, expectedPlanning?: string): Promise<Scope> {
     try {
       const planningRoot = await realpath(join(root, "openspec"));
-      const stat = await lstat(planningRoot);
+      // Windows file IDs can exceed Number's exact integer range.
+      const stat = await lstat(planningRoot, { bigint: true });
       if (!stat.isDirectory()) throw new Error("Planning is not a directory.");
-      const planning = JSON.stringify([planningRoot, stat.dev, stat.ino]);
+      const planning = JSON.stringify([planningRoot, stat.dev.toString(), stat.ino.toString()]);
       if (planning.length > 4096) throw new Error("Planning identity exceeds bounds.");
       if (expectedPlanning !== undefined && planning !== expectedPlanning)
         throw serviceError(
@@ -679,14 +680,14 @@ export function createOpenSpecAdapter(
       await validatedChange(current, change, status.value);
       const identities = await Promise.all(
         [current.planningRoot, parent, target].map(async (path) => {
-          const stat = await lstat(path);
+          const stat = await lstat(path, { bigint: true });
           return { path, dev: stat.dev, ino: stat.ino };
         }),
       );
       const confirmed = await context(directory, expectedRoot, current.planning);
       if ("code" in confirmed) return failure(confirmed);
       for (const { path, dev, ino } of identities) {
-        const stat = await lstat(path);
+        const stat = await lstat(path, { bigint: true });
         if (stat.isSymbolicLink() || !stat.isDirectory())
           return failure(
             serviceError("BAD_CHANGE_ROOT", "Change path is not a real directory.", 409),

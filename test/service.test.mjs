@@ -1971,9 +1971,11 @@ test("shared planning deletion preserves the link and rejects same-path director
           return { status: response.status, value: await response.json() };
         };
         const failed = await post();
-        assert.equal(failed.value.error.code, "ROOT_CHANGED");
+        assert.equal(failed.status, 409, JSON.stringify(failed.value));
+        assert.equal(failed.value.error?.code, "ROOT_CHANGED");
         assert.equal(dispatched, 0);
         assert.ok((await readdir(parent)).includes("saved-original"));
+        assert.deepEqual(await readdir(target), []);
         replace = false;
         assert.equal((await post()).status, 200);
         assert.equal(dispatched, 1);
@@ -1996,6 +1998,90 @@ test("shared planning deletion preserves the link and rejects same-path director
       },
     );
   });
+});
+
+test("deletion rejects directory identities that collide as Numbers", async (t) => {
+  const originalId = 9007199254740992n;
+  const replacementId = originalId + 1n;
+  assert.equal(Number(originalId), Number(replacementId));
+  for (const component of ["planning", "target"])
+    await t.test(component, async (t) => {
+      const root = await mockProject("openspec-delete-identity-");
+      const planning = join(root, "openspec");
+      const parent = join(planning, "changes");
+      const target = join(parent, "safe-change");
+      const replaced = component === "planning" ? planning : target;
+      const saved = join(root, "saved-original");
+      let contexts = 0;
+      let removed = 0;
+      let replacement = false;
+      const originalLstat = fsPromises.lstat;
+      const mock = t.mock.method(fsPromises, "lstat", async (path, options) => {
+        const value = await originalLstat(path, options);
+        if (path === replaced) {
+          const id = replacement ? replacementId : originalId;
+          value.ino = options?.bigint ? id : Number(id);
+        }
+        return value;
+      });
+      try {
+        await mkdir(target);
+        await writeFile(join(target, "original.txt"), "Keep original");
+        await withService(
+          async (url) => {
+            const response = await fetch(`${url}/delete`, {
+              method: "POST",
+              headers: { authorization: "Bearer test-token" },
+              body: JSON.stringify({ directory: root, expectedRoot: root, change: "safe-change" }),
+            });
+            const value = await response.json();
+            assert.equal(response.status, 409, JSON.stringify(value));
+            assert.equal(
+              value.error?.code,
+              component === "planning" ? "PLANNING_CHANGED" : "ROOT_CHANGED",
+            );
+            assert.equal(contexts, 2);
+            assert.equal(removed, 0);
+            assert.equal(
+              await readFile(join(target, "replacement.txt"), "utf8"),
+              "Keep replacement",
+            );
+            const savedTarget =
+              component === "planning" ? join(saved, "changes", "safe-change") : saved;
+            assert.equal(
+              await readFile(join(savedTarget, "original.txt"), "utf8"),
+              "Keep original",
+            );
+          },
+          async (_cwd, args) => {
+            if (args[0] === "context" && ++contexts === 2) {
+              await rename(replaced, saved);
+              await mkdir(target, { recursive: true });
+              await writeFile(join(target, "replacement.txt"), "Keep replacement");
+              replacement = true;
+            }
+            return {
+              ok: true,
+              value: {
+                root: { path: root },
+                changes: [{ name: "safe-change", completedTasks: 0, totalTasks: 0 }],
+                changeRoot: target,
+                planningHome: { changesDir: parent },
+              },
+            };
+          },
+          {
+            remove: async (...args) => {
+              removed++;
+              return rm(...args);
+            },
+          },
+        );
+      } finally {
+        mock.mock.restore();
+        await rm(root, { recursive: true, force: true });
+      }
+    });
 });
 
 test("shared deletion rejects replaced planning and active parent directories before removal", async () => {

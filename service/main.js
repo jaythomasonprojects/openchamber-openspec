@@ -8486,9 +8486,9 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
   async function planningScope(root, expectedPlanning) {
     try {
       const planningRoot = await (0, import_promises2.realpath)((0, import_node_path2.join)(root, "openspec"));
-      const stat2 = await (0, import_promises2.lstat)(planningRoot);
+      const stat2 = await (0, import_promises2.lstat)(planningRoot, { bigint: true });
       if (!stat2.isDirectory()) throw new Error("Planning is not a directory.");
-      const planning = JSON.stringify([planningRoot, stat2.dev, stat2.ino]);
+      const planning = JSON.stringify([planningRoot, stat2.dev.toString(), stat2.ino.toString()]);
       if (planning.length > 4096) throw new Error("Planning identity exceeds bounds.");
       if (expectedPlanning !== void 0 && planning !== expectedPlanning)
         throw serviceError(
@@ -8955,14 +8955,14 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       await validatedChange(current, change, status.value);
       const identities = await Promise.all(
         [current.planningRoot, parent, target].map(async (path) => {
-          const stat2 = await (0, import_promises2.lstat)(path);
+          const stat2 = await (0, import_promises2.lstat)(path, { bigint: true });
           return { path, dev: stat2.dev, ino: stat2.ino };
         })
       );
       const confirmed = await context(directory, expectedRoot, current.planning);
       if ("code" in confirmed) return failure(confirmed);
       for (const { path, dev, ino } of identities) {
-        const stat2 = await (0, import_promises2.lstat)(path);
+        const stat2 = await (0, import_promises2.lstat)(path, { bigint: true });
         if (stat2.isSymbolicLink() || !stat2.isDirectory())
           return failure(
             serviceError("BAD_CHANGE_ROOT", "Change path is not a real directory.", 409)
