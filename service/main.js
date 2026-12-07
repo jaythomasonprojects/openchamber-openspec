@@ -8124,7 +8124,7 @@ var import_promises = require("node:fs/promises");
 var import_node_path = require("node:path");
 
 // package.json
-var version = "1.4.0-rc.2";
+var version = "1.4.0-rc.3";
 
 // src/service/cli.ts
 var COMMAND_TIMEOUT_MS = 15e3;
