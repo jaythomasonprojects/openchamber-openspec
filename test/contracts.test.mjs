@@ -167,6 +167,31 @@ test("archived, metadata, project and settings contracts reject malformed used f
   await assert.rejects(client.settingsVersion(scope.directory), { code: "BAD_SERVICE_DATA" });
 });
 
+test("settings version accepts available updates without a command and rejects malformed details", async () => {
+  const value = {
+    version: "2.1.1",
+    update: { status: "available", latest: "2.3.0", command: null },
+  };
+  const client = createClient({
+    serviceRequest: async () => ({ status: 200, body: JSON.stringify(value) }),
+  });
+  assert.deepEqual(await client.settingsVersion("/project"), value);
+  const validUpdate = { ...value.update };
+  for (const invalid of [
+    { latest: null },
+    { latest: "" },
+    { latest: undefined },
+    { latest: 1 },
+    { command: undefined },
+    { command: false },
+    { command: 1 },
+    { status: "unknown" },
+  ]) {
+    value.update = { ...validUpdate, ...invalid };
+    await assert.rejects(client.settingsVersion("/project"), { code: "BAD_SERVICE_DATA" });
+  }
+});
+
 test("workflow settings and skills sync contracts reject malformed used fields", async () => {
   const scope = { directory: "/project", root: "/project", planning: "identity" };
   let value;

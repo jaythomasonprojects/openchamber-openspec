@@ -2821,8 +2821,7 @@ ${GUEST_UI_LOOK_CSS}`;
       throw new Error("Invalid latest version.");
     if (update.command !== null && typeof update.command !== "string")
       throw new Error("Invalid update command.");
-    if (update.status === "available" && (!update.latest || !update.command))
-      throw new Error("Missing update details.");
+    if (update.status === "available" && !update.latest) throw new Error("Missing update details.");
     return {
       ...decodeVersion(input),
       update: {

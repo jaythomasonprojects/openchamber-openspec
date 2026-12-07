@@ -1520,6 +1520,7 @@ test("settings version preserves reported update commands and legacy install rou
           "openspec install",
           "openspec install 2.2.0",
           "npm install -g @fission-ai/openspec@latest",
+          null,
         ]) {
           calls.length = 0;
           const response = await fetch(`${url}/settings/install`, {

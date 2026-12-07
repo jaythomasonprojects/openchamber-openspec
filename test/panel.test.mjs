@@ -13594,12 +13594,21 @@ test("settings retain tooltip preference, revert failed telemetry and display co
       "openspec install",
       "openspec install 2.1.0",
       "npm install -g @fission-ai/openspec@latest",
+      null,
     ]) {
       await panel.getByRole("button", { name: "Close settings", exact: true }).click();
       await page.evaluate((command) => __updateCommand(command), command);
       await panel.getByRole("button", { name: "Settings", exact: true }).click();
-      await panel.locator(".about-alert code").waitFor();
-      assert.equal(await panel.locator("dialog code").textContent(), command);
+      await panel
+        .locator(".about-alert")
+        .filter({ hasText: "OpenSpec CLI update available" })
+        .waitFor();
+      assert.match(await panel.locator(".about-alert").textContent(), /Latest: 2\.1\.0\./);
+      if (command) assert.equal(await panel.locator("dialog code").textContent(), command);
+      else {
+        assert.equal(await panel.locator(".about-alert code").count(), 0);
+        assert.doesNotMatch(await panel.locator(".about-alert").textContent(), /Run/);
+      }
       assert.equal(await panel.getByRole("button", { name: "Copy update command" }).count(), 0);
       assert.equal(
         await panel.getByRole("button", { name: "update OpenSpec", exact: true }).count(),
