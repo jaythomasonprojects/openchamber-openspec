@@ -1,7 +1,7 @@
-# Candidate verification
+# Implementation verification
 
 Implementation starts from `33f02df9d3da5053c93360c54660d94ba0433cc4` on
-`feature/add-board-filtering`. Board filtering remains disabled in the release flag. Work Status,
+`feature/add-board-filtering`. Board filtering is enabled following visual approval. Work Status,
 the manifest, service/protocol and dependencies are unchanged.
 
 ## Automated evidence
@@ -128,10 +128,50 @@ Code outside the release-feature literal is byte-identical to the candidate. Sta
 unchanged from the base, with hashes
 `13476a7326e9c30ba808dc41f27571bec3dbae80d2568d0757d8f1d6a6298b4c` and
 `b253efe6026d07e2013d136f351efb7f457bcc0dd539a95df8cfb46056e00ac4`. See
-`/tmp/opencode/filtering-host-restored.log`. The disposable host remains running with the canonical
-flag-off source; its allocation is released to the lead.
+`/tmp/opencode/filtering-host-restored.log`. The host allocation was released after that flag-off
+restoration. No further host use is required for literal-only enablement, and its current allocation
+belongs to the concurrent List work.
 
-Tasks 4.1 and 4.2 remain unchecked: user visual acceptance, independent re-review and
-post-acceptance enablement/checks are still pending. Captures are not approval or physical-device
-coverage. Small Model generation was not invoked. Work Status stays disabled and absent from the
-manifest.
+## Approval and limits
+
+The lead relayed the user's decision `approve`:
+
+> Approve visuals, narrow wrapping and stated limits; enable for final checks
+
+This accepts the corrected actual-host candidate, responsive toolbar wrapping,
+desktop/emulated-phone viewport evidence and the stated coverage limits. It authorises local
+enablement and final checks, not publication or release. Opus 5.5 re-review accepted all six fixes
+and Clear reachability, with no defects outstanding.
+
+No physical-device swipe or scrollbar-drag checks occurred, and approval does not claim otherwise.
+Captures demonstrate emulated viewports, not physical-device coverage. Small Model generation was
+not invoked. The independently proven pre-existing WebKit card-badge overflow remains outside this
+change. Work Status stays disabled and absent from the manifest.
+
+## Post-approval checks
+
+The enabled canonical panel hash is
+`1319d59c949a5ea42f7fdb5ef84d0aedcb40da7c5d2986173712fd77b0ed8407`. Its code is byte-identical to
+the approved candidate outside the release-feature literal's JSON formatting. No new host capture,
+deployment or host allocation was required.
+
+The final enabled Chromium, Firefox and Docker WebKit affected runs each pass 38 of 39 tests, with
+zero failures and one expected skip for the disabled-only Board entry-point assertion. These runs
+include the accepted responsive-toolbar case alongside the affected pattern above. The rollback case
+was proven against the identical flag-off implementation and served bundle before approval. Logs:
+`/tmp/opencode/filtering-enabled-{chromium,firefox,webkit}.log`.
+
+Post-approval `npm run check` passes lint, formatting, type checking, all tests and builds: 431
+tests, 376 passed, 55 expected gated skips, zero failures. The skips cover unreleased Work
+Status/Project authoring and two disabled-only filtering assertions. See
+`/tmp/opencode/filtering-enabled-check.log`.
+
+All tracked bundles were regenerated from source, with final `--preserve-symlinks` builds retaining
+canonical dependency module paths. Status and service remain byte-for-byte unchanged. No service,
+protocol, manifest, dependency or persisted filter-data change was introduced. The only runtime
+source change after visual acceptance is `boardFiltering: true`; the viewer-layout delta records the
+accepted responsive wrapping without changing its controls or unrelated planning.
+
+Latest isolated CLI result: `all_done`, 7/7 tasks complete, zero remaining
+(`/tmp/opencode/filtering-apply-final.json`). Strict change validation passes. Nothing has been
+pushed, tagged, released, archived or synced.

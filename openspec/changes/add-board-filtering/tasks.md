@@ -43,13 +43,13 @@ focused case before marking the task complete. Do not add test files, helpers or
 
 ## 4. Visual acceptance and availability
 
-- [ ] 4.1 Build the candidate and perform the loopback development-host check in `AGENTS.md`, using
+- [x] 4.1 Build the candidate and perform the loopback development-host check in `AGENTS.md`, using
       the temporary local flag override to expose filtering. Update/reinstall then Disable/Enable
       the extension and confirm Enabled. Review the agreed layout at wide and phone widths, multiple
       selections/removals without dismissal, each condition, search and Change-editor behaviour with
       the user before enabling the release flag. Record observations and any unavailable checks; do
       not create real sessions or worktrees without separate permission.
-- [ ] 4.2 After visual acceptance, enable only Board filtering in the existing release flag and
+- [x] 4.2 After visual acceptance, enable only Board filtering in the existing release flag and
       rebuild the tracked panel bundle. Verify the disabled contribution remains absent when gated
       off and the enabled contribution works through the agreed panel seam. Run `npm run check` and
       the affected panel suite in Chromium, Firefox and WebKit with `OPENSPEC_TEST_BROWSER`; report

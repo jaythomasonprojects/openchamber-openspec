@@ -4078,7 +4078,7 @@ ${GUEST_UI_LOOK_CSS}`;
 
   // src/release-features.json
   var release_features_default = {
-    boardFiltering: false,
+    boardFiltering: true,
     projectAuthoring: false,
     workStatus: false
   };
