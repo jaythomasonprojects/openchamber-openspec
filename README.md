@@ -49,8 +49,13 @@ chat**; **Apply** also offers **New worktree**.
 
 ## The tour
 
-**Board.** Changes grouped by stage, with task progress and workflow actions. Search changes,
-collapse stages, or use **Archive all** for completed changes. Use **Refresh** after agent edits.
+**Board.** Changes grouped by stage, with task progress and workflow actions. Choose Board cards or
+the compact List from the heading's icon group. Desktop defaults to Board, phones and tablets to
+List; resizing does not switch views. An explicit choice stays across projects on this device when
+the host supports device storage, independently of other browser profiles. Search includes goals
+omitted from List. Narrow lists hide labels and More; open Change for labels and secondary
+workflows. The primary action and its destination arrow stay available. Collapse stages, or use
+**Archive all** for completed changes. Use **Refresh** after agent edits.
 
 **Change view.** Read planning documents and tasks. Edit **Goal** and **Labels**, or generate them
 with your Small Model.

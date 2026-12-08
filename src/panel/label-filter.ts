@@ -1,5 +1,7 @@
-import { mountButton, mountSelect } from "@openchamber/sdk/ui";
+import { mountBadge, mountButton, mountSelect } from "@openchamber/sdk/ui";
 import { mountLabelSelector } from "./label-selector.js";
+import { addButtonIcon } from "./button-icon.js";
+import { tooltip } from "./tooltips.js";
 
 export type LabelFilter = {
   condition: "contains" | "excludes" | "empty" | "nonempty";
@@ -17,9 +19,8 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
   dropdown.setAttribute("role", "region");
   dropdown.setAttribute("aria-label", "Label filter");
   const triggerHandle = mountButton(triggerRoot, {
-    label: "Labels",
-    variant: "ghost",
-    size: "sm",
+    label: "",
+    variant: "outline",
     onClick: () => {
       if (dropdown.hidden) {
         dropdown.hidden = false;
@@ -29,9 +30,16 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
       } else close(true);
     },
   });
+  addButtonIcon(triggerRoot, "filter");
   const trigger = triggerRoot.querySelector("button")!;
   trigger.setAttribute("aria-label", "Labels");
   trigger.setAttribute("aria-expanded", "false");
+  const countRoot = document.createElement("span");
+  countRoot.className = "label-filter-count";
+  countRoot.setAttribute("aria-hidden", "true");
+  const count = mountBadge(countRoot, { label: "", tone: "neutral" });
+  countRoot.hidden = true;
+  trigger.append(countRoot);
   boundary.append(triggerRoot, dropdown);
   const conditionRoot = document.createElement("div");
   conditionRoot.className = "label-filter-condition";
@@ -114,8 +122,13 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
     if (restoreFocus) trigger.focus();
   }
   function place() {
-    if (!dropdown.hidden)
+    if (!dropdown.hidden) {
       dropdown.style.maxHeight = `${Math.max(0, innerHeight - boundary.getBoundingClientRect().bottom - 12)}px`;
+      // The trigger sits before section controls; keep its wider picker inside the panel gutter.
+      const right = boundary.getBoundingClientRect().right;
+      const edge = Math.min(innerWidth - 16, Math.max(right, dropdown.offsetWidth + 16));
+      dropdown.style.right = `${right - edge}px`;
+    }
   }
   const onPointer = (event: PointerEvent) => {
     // A selected option can be removed during activation. Classify its original event path.
@@ -175,17 +188,12 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
       current = filter;
       available = labels;
       if (conditionChanged) condition.update({ value: current.condition });
-      const suffix = unary()
-        ? `: ${options.find((option) => option.id === current.condition)!.label}`
-        : current.selected.length
-          ? ` (${current.selected.length})`
-          : "";
-      triggerHandle.update({ label: `Labels${suffix}` });
+      countRoot.hidden = !unary() && !current.selected.length;
+      count.update({ label: unary() ? "•" : String(current.selected.length) });
+      const description = `${options.find((option) => option.id === current.condition)!.label}, ${current.selected.length} labels selected`;
+      tooltip(trigger, `Labels: ${description}`);
       place();
-      trigger.setAttribute(
-        "aria-description",
-        `${options.find((option) => option.id === current.condition)!.label}, ${current.selected.length} labels selected`,
-      );
+      trigger.setAttribute("aria-description", description);
       paintSelector();
     },
     dispose() {
@@ -197,6 +205,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
       condition.dispose();
       selector.dispose();
       clear.dispose();
+      count.dispose();
       triggerHandle.dispose();
       boundary.remove();
     },

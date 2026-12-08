@@ -8,7 +8,8 @@ progress filters that duplicate the stages.
 
 ## What Changes
 
-- Add a `Labels` filter beside the Board's existing search and collapse controls. Its dropdown
+- Add an icon-only `Labels` filter with an active count badge between search and the Board's
+  momentary collapse controls. The exclusive Board/List group remains in the heading. Its dropdown
   contains `Labels [Contains ▾]` above the Change view's searchable label selection pattern:
   removable selected chips, an input and remaining label choices.
 - Offer `Contains`, `Does not contain`, `Is empty` and `Is not empty`. Contains matches any selected

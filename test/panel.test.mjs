@@ -320,7 +320,9 @@ function hostHtml(status = false) {
     window.__remove = (id) => { const index = changes.findIndex((item) => item.id === id); changes.splice(index, 1); };
     window.__recreate = (id) => { changes.push({ id, goal: "Recreated goal", completedTasks: 0, totalTasks: 0 }); };
     window.__addSameStage = () => { changes.push({ id: "alpha-change", goal: "Another goal", completedTasks: 1, totalTasks: 2 }); };
-     window.__theme = (mode) => { ready.theme = ${themes}[mode]; for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+     window.__theme = (mode) => { ready.theme = ${themes}[mode];
+       if (${status}) document.body.style.backgroundColor = ready.theme.tokens.background;
+       for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
        type: "ready", payload: { ...ready } }, "*"); };
     window.__failSummary = () => { failSummary = true; };
     window.__failDocument = () => { failDocument = true; };
@@ -699,7 +701,10 @@ function hostHtml(status = false) {
           if (op === "set") { values[key] = value; localStorage.setItem(scope === "device" ? "device-storage" : "extension-storage", JSON.stringify(values)); }
           reply({ storage: true, op, ...(op === "get" ? key in values ? { found: true, value: values[key] } : { found: false } : {}) });
         };
-        if (holdStorage && op === "set" && key.startsWith("tracking:")) pendingStorage.push(finish);
+        if (holdStorage && ((op === "set" && key.startsWith("tracking:")) || key === "presentation:changes")) {
+          const found = key in values, captured = values[key];
+          pendingStorage.push(op === "get" ? () => reply({storage:true,op,found,...(found ? {value:captured} : {})}) : finish);
+        }
         else finish();
         return;
       }
@@ -779,7 +784,7 @@ function hostHtml(status = false) {
                artifacts: artifacts.map(artifact => ({...artifact, status: stage === "planning" ? "ready" : "done"})),
                applyRequires: ["tasks"], documents: [] }); return;
            }
-          if (!item) send({ error: { code: "CHANGE_UNAVAILABLE", message: "Removed" } }, 404);
+           if (!item || (unavailable && item.id === "first-change")) send({ error: { code: "CHANGE_UNAVAILABLE", message: "Removed" } }, 404);
           else if (failSummary && item.id === "first-change") { failSummary = false;
             send({ error: { code: "UNAVAILABLE", message: "Read failed" } }, 503); }
            else if (readinessCase) send({ id: item.id, goal: item.goal, root: currentRoot,
@@ -814,6 +819,1232 @@ function hostHtml(status = false) {
     }
   </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : "panel"}" src="/panel/${status ? "status" : "index"}.html" title="OpenSpec test panel"></iframe>`;
 }
+
+for (const [formFactor, expected] of [
+  ["desktop", "board"],
+  ["phone", "list"],
+  ["tablet", "list"],
+  [null, "board"],
+]) {
+  test(`list view initial ${formFactor ?? "absent"} report chooses ${expected} once`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await page.goto(url + "?hold-ready");
+      const panel = page.frameLocator("iframe");
+      await page.waitForFunction(() => typeof __releaseReady === "function");
+      await page.evaluate((factor) => {
+        if (factor) __device(factor === "desktop" ? "fine" : "coarse", factor);
+        __releaseReady();
+      }, formFactor);
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), expected);
+      assert.equal(
+        await panel
+          .getByRole("button", { name: expected === "board" ? "Board" : "List", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await page.evaluate(() => {
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [];
+        frame.addEventListener("resize", () =>
+          __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+        __keyboard(200);
+        __theme("light");
+        __device("fine", "desktop");
+      });
+      await page.setViewportSize({ width: 920, height: 700 });
+      await page.waitForFunction(() => __panelResizes.at(-1) === "920x700");
+      assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), expected);
+      assert.equal(
+        await page.evaluate(
+          () =>
+            __requests.filter(
+              (r) =>
+                r.path === "storage" &&
+                r.body.key === "presentation:changes" &&
+                r.body.op === "set",
+            ).length,
+        ),
+        0,
+      );
+      await page.close();
+    });
+  });
+}
+
+test("list view keyboard toggle retains search, keyed controls, disclosure, counts and reads", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Ready 1", exact: true }).click();
+    const input = await panel.getByRole("searchbox").elementHandle();
+    const name = await panel
+      .getByRole("button", { name: "first-change", exact: true })
+      .elementHandle();
+    await panel.getByRole("searchbox").fill("Read the proposal");
+    const counts = await panel.locator(".stage h2").allTextContents();
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => r.path.startsWith("/")).length,
+    );
+    for (const label of ["List", "Board"]) {
+      const button = panel.getByRole("button", { name: label, exact: true });
+      await button.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await button.getAttribute("aria-pressed"), "true");
+      assert.equal(await button.evaluate((node) => node === document.activeElement), true);
+      assert.equal(
+        await input.evaluate((node) => node.isConnected && node.value === "Read the proposal"),
+        true,
+      );
+      assert.equal(await name.evaluate((node) => node.isConnected), true);
+      assert.deepEqual(await panel.locator(".stage h2").allTextContents(), counts);
+      assert.equal(await panel.locator(".change-card:visible").count(), 1);
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+    }
+    await panel.getByRole("searchbox").fill("");
+    assert.equal(
+      await panel
+        .getByRole("button", { name: "Ready 1", exact: true })
+        .getAttribute("aria-expanded"),
+      "false",
+    );
+    await page.close();
+  });
+});
+
+test("list view preference restores per profile across projects and serialises rapid choices", async () => {
+  await withPanel(async (browser, url) => {
+    for (const [factor, saved] of [
+      ["phone", "board"],
+      ["desktop", "list"],
+    ]) {
+      const page = await browser.newPage();
+      await page.goto(url + "?hold-ready");
+      await page.waitForFunction(() => typeof __releaseReady === "function");
+      await page.evaluate(
+        ([factor, saved]) => {
+          localStorage.setItem("device-storage", JSON.stringify({ "presentation:changes": saved }));
+        },
+        [factor, saved],
+      );
+      await page.reload();
+      await page.waitForFunction(() => typeof __releaseReady === "function");
+      await page.evaluate((factor) => {
+        __device("fine", factor);
+        __releaseReady();
+      }, factor);
+      const panel = page.frameLocator("iframe");
+      await panel.locator(`.board-shell[data-presentation="${saved}"]`).waitFor();
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(() => __directory("/other"));
+      await panel.getByRole("button", { name: "Ready 0", exact: true }).waitFor();
+      assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), saved);
+      await page.evaluate(() => __holdStorage());
+      for (const name of ["Board", "List", "Board", "List"]) {
+        await panel.getByRole("button", { name, exact: true }).click();
+      }
+      await page.evaluate(() => __releaseStorage());
+      await page.waitForFunction(() => __deviceStored()["presentation:changes"] === "list");
+      const requests = await page.evaluate(() =>
+        __requests.filter((r) => r.path === "storage" && r.body.key === "presentation:changes"),
+      );
+      assert.ok(requests.length > 1);
+      assert.ok(requests.every((r) => r.body.scope === "device"));
+      await page.reload();
+      await page.waitForFunction(() => typeof __releaseReady === "function");
+      await page.evaluate(() => __releaseReady());
+      await panel.locator('.board-shell[data-presentation="list"]').waitFor();
+      await page.close();
+    }
+  });
+});
+
+for (const mode of ["pending", "unsupported", "invalid", "failed"]) {
+  test(`list view ${mode} preference never blocks loading or overrides a click`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url + "?hold-ready");
+      await page.waitForFunction(() => typeof __releaseReady === "function");
+      await page.evaluate((mode) => {
+        if (mode === "unsupported") __features({});
+        if (mode === "failed") __deviceFailure(true);
+        if (mode === "pending") {
+          __deviceStored()["presentation:changes"] = "board";
+          __holdStorage();
+        }
+        if (mode === "invalid") __deviceStored()["presentation:changes"] = "invalid";
+        __releaseReady();
+      }, mode);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "board");
+      await panel.getByRole("button", { name: "List", exact: true }).click();
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
+      );
+      if (mode === "pending") {
+        await panel.locator("body").evaluate(() => {
+          window.__presentationReadSettled = new Promise((resolve) => {
+            const receive = (event) => {
+              const message = event.data;
+              if (
+                message?.channel !== "openchamber.sdk" ||
+                message.type !== "result" ||
+                message.payload?.storage !== true ||
+                message.payload.op !== "get" ||
+                message.payload.value !== "board"
+              )
+                return;
+              window.removeEventListener("message", receive);
+              // Paint follows the message's SDK promise chain, not just the host posting its reply.
+              requestAnimationFrame(resolve);
+            };
+            window.addEventListener("message", receive);
+          });
+        });
+        await page.evaluate(() => __releaseStorage());
+        await panel.locator("body").evaluate(() => window.__presentationReadSettled);
+        assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "list");
+      }
+      await page.evaluate(() => __theme("light"));
+      await panel.locator('.board-shell[data-presentation="list"]').waitFor();
+      const requests = await page.evaluate(() =>
+        __requests.filter((r) => r.path === "storage" && r.body.key === "presentation:changes"),
+      );
+      assert.ok(requests.every((r) => r.body.scope === "device"));
+      if (mode === "unsupported") assert.equal(requests.length, 0);
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+      await page.close();
+    });
+  });
+}
+
+test("list view heading icon groups keep native focus and an inline search integration seam", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    assert.equal(await panel.locator(".heading .presentation-choice").count(), 1);
+    assert.equal(await panel.locator(".toolbar .presentation-choice").count(), 0);
+    assert.equal(await panel.locator(".toolbar .board-label-filter").count(), 1);
+    const filter = panel.locator(".board-label-filter > .label-filter > span > button");
+    assert.equal(await filter.count(), releaseFeatures.boardFiltering ? 1 : 0);
+    if (releaseFeatures.boardFiltering) {
+      await page.evaluate(() => __areas("first-change", ["feature", "api"]));
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await filter.click();
+      const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+      await picker.getByRole("button", { name: "feature", exact: true }).click();
+      await picker.getByRole("button", { name: "api", exact: true }).click();
+      await page.keyboard.press("Escape");
+      assert.equal(await filter.locator("svg").count(), 1);
+      assert.equal(await filter.innerText(), "2");
+      assert.match(await filter.getAttribute("aria-description"), /2 labels selected/);
+      assert.match(await filter.getAttribute("title"), /2 labels selected/);
+    }
+    const search = panel.getByRole("searchbox", { name: "Search changes", exact: true });
+    const retained = await search.elementHandle();
+    const group = panel.getByRole("group", { name: "Change presentation", exact: true });
+    await group.getByRole("button", { name: "Board", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    const list = group.getByRole("button", { name: "List", exact: true });
+    assert.equal(await list.evaluate((node) => node === document.activeElement), true);
+    await list.press("Enter");
+    assert.equal(await group.locator('[aria-pressed="true"]').count(), 1);
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    for (const width of [320, 360, 640, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+      assert.equal(
+        await search.getAttribute("placeholder"),
+        width <= 640 ? "Search" : "Search changes",
+      );
+      for (const size of [14, 24]) {
+        await page.evaluate((size) => __fontSize(`${size}px`), size);
+        await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+        const geometry = await panel.locator(".board-header").evaluate((node) => {
+          const input = node.querySelector("input").getBoundingClientRect();
+          const actions = [
+            ...node.querySelectorAll(".heading-actions button, .label-filter > span > button"),
+          ].map((button) => ({
+            top: button.getBoundingClientRect().top,
+            native: button.classList.contains("oc-sdk-btn"),
+            pressed: button.hasAttribute("aria-pressed"),
+            width: button.getBoundingClientRect().width,
+            height: button.getBoundingClientRect().height,
+          }));
+          return {
+            input,
+            actions,
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            names: [...node.querySelectorAll(".presentation-choice button")].map((button) =>
+              button.textContent.trim(),
+            ),
+          };
+        });
+        assert.equal(geometry.overflow, false);
+        assert.deepEqual(geometry.names, ["", ""]);
+        assert.ok(
+          geometry.actions.every(
+            (button) =>
+              button.native && !button.pressed && button.width >= 44 && button.height >= 44,
+          ),
+        );
+        if (size === 14)
+          assert.ok(
+            geometry.actions.every((button) => Math.abs(button.top - geometry.input.top) < 1),
+          );
+        assert.equal(await retained.evaluate((node) => node.isConnected), true);
+      }
+      await page.evaluate(() => __fontSize("14px"));
+    }
+    if (releaseFeatures.boardFiltering) {
+      await filter.click();
+      await panel.getByRole("button", { name: "Clear label filter", exact: true }).click();
+      await page.keyboard.press("Escape");
+    }
+    await panel.getByRole("button", { name: "Collapse all", exact: true }).click();
+    assert.equal(await panel.locator('.stage h2 button[aria-expanded="true"]').count(), 0);
+    await panel.getByRole("button", { name: "Expand all", exact: true }).click();
+    assert.equal(await panel.locator('.stage h2 button[aria-expanded="false"]').count(), 0);
+    await page.evaluate(() =>
+      __directory("/tmp/a-very-long-project-identity-that-must-not-displace-the-view-buttons"),
+    );
+    await panel.getByRole("heading", { name: /a-very-long-project-identity/ }).waitFor();
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "320x800");
+    const name = await panel.locator(".heading h1 > span:first-child").evaluate((node) => ({
+      truncated: node.scrollWidth > node.clientWidth,
+      ellipsis: getComputedStyle(node).textOverflow,
+    }));
+    assert.equal(name.truncated, true);
+    assert.equal(name.ellipsis, "ellipsis");
+    await page.close();
+  });
+});
+
+test("list indicator separates exact task counts from activity and retains representative navigation", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    assert.equal(
+      await card.getByRole("progressbar", { name: "1 of 2 tasks complete" }).isVisible(),
+      true,
+    );
+    assert.equal(await card.locator(".card-goal").isVisible(), false);
+    assert.equal(await card.locator(".oc-sdk-progress").isVisible(), false);
+    assert.equal(await card.locator(".progress-label").isVisible(), false);
+    const taskless = panel.locator(".change-card").filter({ hasText: "second-change" });
+    assert.equal(await taskless.locator(".change-indicator [role=progressbar]:visible").count(), 0);
+    assert.doesNotMatch(await taskless.locator(".change-indicator").ariaSnapshot(), /0%|0 of 0/);
+    assert.equal(await card.locator(".indicator-outline").count(), 0);
+    assert.equal(await taskless.locator(".indicator-glyph svg").count(), 0);
+    assert.equal(await taskless.locator(".indicator-track").isVisible(), false);
+    assert.equal(await card.locator(".indicator-arc").getAttribute("stroke-dasharray"), "50 100");
+    await card.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => r.path.startsWith("/")).length,
+    );
+    for (const [activity, outcome, expected] of [
+      ["running", null, "running"],
+      ["waiting-question", null, "waiting"],
+      ["idle", "failed", "failed"],
+      ["idle", "completed", "idle"],
+    ]) {
+      await page.evaluate(
+        ([activity, outcome]) => {
+          const item = __requests.find((r) => r.path === "attach").body;
+          const base = {
+            projectId: "origin-project",
+            directory: "/tmp/fixture-project",
+            createdAt: 1,
+            updatedAt: 3,
+            archivedAt: null,
+            parentId: null,
+            worktree: null,
+            items: [item],
+          };
+          __sessions([
+            { ...base, id: "busy", title: "Working", activity, outcome },
+            {
+              ...base,
+              id: "other",
+              title: "Other",
+              updatedAt: 2,
+              activity: "running",
+              outcome: null,
+              items: activity === "idle" && outcome === "completed" ? [] : [item],
+            },
+          ]);
+        },
+        [activity, outcome],
+      );
+      await card.locator(`.change-indicator[data-state="${expected}"]`).waitFor();
+      assert.equal(
+        await card
+          .getByRole("progressbar", { name: "1 of 2 tasks complete" })
+          .getAttribute("aria-valuenow"),
+        "1",
+      );
+      if (expected !== "idle") {
+        const label = `${expected[0].toUpperCase() + expected.slice(1)}: Working`;
+        await card.getByRole("button", { name: label, exact: true }).click();
+        await page.waitForFunction(() => __requests.some((r) => r.path === "open-session"));
+        assert.equal(
+          await page.evaluate(
+            () => __requests.filter((r) => r.path === "open-session").at(-1).body.sessionId,
+          ),
+          "busy",
+        );
+      } else assert.equal(await card.locator(".list-session button:visible").count(), 0);
+    }
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+      reads,
+    );
+    await panel.getByRole("searchbox").fill("Read the proposal");
+    assert.equal(await panel.locator(".change-card:visible").count(), 1);
+    await panel.getByRole("searchbox").fill("");
+    await page.evaluate(() => {
+      __edit("Complete");
+      __archived([
+        {
+          id: "2026-12-01-first-change",
+          goal: "Archived goal",
+          affectedAreas: ["feature"],
+          completedTasks: 6,
+          totalTasks: 10,
+        },
+      ]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
+    await panel.getByRole("button", { name: "Archived 1", exact: true }).click();
+    const archived = panel.locator(".change-card").filter({ hasText: "2026-12-01-first-change" });
+    assert.equal(
+      await archived
+        .getByRole("progressbar", { name: "6 of 10 tasks complete" })
+        .getAttribute("aria-valuenow"),
+      "6",
+    );
+    assert.equal(
+      await archived.locator(".card-actions:visible, .list-session button:visible").count(),
+      0,
+    );
+    await archived.getByRole("button", { name: "2026-12-01-first-change", exact: true }).click();
+    await panel.getByRole("heading", { name: "2026-12-01-first-change", exact: true }).waitFor();
+    assert.equal(
+      await panel.getByRole("textbox", { name: "Goal", exact: true }).isEditable(),
+      false,
+    );
+    const archivedRead = await page.evaluate(
+      () => __requests.find((r) => r.path === "/archived/documents").body,
+    );
+    assert.equal(archivedRead.change, "2026-12-01-first-change");
+    await page.close();
+  });
+});
+
+test("list view label capacity stays independent of hidden badges across resizing and presentation switches", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    const names = ["feature", "1.5.0", "interface", "accessibility", "api", "web", "more-labels"];
+    await page.evaluate((names) => __areas("first-change", names), names);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.locator(".area-count:visible").waitFor();
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => r.path.startsWith("/")).length,
+    );
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    let roomyLabels = 0;
+    for (const width of [1000, 720, 641, 640, 360, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+      await card.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      const row = card.locator(".affected-areas");
+      assert.equal(await row.isVisible(), width > 640);
+      const visible = await row.locator(".area-label:visible .oc-sdk-badge").allTextContents();
+      assert.deepEqual(visible, names.slice(0, visible.length));
+      if (width === 1000) {
+        roomyLabels = visible.length;
+        assert.ok(visible.length >= 3, `space for short labels, shown: ${visible.join(", ")}`);
+        const geometry = await row.evaluate((node) => ({
+          width: node.getBoundingClientRect().width,
+          limit: 14 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+        }));
+        assert.ok(geometry.width >= geometry.limit - 1, JSON.stringify(geometry));
+      }
+      if (width === 720) assert.ok(visible.length > 0 && visible.length <= roomyLabels);
+      if (width === 641) assert.ok(visible.length > 0 && visible.length < roomyLabels);
+    }
+    for (const name of ["Board", "List"])
+      await panel.getByRole("button", { name, exact: true }).click();
+    await card.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    assert.ok((await card.locator(".area-label:visible").count()) >= 3);
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+      reads,
+    );
+    await page.close();
+  });
+});
+
+test("list view responsive labels and primary destinations preserve card and Change workflows", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => __areas("first-change", ["feature", "api", "x".repeat(90), "last"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    const labels = card.locator(".affected-areas-compact");
+    await labels.locator(".area-count:visible").waitFor();
+    assert.equal(await labels.locator("button,[tabindex],a").count(), 0);
+    assert.ok((await labels.locator(".oc-sdk-badge:visible").count()) > 1);
+    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
+    await card.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
+    assert.match(await page.evaluate(() => __draft()), /openspec-apply-change/);
+    await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    assert.equal(
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "start-session").at(-1).body.worktree,
+      ),
+      undefined,
+    );
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "360x800");
+    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), false);
+    assert.equal(await card.locator(".affected-areas").isVisible(), false);
+    assert.equal(
+      await card
+        .locator(".card-title-text")
+        .evaluate((node) => getComputedStyle(node).textOverflow),
+      "ellipsis",
+    );
+    await page.evaluate(() =>
+      __startResult({
+        sessionId: "apply-session",
+        directory: "/apply-tree",
+        worktree: { name: "first-change", directory: "/apply-tree" },
+        sent: "sent",
+        linked: true,
+      }),
+    );
+    await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+    await page.waitForFunction(
+      () => __requests.filter((r) => r.path === "start-session").length === 2,
+    );
+    assert.deepEqual(
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "start-session").at(-1).body.worktree,
+      ),
+      { kind: "new", name: "first-change" },
+    );
+    await card.getByRole("button", { name: "first-change", exact: true }).click();
+    const detail = panel.locator(".detail-footer");
+    assert.deepEqual(await detail.locator(".workflow-main").allTextContents(), ["Apply"]);
+    await detail.getByRole("button", { name: "More", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+    await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    await page.evaluate(() => __proposalStatus("ready"));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __profile({ name: "custom", workflows: ["explore", "update"] });
+      __skills(["openspec-explore", "openspec-update-change"]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.getByRole("button", { name: "Explore", exact: true }).waitFor();
+    await page.evaluate(() => __profile(null));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Board", exact: true }).click();
+    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
+    assert.equal(await card.locator(".card-goal").isVisible(), true);
+    await page.close();
+  });
+});
+
+test("list view retains stale and unavailable messages and disables unavailable workflows", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.getByRole("button", { name: "Apply", exact: true }).waitFor();
+    await page.evaluate(() => __failSummary());
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card
+      .getByText("first-change is stale; latest summary unavailable.", { exact: true })
+      .waitFor();
+    await page.evaluate(() => __unavailable());
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.getByText("first-change is no longer available.", { exact: true }).waitFor();
+    assert.equal(await card.getByRole("button", { name: "Apply", exact: true }).isDisabled(), true);
+    assert.equal(
+      await card.getByRole("button", { name: "Run Apply in", exact: true }).isDisabled(),
+      true,
+    );
+    await page.close();
+  });
+});
+
+test("list view accessible retained focus, phone geometry and disabled hints", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const longName = "a-long-list-change-" + "descriptive-name-".repeat(10) + "end";
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate((name) => {
+      __rename("first-change", name);
+      __areas(name, ["feature", "api", "long-label-".repeat(15), "more"]);
+    }, longName);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: longName });
+    await card.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    await page.evaluate(() => {
+      const item = __requests.find((r) => r.path === "attach").body;
+      __sessions([
+        {
+          id: "working",
+          title: "Working",
+          projectId: "origin-project",
+          directory: "/tmp/fixture-project",
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          parentId: null,
+          worktree: null,
+          activity: "running",
+          outcome: null,
+          items: [item],
+        },
+      ]);
+    });
+    await card.locator('.change-indicator[data-state="running"]').waitFor();
+    const session = card.getByRole("button", { name: "Running: Working", exact: true });
+    await session.focus();
+    const retained = await session.elementHandle();
+    await page.evaluate(() => __theme("light"));
+    await panel.locator('html[data-oc-theme="light"]').waitFor();
+    assert.equal(
+      await retained.evaluate((node) => node.isConnected && node === document.activeElement),
+      true,
+    );
+    const name = card.getByRole("button", { name: longName, exact: true });
+    await panel
+      .getByRole("button", { name: "Board", exact: true })
+      .evaluate((node) => node.click());
+    assert.equal(await name.evaluate((node) => node === document.activeElement), true);
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await name.focus();
+    const shared = await name.elementHandle();
+    await page.evaluate(() => __theme("dark"));
+    await panel.locator('html[data-oc-theme="dark"]').waitFor();
+    assert.equal(
+      await shared.evaluate((node) => node.isConnected && node === document.activeElement),
+      true,
+    );
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    await panel.getByRole("switch", { name: "Tooltips", exact: true }).uncheck();
+    await panel.getByRole("button", { name: "Close settings", exact: true }).click();
+    assert.equal(await panel.locator("[title]").count(), 0);
+    assert.equal(
+      await card
+        .getByRole("button", { name: "Running: Working", exact: true })
+        .getAttribute("aria-description"),
+      "1 of 2 tasks complete",
+    );
+    assert.match(await card.locator(".change-indicator").ariaSnapshot(), /1 of 2 tasks complete/);
+    assert.match(await card.locator(".change-indicator").ariaSnapshot(), /Running: Working/);
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    const more = card.getByRole("button", { name: "More", exact: true });
+    await more.focus();
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "320x800");
+    assert.equal(await name.evaluate((node) => node === document.activeElement), true);
+    for (const size of [14, 24]) {
+      await page.evaluate((size) => __fontSize(`${size}px`), size);
+      await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+      await card.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      const overflow = await panel.locator("html").evaluate((node) => ({
+        scroll: node.scrollWidth,
+        width: node.clientWidth,
+        outside: [...document.querySelectorAll("body *")]
+          .flatMap((element) => {
+            const box = element.getBoundingClientRect();
+            return box.width && box.right > innerWidth + 0.5
+              ? [
+                  {
+                    name: element.className?.baseVal ?? element.className,
+                    right: box.right,
+                    width: box.width,
+                  },
+                ]
+              : [];
+          })
+          .slice(0, 12),
+      }));
+      assert.equal(overflow.scroll <= overflow.width, true, JSON.stringify({ size, ...overflow }));
+      assert.equal(
+        await panel.locator(".board-body").evaluate((node) => node.scrollWidth <= node.clientWidth),
+        true,
+      );
+      const geometry = await card.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        return [...node.querySelectorAll("button")]
+          .filter((button) => button.getBoundingClientRect().width)
+          .map((button) => ({
+            height: button.getBoundingClientRect().height,
+            left: button.getBoundingClientRect().left,
+            right: button.getBoundingClientRect().right,
+            containerLeft: box.left,
+            containerRight: box.right,
+          }));
+      });
+      assert.ok(
+        geometry.every(
+          (box) =>
+            box.height >= 44 &&
+            box.left >= box.containerLeft &&
+            box.right <= box.containerRight + 1,
+        ),
+        JSON.stringify(geometry),
+      );
+      assert.deepEqual(await panel.locator(".board-shell").evaluate(smallTouchTargets), []);
+      const wrapped = await card.locator(".card-actions").evaluate((node) => ({
+        row: getComputedStyle(node).gridRowStart,
+        top: node.getBoundingClientRect().top,
+        rowBottom: Math.max(
+          ...[
+            ...node
+              .closest(".change-card")
+              .querySelectorAll(".card-title-row, .list-session:not([hidden])"),
+          ].map((n) => n.getBoundingClientRect().bottom),
+        ),
+      }));
+      if (size === 24) {
+        assert.equal(wrapped.row, "2", JSON.stringify(wrapped));
+        assert.ok(wrapped.top - wrapped.rowBottom <= 10, JSON.stringify(wrapped));
+      }
+      await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      for (const label of ["Board", "List", "Collapse all", "Expand all"])
+        assert.equal(
+          await panel.getByRole("button", { name: label, exact: true }).isVisible(),
+          true,
+        );
+    }
+    await page.close();
+  });
+});
+
+test("list indicator session controls preserve neutral name alignment and themed centre activity glyphs", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "List", exact: true }).click();
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
+      );
+      for (const size of [14, 24]) {
+        await page.evaluate((size) => __fontSize(`${size}px`), size);
+        await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+        await page.evaluate(() => __sessions([]));
+        await card.locator('.change-indicator[data-state="idle"]').waitFor();
+        const neutral = await card
+          .locator(".card-main")
+          .evaluate((node) => node.getBoundingClientRect().left);
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate(
+            ([mode, size]) => {
+              __theme(mode);
+              __fontSize(`${size}px`);
+            },
+            [mode, size],
+          );
+          await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+          for (const [activity, outcome, state, token] of [
+            ["running", null, "running", "--oc-success-text"],
+            ["waiting-question", null, "waiting", "--oc-warning-text"],
+            ["idle", "failed", "failed", "--oc-error-text"],
+          ]) {
+            await page.evaluate(
+              ([activity, outcome]) => {
+                const item = __requests.find((r) => r.path === "attach").body;
+                __sessions([
+                  {
+                    id: "working",
+                    title: "Working",
+                    projectId: "origin-project",
+                    directory: "/tmp/fixture-project",
+                    createdAt: 1,
+                    updatedAt: 1,
+                    archivedAt: null,
+                    parentId: null,
+                    worktree: null,
+                    activity,
+                    outcome,
+                    items: [item],
+                  },
+                ]);
+              },
+              [activity, outcome],
+            );
+            await card.locator(`.change-indicator[data-state="${state}"]`).waitFor();
+            const geometry = await card.evaluate((node) => ({
+              name: node.querySelector(".card-main").getBoundingClientRect().left,
+              emptyLabel: getComputedStyle(node.querySelector(".list-session button > span:empty"))
+                .display,
+            }));
+            assert.ok(
+              Math.abs(geometry.name - neutral) < 1,
+              JSON.stringify({ neutral, ...geometry }),
+            );
+            assert.equal(geometry.emptyLabel, "none");
+            const colours = await card.locator(".indicator-glyph").evaluate((node, token) => {
+              const probe = document.createElement("span");
+              probe.style.color = `var(${token})`;
+              document.body.append(probe);
+              const result = {
+                actual: getComputedStyle(node).color,
+                expected: getComputedStyle(probe).color,
+              };
+              probe.remove();
+              return result;
+            }, token);
+            assert.equal(colours.actual, colours.expected, `${mode} ${state}`);
+          }
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+      await page.close();
+    }
+  });
+});
+
+test("list indicator waiting session aligns icon and name with normal rows at phone and desktop widths", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "List", exact: true }).click();
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      const peer = panel.locator(".change-card").filter({ hasText: "second-change" });
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
+      );
+      await page.evaluate(() => {
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+        frame.addEventListener("resize", () =>
+          __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+      });
+      for (const width of [1000, 640, 360, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate((mode) => {
+            __theme(mode);
+            __sessions([]);
+          }, mode);
+          await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+          await card.locator('.change-indicator[data-state="idle"]').waitFor();
+          const neutral = await card.evaluate((node) => ({
+            icon: node.querySelector(".change-indicator").getBoundingClientRect().left,
+            name: node.querySelector(".card-main").getBoundingClientRect().left,
+          }));
+          const normal = await peer.evaluate((node) => ({
+            icon: node.querySelector(".change-indicator").getBoundingClientRect().left,
+            name: node.querySelector(".card-main").getBoundingClientRect().left,
+          }));
+          await page.evaluate(() => {
+            const item = __requests.find((r) => r.path === "attach").body;
+            __sessions([
+              {
+                id: "waiting-review",
+                title: "Waiting review",
+                projectId: "origin-project",
+                directory: "/tmp/fixture-project",
+                createdAt: 1,
+                updatedAt: 1,
+                archivedAt: null,
+                parentId: null,
+                worktree: null,
+                activity: "waiting-question",
+                outcome: null,
+                items: [item],
+              },
+            ]);
+          });
+          await card.locator('.change-indicator[data-state="waiting"]').waitFor();
+          const session = card.getByRole("button", {
+            name: "Waiting: Waiting review",
+            exact: true,
+          });
+          const waiting = await session.evaluate((button) => {
+            const row = button.closest(".change-card");
+            const probe = document.createElement("span");
+            probe.style.color = "var(--oc-warning-text)";
+            row.append(probe);
+            const warning = getComputedStyle(probe).color;
+            probe.remove();
+            const box = button.getBoundingClientRect();
+            const rowBox = row.getBoundingClientRect();
+            const indicator = button.querySelector(".change-indicator").getBoundingClientRect();
+            const title = row.querySelector(".card-main").getBoundingClientRect();
+            const actions = row.querySelector(".card-actions").getBoundingClientRect();
+            return {
+              icon: button.querySelector(".change-indicator").getBoundingClientRect().left,
+              name: row.querySelector(".card-main").getBoundingClientRect().left,
+              width: box.width,
+              height: box.height,
+              native: button.classList.contains("oc-sdk-btn"),
+              variant: button.dataset.variant,
+              size: button.dataset.size,
+              glyph: getComputedStyle(button.querySelector(".indicator-glyph")).color,
+              warning,
+              inset: indicator.left - rowBox.left,
+              titleCentre: (title.top + title.bottom) / 2,
+              indicatorCentre: (indicator.top + indicator.bottom) / 2,
+              actionCentre: (actions.top + actions.bottom) / 2,
+            };
+          });
+          for (const baseline of [neutral, normal]) {
+            assert.ok(
+              Math.abs(waiting.icon - baseline.icon) < 1,
+              JSON.stringify({ width, mode, hasTouch, baseline, waiting }),
+            );
+            assert.ok(
+              Math.abs(waiting.name - baseline.name) < 1,
+              JSON.stringify({ width, mode, hasTouch, baseline, waiting }),
+            );
+          }
+          assert.equal(waiting.native, true);
+          assert.equal(waiting.variant, "ghost");
+          assert.equal(waiting.size, "sm");
+          assert.equal(waiting.glyph, waiting.warning);
+          assert.ok(
+            Math.abs(waiting.inset - (width <= 640 ? 12 : 24)) < 1,
+            JSON.stringify(waiting),
+          );
+          assert.ok(Math.abs(waiting.titleCentre - waiting.indicatorCentre) < 1);
+          assert.ok(Math.abs(waiting.titleCentre - waiting.actionCentre) < 1);
+          assert.ok(Math.abs(waiting.width - 50) < 1);
+          assert.ok(waiting.height >= (hasTouch ? 44 : 28));
+          assert.ok(waiting.width >= (hasTouch ? 44 : 28));
+          assert.equal(await session.getAttribute("aria-description"), "1 of 2 tasks complete");
+          const opened = await page.evaluate(
+            () => __requests.filter((r) => r.path === "open-session").length,
+          );
+          await session.click();
+          await page.waitForFunction(
+            (count) => __requests.filter((r) => r.path === "open-session").length === count + 1,
+            opened,
+          );
+          assert.equal(
+            await page.evaluate(
+              () => __requests.filter((r) => r.path === "open-session").at(-1).body.sessionId,
+            ),
+            "waiting-review",
+          );
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+      await page.close();
+    }
+  });
+});
+
+test("list view archived rows use all available width without reserving actions", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __archived([
+        {
+          id: "2026-12-01-with-labels",
+          goal: null,
+          completedTasks: 1,
+          totalTasks: 2,
+          affectedAreas: ["archived"],
+        },
+        {
+          id: "2026-12-02-no-labels",
+          goal: null,
+          completedTasks: 0,
+          totalTasks: 0,
+          affectedAreas: [],
+        },
+      ]);
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 2", exact: true }).click();
+    for (const width of [1000, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+      for (const [id, selector] of [
+        ["2026-12-01-with-labels", ".affected-areas"],
+        ["2026-12-02-no-labels", ".card-title-row"],
+      ]) {
+        const card = panel.locator(".change-card").filter({ hasText: id });
+        const geometry = await card.evaluate(
+          (node, selector) => {
+            const box = node.getBoundingClientRect(),
+              style = getComputedStyle(node);
+            return {
+              contentRight:
+                box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+              paddingLeft: parseFloat(style.paddingLeft),
+              paddingRight: parseFloat(style.paddingRight),
+              rowRight: node.querySelector(selector).getBoundingClientRect().right,
+            };
+          },
+          width <= 640 ? ".card-title-row" : selector,
+        );
+        assert.ok(
+          Math.abs(geometry.contentRight - geometry.rowRight) < 1,
+          JSON.stringify({ width, id, ...geometry }),
+        );
+        assert.equal(geometry.paddingRight, 12, JSON.stringify({ width, id, ...geometry }));
+        assert.equal(geometry.paddingLeft, width <= 640 ? 0 : 12);
+        assert.equal(
+          await card.locator(".card-actions:visible,.list-session button:visible").count(),
+          0,
+        );
+      }
+    }
+    await page.close();
+  });
+});
+
+test("list view visual evidence uses retained real controls in light and dark layouts", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(() => {
+        __addChanges([
+          {
+            id: "a-long-list-change-with-a-descriptive-name-that-must-truncate-without-hiding-actions",
+            goal: "A full goal stays in Change.",
+            completedTasks: 6,
+            totalTasks: 10,
+            affectedAreas: ["feature", "1.5.0", "panel", "accessibility"],
+          },
+        ]);
+        __areas("first-change", ["feature", "1.5.0", "api", "web", "more-labels"]);
+      });
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      await page.evaluate(() => {
+        const item = __requests.find((r) => r.path === "attach").body;
+        __sessions([
+          {
+            id: "working",
+            title: "Review implementation",
+            projectId: "origin-project",
+            directory: "/tmp/fixture-project",
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            parentId: null,
+            worktree: null,
+            activity: "waiting-question",
+            outcome: null,
+            items: [item],
+          },
+        ]);
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [];
+        frame.addEventListener("resize", () =>
+          __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+      });
+      for (const width of hasTouch ? [360] : [1000]) {
+        if (width !== 1000) {
+          await page.setViewportSize({ width, height: 800 });
+          await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+        }
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate((mode) => __theme(mode), mode);
+          await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+          for (const view of ["List", "Board"]) {
+            await panel.getByRole("button", { name: view, exact: true }).click();
+            if (hasTouch) {
+              for (const name of ["Planning 0", "Complete 0"]) {
+                const section = panel.getByRole("button", { name, exact: true });
+                if ((await section.getAttribute("aria-expanded")) === "true") await section.click();
+              }
+            }
+            await panel.locator(".board-body").evaluate((node) => {
+              node.scrollTop = 0;
+            });
+            await panel
+              .locator(".board-shell")
+              .evaluate(
+                () =>
+                  new Promise((resolve) =>
+                    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                  ),
+              );
+            assert.equal(
+              await panel
+                .locator(".board-body")
+                .evaluate((node) => node.scrollWidth <= node.clientWidth),
+              true,
+            );
+            await page.mouse.move(0, 0);
+            await panel.locator(".presentation-choice").evaluate(async (node) => {
+              await Promise.all(
+                node.getAnimations({ subtree: true }).map((animation) => animation.finished),
+              );
+            });
+            const pressed = await panel.locator(".presentation-choice").evaluate((node) => {
+              const buttons = [...node.querySelectorAll("button")];
+              const selected = buttons.filter(
+                (button) => button.getAttribute("aria-pressed") === "true",
+              );
+              const probe = document.createElement("span");
+              probe.style.backgroundColor = "var(--oc-selection)";
+              node.append(probe);
+              const selectedBackground = getComputedStyle(probe).backgroundColor;
+              probe.style.backgroundColor = "var(--oc-sdk-raised-bg)";
+              const unselectedBackground = getComputedStyle(probe).backgroundColor;
+              probe.remove();
+              return {
+                selected: selected.map((button) => button.getAttribute("aria-label")),
+                selectedBackground: selected.map(
+                  (button) => getComputedStyle(button).backgroundColor,
+                ),
+                unselectedBackground: buttons
+                  .filter((button) => !selected.includes(button))
+                  .map((button) => getComputedStyle(button).backgroundColor),
+                expectedSelected: selectedBackground,
+                expectedUnselected: unselectedBackground,
+              };
+            });
+            assert.deepEqual(pressed.selected, [view]);
+            assert.deepEqual(pressed.selectedBackground, [pressed.expectedSelected]);
+            assert.deepEqual(pressed.unselectedBackground, [pressed.expectedUnselected]);
+            if (process.env.LIST_VIEW_SCREENSHOTS) {
+              const prefix =
+                process.env.LIST_VIEW_SCREENSHOTS === "1"
+                  ? "/tmp/opencode/list-view"
+                  : process.env.LIST_VIEW_SCREENSHOTS;
+              await page.screenshot({
+                path: `${prefix}-${view.toLowerCase()}-${width}-${mode}.png`,
+                animations: "disabled",
+              });
+              if (view === "List")
+                await panel
+                  .locator(".stage")
+                  .filter({
+                    has: panel.getByRole("button", { name: "In progress 2", exact: true }),
+                  })
+                  .screenshot({
+                    path: `${prefix}-waiting-rows-${width}-${mode}.png`,
+                    animations: "disabled",
+                  });
+            }
+          }
+        }
+      }
+      await page.close();
+    }
+  });
+});
 
 const deviceBundle = await build({
   entryPoints: ["src/panel/device.ts"],
@@ -1940,10 +3171,32 @@ test("board filtering contains twenty selections without overlap at narrow and s
       assert.ok(geometry.top >= 0 && geometry.bottom <= geometry.height, JSON.stringify(geometry));
       assert.equal(geometry.overflowX, false);
       assert.deepEqual(await picker.evaluate(smallTouchTargets), []);
+      // Native input clientWidth differs across engines; the toolbar promises rendered bounds.
+      const searchGeometry = await panel.locator(".toolbar").evaluate((node) => ({
+        toolbar: node.clientWidth,
+        gap: parseFloat(getComputedStyle(node).columnGap),
+        search: node.querySelector(".board-search").getBoundingClientRect().width,
+        input: node.querySelector("input").getBoundingClientRect().width,
+        filter: node.querySelector(".board-label-filter").getBoundingClientRect().width,
+        actions: node.querySelector(".heading-actions").getBoundingClientRect().width,
+      }));
+      console.info(
+        "Compact search geometry",
+        JSON.stringify({ browserName, height, ...searchGeometry }),
+      );
       assert.ok(
-        await panel
-          .getByRole("searchbox", { name: "Search changes", exact: true })
-          .evaluate((n) => n.clientWidth >= 160),
+        Math.abs(
+          searchGeometry.search -
+            (searchGeometry.toolbar -
+              searchGeometry.filter -
+              searchGeometry.actions -
+              2 * searchGeometry.gap),
+        ) < 1,
+        JSON.stringify(searchGeometry),
+      );
+      assert.ok(
+        Math.abs(searchGeometry.input - searchGeometry.search) < 1,
+        JSON.stringify(searchGeometry),
       );
       if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
         await picker.evaluate((n) => {
@@ -1958,6 +3211,13 @@ test("board filtering contains twenty selections without overlap at narrow and s
       await picker.getByRole("textbox", { name: "Search labels", exact: true }).fill("unknown");
       await picker.getByRole("button", { name: "Clear label filter", exact: true }).click();
       assert.equal(await picker.locator(".metadata-chips button").count(), 0);
+      const search = panel.getByRole("searchbox", { name: "Search changes", exact: true });
+      await search.fill("first-change");
+      assert.equal(await search.inputValue(), "first-change");
+      assert.deepEqual(
+        await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+        ["first-change"],
+      );
       await page.close();
     }
   }, true);
@@ -2105,6 +3365,93 @@ test("board filtering matches exact loaded labels with search and preserves tota
   }, true);
 });
 
+test("board filtering and list view retain combined restrictions, disclosure and board-wide archive scope", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __areas("first-change", ["feature", "api"]);
+      __areas("second-change", ["maintenance"]);
+      __stage("first-change", "complete");
+      __archived([
+        {
+          id: "2026-01-01-first-old",
+          goal: "Old",
+          affectedAreas: ["feature"],
+          completedTasks: 1,
+          totalTasks: 1,
+        },
+      ]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 1", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Collapse all", exact: true }).click();
+    await page.waitForFunction(() =>
+      Object.keys(__stored()).some((key) => key.startsWith("collapse:")),
+    );
+    const stored = await page.evaluate(() => JSON.stringify(__stored()));
+    const tally = await panel.locator(".board-tally").innerText();
+    await panel.getByRole("searchbox").fill("first");
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    await trigger.click();
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    await picker.getByRole("button", { name: "feature", exact: true }).click();
+    await page.keyboard.press("Escape");
+    const requests = await page.evaluate(() => __requests.length);
+    const sections = await panel
+      .locator(".stage h2 button")
+      .evaluateAll((nodes) => nodes.map((n) => [n.textContent, n.getAttribute("aria-expanded")]));
+    for (const label of ["List", "Board", "List"]) {
+      await panel.getByRole("button", { name: label, exact: true }).click();
+      assert.equal(await panel.getByRole("searchbox").inputValue(), "first");
+      assert.equal(await trigger.innerText(), "1");
+      assert.deepEqual(
+        await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+        ["first-change", "2026-01-01-first-old"],
+      );
+      assert.deepEqual(
+        await panel
+          .locator(".stage h2 button")
+          .evaluateAll((nodes) =>
+            nodes.map((n) => [n.textContent, n.getAttribute("aria-expanded")]),
+          ),
+        sections,
+      );
+      assert.equal(await panel.locator(".board-tally").innerText(), tally);
+      assert.equal(await page.evaluate(() => JSON.stringify(__stored())), stored);
+    }
+    await page.waitForFunction(() => __deviceStored()["presentation:changes"] === "list");
+    const extra = await page.evaluate((start) => __requests.slice(start), requests);
+    assert.equal(extra.length, 3);
+    assert.ok(
+      extra.every(
+        (r) =>
+          r.path === "storage" &&
+          r.body.op === "set" &&
+          r.body.key === "presentation:changes" &&
+          r.body.scope === "device",
+      ),
+    );
+    await panel.getByRole("searchbox").fill("second");
+    assert.equal(await panel.locator(".change-card:visible").count(), 0);
+    await panel.getByRole("button", { name: "Archive all", exact: true }).click();
+    await panel.getByRole("button", { name: "Start archiving", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    const request = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.match(request.text, /openspec-archive-change/);
+    assert.doesNotMatch(request.text, /maintenance|feature|second/);
+    await trigger.click();
+    await picker.getByRole("button", { name: "Clear label filter", exact: true }).click();
+    await panel.getByRole("searchbox").fill("");
+    assert.equal(await panel.locator('.stage h2 button[aria-expanded="true"]').count(), 0);
+    await page.close();
+  });
+});
+
 test("board filtering keeps stale labels and failure reporting without inventing unlabelled cards", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
@@ -2169,6 +3516,7 @@ test("board filtering retains same-context state but resets replaced contexts an
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "List", exact: true }).click();
     await page.evaluate(() => __areas("first-change", ["bug"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     const trigger = panel.getByRole("button", { name: "Labels", exact: true });
@@ -2213,14 +3561,16 @@ test("board filtering retains same-context state but resets replaced contexts an
         await panel.getByRole("button", { name: "Refresh", exact: true }).click();
       await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
       await picker.waitFor({ state: "hidden" });
-      assert.equal(await trigger.innerText(), "Labels");
+      assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "list");
+      assert.equal(await trigger.getAttribute("aria-description"), "Contains, 0 labels selected");
+      assert.equal(await trigger.locator(".label-filter-count:visible").count(), 0);
       await trigger.click();
     }
     await picker.getByRole("button", { name: "Label condition", exact: true }).click();
     await panel.getByRole("option", { name: "Is empty", exact: true }).click();
     await page.reload();
     await trigger.waitFor();
-    assert.equal(await trigger.innerText(), "Labels");
+    assert.equal(await trigger.getAttribute("aria-description"), "Contains, 0 labels selected");
     assert.equal(
       await page.evaluate(() => Object.keys(__stored()).some((key) => /filter/i.test(key))),
       false,
@@ -2244,6 +3594,7 @@ test("board filtering retains focus and caret through themes and updates with bo
     await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
     await panel.locator("html").evaluate(() => new Promise(requestAnimationFrame));
     const initialDocumentWidth = await panel.locator("html").evaluate((n) => n.scrollWidth);
+    assert.ok(initialDocumentWidth <= (await panel.locator("html").evaluate(() => innerWidth)));
     const trigger = panel.getByRole("button", { name: "Labels", exact: true });
     assert.equal(await trigger.count(), 1);
     await trigger.focus();
@@ -2291,8 +3642,12 @@ test("board filtering retains focus and caret through themes and updates with bo
       assert.equal(geometry.wraps, true);
       assert.equal(geometry.overflow, false, JSON.stringify(geometry));
       assert.ok(
-        geometry.documentWidth <= initialDocumentWidth,
+        geometry.documentWidth <= geometry.width,
         JSON.stringify({ initialDocumentWidth, geometry }),
+      );
+      console.info(
+        "35-label/320px geometry",
+        JSON.stringify({ browserName, mode, initialDocumentWidth, ...geometry }),
       );
       assert.deepEqual(await picker.evaluate(smallTouchTargets), []);
       if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
@@ -5532,7 +6887,7 @@ test(
         ]),
       );
       const row = section.locator('article[data-change="first-change"]');
-      await row.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+      await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
       assert.equal(await section.locator("article").count(), 1, "the first valid reference wins");
       const reads = await page.evaluate(
         () => __requests.filter((r) => r.path === "/changes").length,
@@ -5547,7 +6902,7 @@ test(
         __lifecycle("started");
         __lifecycle("completed");
       });
-      await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+      await row.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
       assert.equal(
         await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
         reads + 1,
@@ -5578,151 +6933,13 @@ test(
   },
 );
 
-test(
-  "status compact rows retain Open focus across activity renders and native touch sizing across refresh",
-  { skip: workStatusDisabled },
-  async () => {
-    await withPanel(async (browser, url) => {
-      for (const hasTouch of [false, true]) {
-        const page = await browser.newPage({
-          viewport: { width: 320, height: 700 },
-          hasTouch,
-        });
-        await page.goto(`${url}?status`);
-        await page.evaluate(() =>
-          __sessions([
-            {
-              id: "fixture-session",
-              title: "Fixture",
-              projectId: "origin-project",
-              directory,
-              parentId: null,
-              createdAt: 1,
-              updatedAt: 1,
-              archivedAt: null,
-              worktree: { name: "first-change", directory, branch: "first-change" },
-              activity: "running",
-              outcome: null,
-              items: [],
-            },
-          ]),
-        );
-        const section = page.frameLocator("#status");
-        const row = section.locator("article");
-        const open = row.getByRole("button", { name: "Open", exact: true });
-        await open.focus();
-        const original = await open.elementHandle();
-        assert.deepEqual(
-          await section
-            .getByRole("button")
-            .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height)),
-          Array(4).fill(hasTouch ? 36 : 28),
-        );
-        assert.equal(
-          await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
-          hasTouch ? 44 : 28,
-        );
-        assert.equal(
-          await section.locator("#root").evaluate((root) => {
-            const controls = root.querySelector(".status-utilities").getBoundingClientRect();
-            const open = root.querySelector("article button").getBoundingClientRect();
-            const progress = root.querySelector(".status-progress").getBoundingClientRect();
-            const header = root.querySelector("header").getBoundingClientRect();
-            return (
-              controls.right === open.right &&
-              open.right === progress.right &&
-              header.height >= controls.height &&
-              Math.abs((controls.top + controls.bottom) / 2 - (header.top + header.bottom) / 2) < 1
-            );
-          }),
-          true,
-        );
-        await page.waitForFunction(() => {
-          const frame = document.querySelector("#status");
-          return (
-            frame.clientHeight >=
-            frame.contentDocument.querySelector("#root").getBoundingClientRect().height
-          );
-        });
-        await row.getByRole("img", { name: "Running", exact: true }).waitFor();
-        await page.evaluate(() => {
-          __edit("new");
-          __lifecycle("started");
-          __lifecycle("completed");
-        });
-        await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
-        assert.equal(await original.evaluate((n) => n.isConnected), true);
-        await open.focus();
-        await page.evaluate(() => __theme("light"));
-        assert.equal(
-          await original.evaluate((n) => n.isConnected && document.activeElement === n),
-          true,
-        );
-        const listings = await page.evaluate(
-          () => __requests.filter((r) => r.path === "/changes").length,
-        );
-        await page.evaluate(() =>
-          __sessions([
-            {
-              id: "fixture-session",
-              title: "Fixture",
-              projectId: "origin-project",
-              directory,
-              parentId: null,
-              createdAt: 1,
-              updatedAt: 2,
-              archivedAt: null,
-              worktree: { name: "first-change", directory, branch: "first-change" },
-              activity: "waiting-question",
-              outcome: null,
-              items: [],
-            },
-          ]),
-        );
-        await row.getByRole("img", { name: "Waiting", exact: true }).waitFor();
-        assert.equal(
-          await original.evaluate((n) => n.isConnected && document.activeElement === n),
-          true,
-        );
-        assert.equal(
-          await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
-          listings,
-        );
-        assert.equal(await row.getByRole("button").count(), 1);
-        assert.equal(
-          await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
-          true,
-        );
-        await page.screenshot({
-          path: `/tmp/opencode/minor-fixes-${browserName}-status-${hasTouch ? "touch" : "desktop"}.png`,
-        });
-        await page.evaluate(() => __fontSize("20px"));
-        assert.equal(
-          await section
-            .getByRole("button")
-            .evaluateAll((buttons) =>
-              buttons.every(
-                (n) =>
-                  Math.abs(
-                    n.getBoundingClientRect().height -
-                      ((matchMedia("(pointer: coarse)").matches ? 36 : 28) * 20) / 14,
-                  ) < 0.05,
-              ),
-            ),
-          true,
-        );
-        await page.close();
-      }
-    });
-  },
-);
-
-test(
-  "status offers only scoped Open at every stage and hides all progress for zero tasks",
-  { skip: workStatusDisabled },
-  async () => {
-    await withPanel(async (browser, url) => {
-      const page = await browser.newPage();
+test("status list rows retain Open focus, shared indicator and native geometry across activity and refresh", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({
+        viewport: { width: 320, height: 700 },
+        hasTouch,
+      });
       await page.goto(`${url}?status`);
       await page.evaluate(() =>
         __sessions([
@@ -5736,7 +6953,7 @@ test(
             updatedAt: 1,
             archivedAt: null,
             worktree: { name: "first-change", directory, branch: "first-change" },
-            activity: "idle",
+            activity: "running",
             outcome: null,
             items: [],
           },
@@ -5744,55 +6961,130 @@ test(
       );
       const section = page.frameLocator("#status");
       const row = section.locator("article");
-      await row.waitFor();
-      for (const [stage, count] of [
-        ["planning", null],
-        ["ready", "0 of 2 tasks complete"],
-        ["progress", "1 of 2 tasks complete"],
-        ["complete", "2 of 2 tasks complete"],
-      ]) {
-        await page.evaluate((stage) => __stage("first-change", stage), stage);
-        const before = await page.evaluate(
-          () => __completed.filter((path) => path === "/changes").length,
-        );
-        await section.getByRole("button", { name: "Refresh", exact: true }).click();
-        await page.waitForFunction(
-          (n) => __completed.filter((path) => path === "/changes").length === n + 1,
-          before,
-        );
-        await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
-        assert.equal(await row.locator(".status-progress").isVisible(), count !== null);
-        if (count) await row.getByText(count, { exact: true }).waitFor();
-        assert.deepEqual(
-          await row
-            .getByRole("button")
-            .evaluateAll((ns) => ns.map((n) => n.getAttribute("aria-label"))),
-          ["Open"],
-        );
-      }
-      await row.getByRole("button", { name: "Open", exact: true }).click();
-      const board = page.frameLocator("#board");
-      await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
-      assert.equal(
-        await page.evaluate(() =>
-          __requests.some((r) =>
-            ["compose", "attach", "start-session", "/validate"].includes(r.path),
-          ),
-        ),
-        false,
+      const open = row.getByRole("button", { name: "Open", exact: true });
+      await open.focus();
+      const original = await open.elementHandle();
+      await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+      assert.equal(await row.locator(".oc-sdk-progress,.indicator-outline").count(), 0);
+      assert.deepEqual(
+        await section
+          .getByRole("button")
+          .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height)),
+        Array(4).fill(hasTouch ? 36 : 28),
       );
-    });
-  },
-);
-
-test(
-  "status failed listings retain last-known counts and disable Open until recovery",
-  { skip: workStatusDisabled },
-  async () => {
-    await withPanel(async (browser, url) => {
-      const page = await browser.newPage();
-      await page.goto(`${url}?status`);
+      assert.equal(
+        await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
+        hasTouch ? 44 : 28,
+      );
+      assert.equal(
+        await section.locator("#root").evaluate((root) => {
+          const controls = root.querySelector(".status-utilities").getBoundingClientRect();
+          const open = root.querySelector("article button").getBoundingClientRect();
+          const indicator = root.querySelector(".change-indicator").getBoundingClientRect();
+          const header = root.querySelector("header").getBoundingClientRect();
+          return (
+            controls.right === open.right &&
+            indicator.left === header.left &&
+            header.height >= controls.height &&
+            Math.abs((controls.top + controls.bottom) / 2 - (header.top + header.bottom) / 2) < 1
+          );
+        }),
+        true,
+      );
+      await page.waitForFunction(() => {
+        const frame = document.querySelector("#status");
+        return (
+          frame.clientHeight >=
+          frame.contentDocument.querySelector("#root").getBoundingClientRect().height
+        );
+      });
+      await row.getByRole("img", { name: "Running", exact: true }).waitFor();
+      await page.evaluate(() => {
+        __edit("new");
+        __lifecycle("started");
+        __lifecycle("completed");
+      });
+      await row.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
+      assert.equal(await original.evaluate((n) => n.isConnected), true);
+      await open.focus();
+      await page.evaluate(() => __theme("light"));
+      assert.equal(
+        await original.evaluate((n) => n.isConnected && document.activeElement === n),
+        true,
+      );
+      const listings = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
       await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 2,
+            archivedAt: null,
+            worktree: { name: "first-change", directory, branch: "first-change" },
+            activity: "waiting-question",
+            outcome: null,
+            items: [],
+          },
+        ]),
+      );
+      await row.getByRole("img", { name: "Waiting", exact: true }).waitFor();
+      assert.equal(
+        await original.evaluate((n) => n.isConnected && document.activeElement === n),
+        true,
+      );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        listings,
+      );
+      assert.equal(await row.getByRole("button").count(), 1);
+      assert.equal(
+        await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
+        true,
+      );
+      await section.locator("#root").evaluate(async (node) => {
+        await Promise.all(
+          node.getAnimations({ subtree: true }).map((animation) => animation.finished),
+        );
+      });
+      await page.screenshot({
+        path: `/tmp/opencode/list-approved-status-${browserName}-${hasTouch ? "touch" : "desktop"}.png`,
+        animations: "disabled",
+      });
+      await page.evaluate(() => __fontSize("20px"));
+      assert.equal(
+        await section
+          .getByRole("button")
+          .evaluateAll((buttons) =>
+            buttons.every(
+              (n) =>
+                Math.abs(
+                  n.getBoundingClientRect().height -
+                    ((matchMedia("(pointer: coarse)").matches ? 36 : 28) * 20) / 14,
+                ) < 0.05,
+            ),
+          ),
+        true,
+      );
+      await page.close();
+    }
+  });
+});
+
+test("status list rows share computed activity colours and retain long accessible names without hints", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 320, height: 700 }, hasTouch });
+      await page.goto(`${url}?status`);
+      const longName = "a-long-status-change-name-" + "descriptive-".repeat(12) + "end";
+      await page.evaluate((name) => {
+        __storage("settings:tooltips", false);
+        __rename("first-change", name);
         __sessions([
           {
             id: "fixture-session",
@@ -5803,50 +7095,242 @@ test(
             createdAt: 1,
             updatedAt: 1,
             archivedAt: null,
-            worktree: null,
-            activity: "idle",
+            worktree: { name, directory, branch: name },
+            activity: "running",
             outcome: null,
-            items: [
-              {
-                id: "first-change",
-                data: {
-                  directory,
-                  root,
-                  planning: "fixture-planning",
-                  change: "first-change",
-                  collection: "active",
-                },
-              },
-            ],
+            items: [],
           },
-        ]),
+        ]);
+      }, longName);
+      const status = page.frameLocator("#status");
+      await status.getByRole("button", { name: "Refresh", exact: true }).click();
+      const row = status.locator("article");
+      await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+      const open = row.getByRole("button", { name: "Open", exact: true });
+      const retained = await open.elementHandle();
+      await open.focus();
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
       );
-      const section = page.frameLocator("#status");
-      const row = section.locator("article");
-      await row.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
-      await page.evaluate(() => {
-        __edit("changed");
-        __failNextListing();
-      });
+      for (const mode of ["light", "dark"]) {
+        await page.evaluate((mode) => __theme(mode), mode);
+        await status.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+        for (const [activity, outcome, state, token] of [
+          ["running", null, "running", "--oc-success-text"],
+          ["waiting-question", null, "waiting", "--oc-warning-text"],
+          ["idle", "failed", "failed", "--oc-error-text"],
+          ["idle", "completed", "idle", "--oc-muted"],
+        ]) {
+          await page.evaluate(
+            ([name, activity, outcome]) =>
+              __sessions([
+                {
+                  id: "fixture-session",
+                  title: "Fixture",
+                  projectId: "origin-project",
+                  directory,
+                  parentId: null,
+                  createdAt: 1,
+                  updatedAt: 1,
+                  archivedAt: null,
+                  worktree: { name, directory, branch: name },
+                  activity,
+                  outcome,
+                  items: [],
+                },
+              ]),
+            [longName, activity, outcome],
+          );
+          const indicator = row.locator(`.change-indicator[data-state="${state}"]`);
+          await indicator.waitFor();
+          assert.equal(await row.locator(".indicator-outline,.oc-sdk-progress").count(), 0);
+          assert.equal(
+            await indicator.locator(".indicator-glyph svg").count(),
+            state === "idle" ? 0 : 1,
+          );
+          if (state !== "idle") {
+            const colours = await indicator.locator(".indicator-glyph").evaluate((node, token) => {
+              const probe = document.createElement("span");
+              probe.style.color = `var(${token})`;
+              node.append(probe);
+              const result = [getComputedStyle(node).color, getComputedStyle(probe).color];
+              probe.remove();
+              return result;
+            }, token);
+            assert.equal(colours[0], colours[1]);
+          }
+          assert.equal(
+            await retained.evaluate((node) => node.isConnected && document.activeElement === node),
+            true,
+          );
+          assert.equal(await open.getAttribute("aria-description"), longName);
+          assert.equal(
+            await indicator.locator(".indicator-arc").getAttribute("stroke-dasharray"),
+            "50 100",
+          );
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+      assert.equal(await status.locator("[title]").count(), 0);
+      for (const size of [14, 24]) {
+        await page.evaluate((size) => __fontSize(`${size}px`), size);
+        await status.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+        assert.equal(
+          await status.locator("html").evaluate((node) => node.scrollWidth <= node.clientWidth),
+          true,
+        );
+        assert.equal(
+          await row
+            .locator(".status-name")
+            .evaluate(
+              (node) =>
+                node.scrollWidth > node.clientWidth &&
+                getComputedStyle(node).textOverflow === "ellipsis",
+            ),
+          true,
+        );
+      }
+      await page.close();
+    }
+  });
+});
+
+test("status list rows offer only scoped Open and omit taskless arcs and invented percentages", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    await page.evaluate(() =>
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: { name: "first-change", directory, branch: "first-change" },
+          activity: "idle",
+          outcome: null,
+          items: [],
+        },
+      ]),
+    );
+    const section = page.frameLocator("#status");
+    const row = section.locator("article");
+    await row.waitFor();
+    for (const [stage, count] of [
+      ["planning", null],
+      ["ready", "0 of 2 tasks complete"],
+      ["progress", "1 of 2 tasks complete"],
+      ["complete", "2 of 2 tasks complete"],
+    ]) {
+      await page.evaluate((stage) => __stage("first-change", stage), stage);
+      const before = await page.evaluate(
+        () => __completed.filter((path) => path === "/changes").length,
+      );
       await section.getByRole("button", { name: "Refresh", exact: true }).click();
-      await row.getByText("Last known: 1 of 2 tasks complete", { exact: true }).waitFor();
-      assert.equal(await row.getAttribute("data-stale"), "true");
-      assert.equal(await row.getByRole("button", { name: "Open" }).isDisabled(), true);
-      await page.waitForFunction(() =>
-        __requests.some(
-          (r) => r.path === "toast" && r.body.message.includes("Cannot check listing"),
+      await page.waitForFunction(
+        (n) => __completed.filter((path) => path === "/changes").length === n + 1,
+        before,
+      );
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      assert.equal(await row.locator(".indicator-progress").isVisible(), count !== null);
+      if (count) await row.getByRole("progressbar", { name: count }).waitFor();
+      else {
+        assert.equal(await row.locator(".indicator-arc").isVisible(), false);
+        assert.equal(await row.locator(".indicator-glyph svg").count(), 0);
+        assert.doesNotMatch(await row.ariaSnapshot(), /0 of 0|0%/);
+      }
+      assert.deepEqual(
+        await row
+          .getByRole("button")
+          .evaluateAll((ns) => ns.map((n) => n.getAttribute("aria-label"))),
+        ["Open"],
+      );
+    }
+    await row.getByRole("button", { name: "Open", exact: true }).click();
+    const board = page.frameLocator("#board");
+    await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some((r) =>
+          ["compose", "attach", "start-session", "/validate"].includes(r.path),
         ),
-      );
-      assert.equal(await section.getByRole("alert").count(), 0);
-      await section.getByRole("button", { name: "Refresh", exact: true }).click();
-      await row.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
-      assert.equal(await row.getByRole("button", { name: "Open" }).isEnabled(), true);
-      await page.evaluate(() => __planning("replacement-target"));
-      await section.getByRole("button", { name: "Refresh", exact: true }).click();
-      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      ),
+      false,
+    );
+  });
+});
+
+test("status list rows retain visible last-known counts and disable Open through pending and failed reads", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    await page.evaluate(() =>
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: [
+            {
+              id: "first-change",
+              data: {
+                directory,
+                root,
+                planning: "fixture-planning",
+                change: "first-change",
+                collection: "active",
+              },
+            },
+          ],
+        },
+      ]),
+    );
+    const section = page.frameLocator("#status");
+    const row = section.locator("article");
+    await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+    await page.evaluate(() => __holdListing());
+    await section.getByRole("button", { name: "Refresh", exact: true }).click();
+    await row.getByText("Last known", { exact: true }).waitFor();
+    assert.equal(await row.getByRole("button", { name: "Open" }).isDisabled(), true);
+    await page.evaluate(() => __releaseListing());
+    await row.getByRole("button", { name: "Open" }).waitFor({ state: "visible" });
+    await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    await page.evaluate(() => {
+      __edit("changed");
+      __failNextListing();
     });
-  },
-);
+    await section.getByRole("button", { name: "Refresh", exact: true }).click();
+    await row.getByText("Last known", { exact: true }).waitFor();
+    await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+    assert.equal(await row.getAttribute("data-stale"), "true");
+    assert.equal(await row.getByRole("button", { name: "Open" }).isDisabled(), true);
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
+    );
+    assert.equal(await section.getByRole("alert").count(), 0);
+    await section.getByRole("button", { name: "Refresh", exact: true }).click();
+    await row.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
+    assert.equal(await row.getByRole("button", { name: "Open" }).isEnabled(), true);
+    await page.evaluate(() => __planning("replacement-target"));
+    await section.getByRole("button", { name: "Refresh", exact: true }).click();
+    await section.getByText("Nothing tracked", { exact: true }).waitFor();
+  });
+});
 
 test(
   "status inference waits for coverage and accepts only matching active item identities before exact worktree fallback",
@@ -6268,7 +7752,7 @@ test(
         __edit("Latest listing");
         __session("cache-51");
       });
-      await section.getByText("2 of 2 tasks complete", { exact: true }).waitFor();
+      await section.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
       assert.equal(await section.locator("button[aria-label='Open']").isEnabled(), true);
       await page.evaluate(() => {
         __features({});
@@ -6583,7 +8067,7 @@ test(
       await section.getByRole("button", { name: "Refresh" }).click();
       const row = section.locator("article");
       await row.waitFor();
-      assert.equal(await row.locator(".status-progress").isVisible(), false);
+      assert.equal(await row.locator(".indicator-progress").isVisible(), false);
       assert.equal(
         await row.locator(".status-name").evaluate((n) => getComputedStyle(n).textOverflow),
         "ellipsis",
@@ -11202,9 +12686,9 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
     assert.match(await tally.innerText(), /2 changes.*1 of 2 tasks complete/);
     await page.evaluate(() => {
       const frame = document.querySelector("iframe").contentWindow;
-      window.__panelResizes = [];
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
       frame.addEventListener("resize", () =>
-        window.__panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
       );
     });
     for (const width of [1076, 561, 560, 559, 320]) {
@@ -11241,6 +12725,7 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
           actionsRight: actions.right,
           toolbarWidth: toolbar.width,
           actionsWidth: actions.width,
+          presentationWidth: rect(".presentation-choice").width,
           viewport: innerWidth,
           overflow: document.documentElement.scrollWidth > innerWidth,
         };
@@ -11249,13 +12734,13 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
       assert.equal(layout.titleHeight, 28);
       assert.equal(layout.overflow, false);
       assert.equal(layout.searchHeight, 32);
-      assert.equal(layout.buttonHeight, 28);
+      assert.equal(layout.buttonHeight, 32);
       assert.equal(
         await panel
           .locator(".card-actions button:visible")
           .first()
           .evaluate((button) => button.getBoundingClientRect().height),
-        layout.buttonHeight,
+        28,
       );
       assert.ok(layout.actionsRight <= width - 15);
       assert.ok(layout.toolbarTop > layout.titleTop);
@@ -11263,17 +12748,23 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
       assert.equal(layout.boardTop - layout.headerBottom, 0);
       if (width === 320) {
         assert.ok(layout.tallyTop > layout.titleTop);
-        if (releaseFeatures.boardFiltering) {
-          assert.ok(layout.actionsTop >= layout.searchBottom);
-          assert.ok(layout.searchWidth >= 240);
-        } else assert.ok(Math.abs(layout.actionsCenter - layout.searchCenter) < 1);
-        assert.equal(layout.headingHeight, 56);
+        assert.ok(layout.actionsTop >= layout.searchTop);
+        assert.equal(layout.headingHeight, 60);
       } else if (width === 1076) {
         assert.ok(Math.abs(layout.tallyTop - layout.titleTop) < 10);
         assert.ok(Math.abs(layout.actionsCenter - layout.searchCenter) < 1);
         assert.ok(layout.searchWidth > 480);
+        const filterWidth = await panel
+          .locator(".board-label-filter")
+          .evaluate((n) => n.getBoundingClientRect().width);
         assert.ok(
-          Math.abs(layout.searchWidth + layout.actionsWidth + 12 - layout.toolbarWidth) < 2,
+          Math.abs(
+            layout.searchWidth +
+              layout.actionsWidth +
+              filterWidth +
+              (releaseFeatures.boardFiltering ? 16 : 8) -
+              layout.toolbarWidth,
+          ) < 2,
         );
       }
       assert.equal(await search.inputValue(), "first");
@@ -16154,11 +17645,12 @@ test(
       assert.equal(await open.getAttribute("title"), null);
       await page.evaluate(() => __failNextListing());
       await status.getByRole("button", { name: "Refresh", exact: true }).click();
-      await status.getByText("Last known: 1 of 2 tasks complete", { exact: true }).waitFor();
+      await status.getByText("Last known", { exact: true }).waitFor();
+      await status.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
       assert.equal(await status.getByRole("alert").count(), 0);
       assert.equal(await open.isDisabled(), true);
       await status.getByRole("button", { name: "Refresh", exact: true }).click();
-      await status.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+      await status.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
       assert.equal(await open.isEnabled(), true);
     });
   },

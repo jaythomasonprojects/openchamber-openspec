@@ -70,17 +70,35 @@ storage. A late preference read SHALL NOT override a newer explicit selection.
 
 ### Requirement: List items prioritise names labels and actions
 
-Each list item SHALL show its indicator, name, optional compact labels and applicable right-aligned
-actions in that order, without a goal preview or linear progress block. Long names SHALL truncate
-with their full accessible name retained. Labels SHALL use the existing passive overflow count.
+At reference text scale, each list item SHALL show its indicator, name, optional compact labels and
+applicable right-aligned actions on one line, without a goal preview or linear progress block. Names
+SHALL fill remaining space and truncate with ellipsis, retaining their full accessible name. Above
+640px panel width, labels SHALL retain bounded measurement and progressive passive `+N` overflow.
 Activating the name SHALL open the corresponding Change view.
 
 #### Scenario: Scan a populated item
 
-- **WHEN** an active change has a long name, a goal and more labels than fit
+- **WHEN** an active change above 640px panel width has a long name, a goal and more labels than fit
 - **THEN** its list item shows a truncated name, fitting labels and the hidden-label count
+- **AND** indicator, name, labels and actions share one line at reference text scale
 - **AND** its goal and complete metadata remain available in Change
 - **AND** searching for its goal still matches it
+
+#### Scenario: Labels progressively yield space
+
+- **WHEN** a list above 640px panel width narrows and fewer labels fit its bounded label area
+- **THEN** labels yield progressively to the passive hidden-label count rather than a fixed label
+  limit
+- **AND** the name uses remaining space without wrapping labels onto a second line
+
+#### Scenario: Compact label boundary
+
+- **WHEN** List is at 640px panel width or below
+- **THEN** the entire label group, including its overflow count, is hidden rather than moved below
+  the name
+- **AND** labels remain available in Change
+- **WHEN** the panel widens above 640px
+- **THEN** bounded labels and their applicable overflow count return on the same line
 
 #### Scenario: Archived list item
 
@@ -91,28 +109,35 @@ Activating the name SHALL open the corresponding Change view.
 
 ### Requirement: Circular task progress remains separate from session activity
 
-The indicator SHALL use a static arc for completed tasks as a proportion of total tasks and a
-separate outline plus glyph for activity. Running SHALL use green and play, waiting yellow and
-pause, and failed red and alert. No current activity SHALL use a neutral outline. Activity SHALL NOT
-imply task completion, and taskless changes SHALL show no task arc or invented percentage.
+The indicator SHALL use a static arc for completed tasks as a proportion of total tasks, independent
+of a centre activity glyph, with no separate activity/status outline. Only the glyph SHALL carry
+activity colour: green play for running, yellow pause for waiting and red alert for failed. Idle or
+unknown activity SHALL leave the centre empty. Activity SHALL NOT imply task completion. Taskless
+changes SHALL show no task arc, track or invented percentage.
 
 #### Scenario: Running partially complete change
 
 - **WHEN** a running change has six completed tasks out of ten
-- **THEN** its indicator has a 60% task arc, green outline and play glyph
+- **THEN** its indicator has a 60% task arc and green play glyph, without a separate status outline
 - **AND** an activity-only update leaves the task proportion unchanged
 
 #### Scenario: Idle and failed are distinct
 
 - **WHEN** an ordinarily completed session becomes idle
-- **THEN** its activity outline becomes neutral, not red
-- **AND** red remains reserved for the existing failed outcome
+- **THEN** its centre becomes empty, without an activity/status outline
+- **AND** red alert remains reserved for the existing failed outcome
 
 #### Scenario: Change without tasks
 
 - **WHEN** a waiting change has no tasks
-- **THEN** its indicator shows the waiting outline and pause glyph without a task arc
+- **THEN** its indicator shows a yellow pause glyph without a task arc, track or activity outline
 - **AND** it does not describe the absence of tasks as 0% task completion
+
+#### Scenario: Idle taskless change
+
+- **WHEN** a taskless change has no current activity
+- **THEN** its indicator slot remains aligned with other rows without a visible arc or glyph
+- **AND** its accessible state does not invent task progress or failed activity
 
 ### Requirement: List activity preserves existing session navigation
 
@@ -135,17 +160,27 @@ qualifying session, its progress display SHALL NOT become a session-opening cont
 ### Requirement: List workflows retain primary destinations at narrow widths
 
 Active list items SHALL retain the existing stage/profile-aware primary action and its destination
-arrow. More SHALL remain available in wide lists and be omitted in narrow lists, where labels move
-beneath the name. Secondary workflows SHALL remain available in Change. Controls SHALL retain native
-touch targets and wrap rather than clip when required.
+arrow. More SHALL retain its accepted appearance above 640px panel width and be hidden at or below
+640px with the entire label group. Secondary workflows SHALL remain available in Change. Controls
+SHALL retain native targets and share one line at reference scale, with exceptional wrapping rather
+than clipping when enlarged text or action content requires it.
 
 #### Scenario: Narrow Apply row
 
-- **WHEN** an in-progress change is shown in a narrow list with Apply available
+- **WHEN** an in-progress change is shown at or below 640px panel width with Apply available
 - **THEN** Apply and its destination arrow remain reachable at the right
 - **AND** the main button keeps current-chat behaviour and the arrow keeps its applicable new-chat
   and new-worktree destinations
-- **AND** More is absent while secondary workflows remain available after opening Change
+- **AND** More and the entire label group are absent while secondary workflows remain available in
+  Change
+- **AND** at reference text scale the name truncates with ellipsis before the actions move off the
+  line
+
+#### Scenario: Roomy desktop row
+
+- **WHEN** List is shown at roomy desktop width above 640px
+- **THEN** More, bounded labels and the primary split action retain their accepted native
+  presentation
 
 #### Scenario: Planning and archived rows
 
@@ -176,5 +211,16 @@ shared controls or transfer focus to their visible equivalent, without activatin
 #### Scenario: Enlarged text on a phone
 
 - **WHEN** List is viewed at 320px width or an enlarged user text scale
-- **THEN** names, labels and actions remain reachable without horizontal page overflow
+- **THEN** names and primary destinations remain reachable without horizontal page overflow
+- **AND** labels remain in Change rather than appearing on a second row
+- **AND** the action group can wrap only if enlarged text or action content requires it for
+  reachability
 - **AND** compactness does not shrink native touch targets
+
+#### Scenario: Compact indicator spacing preserves native targets
+
+- **WHEN** List is shown at or below 640px panel width at reference touch text scale
+- **THEN** the row inset before the indicator is 12px less than in roomy List
+- **AND** the native session-button target remains 50×44px without reducing its padding or the panel
+  gutter
+- **AND** matching passive slots keep taskless, idle and busy names aligned

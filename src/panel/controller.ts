@@ -75,6 +75,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let sessionId: string | null = null;
   let sessionGeneration = 0;
   let receivedReady = false;
+  let presentation: "board" | "list" = "board";
+  let deviceStorage = false;
+  let presentationSelection = 0;
+  let presentationWrites = Promise.resolve();
   let touch = false;
   let readyItemReplay: { item: GuestItem | null; restore: boolean } | null = null;
   let epoch = 0;
@@ -1190,6 +1194,19 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     },
   });
   const boardView = mountBoardView(appRoot, {
+    presentation: (value) => {
+      presentation = value;
+      presentationSelection++;
+      if (deviceStorage)
+        presentationWrites = presentationWrites
+          .then(() =>
+            disposed
+              ? undefined
+              : host.storage.set("presentation:changes", value, { scope: "device" }),
+          )
+          .catch(() => {});
+      render();
+    },
     archive: () => archiveView.open(),
     help: () => void openHelp(),
     settings: () => settingsView.open(),
@@ -1399,6 +1416,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     settingsView.update(directory, canSetup, scope);
     setupView.update();
     boardView.update({
+      presentation,
       directory,
       canCreate: !!scope,
       canSetup,
@@ -1525,6 +1543,29 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   }
 
   const offReady = host.onReady((ready) => {
+    deviceStorage = ready.features?.deviceStorage === true;
+    if (!receivedReady) {
+      presentation =
+        ready.device?.formFactor === "phone" || ready.device?.formFactor === "tablet"
+          ? "list"
+          : "board";
+      if (deviceStorage) {
+        const selection = presentationSelection;
+        void host.storage
+          .get("presentation:changes", { scope: "device" })
+          .then((value) => {
+            if (
+              !disposed &&
+              selection === presentationSelection &&
+              (value === "board" || value === "list")
+            ) {
+              presentation = value;
+              render();
+            }
+          })
+          .catch(() => {});
+      }
+    }
     touch = ready.device?.pointer === "coarse" || ready.device?.formFactor === "phone";
     boardSurface = ready.surface;
     const changed = directory !== ready.directory;

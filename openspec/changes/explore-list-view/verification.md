@@ -1,0 +1,402 @@
+# Verification
+
+## Combined integration candidate
+
+Branch: `integration/filtering-list-view`, based on `33f02df9d3da5053c93360c54660d94ba0433cc4`. It
+merges filtering `9523f9281355f50bdc29bf418a0529e5f4d9a364` and List
+`a14590f058a26ced8b6853c64061a1e36fe5636b`, without landing on `dev`.
+
+The existing filter mounts in `.board-label-filter`, between search and the native momentary
+Collapse/Expand group. It uses a native icon-only trigger, selected-count badge, unary-condition
+dot, accessible count/condition description and preference-aware tooltip. Its retained selector,
+dismissal, matching and context lifetime are unchanged. The dropdown is bounded to the panel gutter
+even though the trigger precedes the section controls. Board/List remains exclusive in the heading.
+Both viewer-layout deltas contain the exact same toolbar requirement, including the disabled-filter
+scenario. The optional setup alert belongs only to this change's ADDED requirement, so archive order
+cannot overwrite the toolbar or duplicate that alert.
+
+The two low-priority List review corrections are bounded to `panel/index.html`: compact archived
+rows retain 12px right padding while keeping zero compact left padding; exceptional enlarged-text
+actions occupy grid row 2 rather than leaving an empty row 2 before row 3.
+`/tmp/opencode/filter-list-integration/red-semantics.log` reproduces the missing filter icon, row 3
+and zero archived right inset before those corrections. The initial unresolved-import run is
+separate and is not the behavioural red proof.
+
+Existing `test/panel.test.mjs` cases cover the active count badge at 320/360/640/1000px, 14/24px
+interface text and coarse targets; combined search/filter restrictions, counts and disclosure
+through Board/List switches; planning/root/directory filter reset without resetting List; picker
+focus/caret through themes and Refresh; and board-wide Archive all while no filtered changes are
+visible. Filtering adds no host/service/storage operations. Each explicit view selection adds only
+its existing device-scoped presentation preference write, with no extra listing or metadata reads.
+No new test file, helper or coverage boundary is introduced.
+
+The first Firefox matrix exposed a picker-only assumption about search's inner `clientWidth`. At
+320px, the accepted inline row gives the native search 140px, the filter 44px and section controls
+88px, with two 8px gaps. Firefox reports 62px for the input's inner `clientWidth` despite its 140px
+rendered box. The final regression checks the full remaining flex space and native input bounding
+box, then actually types and verifies search matching. It does not shrink targets, add Firefox CSS
+or accept overflow. The diagnostic is
+`/tmp/opencode/filter-list-integration/compact-search-firefox-diagnostic.log`.
+
+That initial Firefox matrix completed with 283 passed, 52 named skips and only this assertion
+failure among 336 tests (`/tmp/opencode/filter-list-integration/matrix-firefox.log`). The corrected
+case passes at 320px width and 700/480/360px heights, with a 140px native input box in each run
+(`/tmp/opencode/filter-list-integration/compact-search-firefox-green.log`).
+
+Requirement mapping for independent review:
+
+- Filtering's eight requirements map to `src/panel/label-filter.ts`, `label-selector.ts`,
+  `board-view.ts` and controller context reset. The `board filtering` tests cover picker,
+  conditions, full loaded choices, matching/totals, dismissal, context lifetime, stale data,
+  retained focus and responsive bounds. The existing metadata tests protect creation and saving
+  owned by the editor.
+- Filtering's workflow and disclosure requirements map to controller bulk-archive dispatch and
+  `board-view.ts`'s combined `matches` predicate and temporary section expansion. Existing
+  search/archive tests and the combined case pin full scope, saved collapse state and no extra
+  operations.
+- List's first three requirements map to controller presentation initialisation, device storage and
+  selection-generation guard. The existing `list view` default, preference-race and toggle tests
+  remain.
+- List's compact content, labels/workflows and retained-interaction requirements map to keyed
+  `board-view.ts` entries and `panel/index.html`. Existing responsive, archived, stale, action,
+  focus and geometry cases include the two low-priority regressions.
+- List's indicator/activity requirements map to `change-indicator.ts`, existing `activity.ts`
+  classification and retained session controls. `list indicator` tests pin separate task/activity
+  semantics, taskless rows, exact counts, colours, alignment and representative navigation.
+- The shared toolbar maps to `board-view.ts`, `label-filter.ts` and the heading/toolbar styles.
+  Existing heading, title/reflow and new combined assertions cover both accepted features.
+- Retained Work Status requirements map to `status-controller.ts`, `change-indicator.ts` and
+  `panel/status.html`. The four non-skipped `status list rows` cases cover presentation and stale
+  Open handling independently of the disabled tracking tests. Task 3.2's actual-host comparison is
+  still not verified.
+
+Both isolated strict OpenSpec validations pass. Apply reports filtering `all_done`, 7/7, and List
+`ready`, 9/10, with only task 3.2 outstanding. The shared development host has not been accessed,
+rebound or reinstalled for integration. No real session, Send or SDK worktree launch was used. The
+normal flags remain `boardFiltering: true`, `workStatus: false`, `projectAuthoring: false`, and the
+manifest still omits Work Status.
+
+`npm run check` passes lint, format checking, type checking, every test and all builds: 453 tests,
+401 passed, 52 expected skips and zero failures
+(`/tmp/opencode/filter-list-integration/check-final.log`). The skips are 33 disabled broader Work
+Status cases, 17 disabled Project-authoring cases and two disabled-only filtering assertions. All 20
+`list view`/`list indicator`, eight `board filtering` (including the combined case) and four
+`status list rows` cases execute without skips. Local real-CLI tests use OpenSpec 2.3.0; this is not
+a new release-floor claim.
+
+All three tracked bundles are regenerated with each build script's `-- --preserve-symlinks`
+argument. Canonical panel/status/service SHA-256 values are:
+
+- `b7074761898cf790b15ecc677a1fc9ec40ad4b94f1dbc03f777c0f69fa2f866d`
+- `40860f18e6a50bdbb0c492fb9b1678494686ed1bc84cbd6d6ddf047f4452ac42`
+- `b253efe6026d07e2013d136f351efb7f457bcc0dd539a95df8cfb46056e00ac4`
+
+Status matches the approved List bundle and service matches the shared base byte-for-byte. The final
+canonical Chromium run passes eleven affected combined/geometry/status cases with zero
+failures/skips (`/tmp/opencode/filter-list-integration/final-canonical-chromium.log`). A disposable
+flag-off copy passes the five heading/release-flag assertions without skips, including absent
+filtering DOM (`/tmp/opencode/filter-list-integration/rollback-flag-off.log`). No source release
+flag was changed for that check.
+
+The locked Playwright 1.63.0 WebKit Docker panel/integration/document matrix passes 284 tests with
+52 named skips and zero failures (`/tmp/opencode/filter-list-integration/matrix-webkit.log`). Both
+disposable real-CLI local/shared integration cases execute, as do all affected List, filtering and
+retained-status presentation cases. The Docker copy has separate dependencies and isolated
+HOME/USERPROFILE/XDG paths, with `GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas`; it does not use
+the shared development host.
+
+After the search-geometry assertion update, the eleven affected combined/geometry/status cases also
+pass without skips in locked WebKit
+(`/tmp/opencode/filter-list-integration/final-affected-webkit.log`). Product code and bundle hashes
+are unchanged from the full WebKit matrix.
+
+The accepted 35-label/320px WebKit follow-up is resolved by List's existing
+`.area-count { position: relative }`. The combined fixture's initial dark document width is 320px;
+after selecting three labels, both light and dark measure 320px. The visible card still has all 35
+labels. The picker remains x=16..304, with wrapping chips and scrollable choices. The matrix log
+records the exact measurements. Removing only that anchor in a separate disposable copy reproduces
+document width 2755px and fails the strengthened document-wide guard
+(`/tmp/opencode/filter-list-integration/overflow-webkit-mutation-red.log`). The combined checkout
+does not add a second CSS fix. Chromium measures 314px document width (its reserved scrollbar)
+inside the same 320px viewport, also without overflow.
+
+Fake-host visual evidence is
+`/tmp/opencode/filter-list-integration/combined-{list,board}-{1000,360}-{light,dark}.png`, including
+the exact waiting-session native button. Active picker captures are
+`combined-filter-{light,dark}-320.png` and `combined-filter-dark-wide.png` in the same directory.
+These demonstrate the combined checkout, not physical-device or actual-host acceptance. The existing
+filtering screenshot switch also refreshes its standard `/tmp/opencode/filtering-chromium-*` preview
+files; the namespaced copies above identify this candidate.
+
+Historical feature-only results in the following sections do not substitute for the combined results
+above.
+
+## Approved heading/icons implementation
+
+The user selected `approve-implement` on "Review icon-only heading layout", saying "I think that
+will do for now." This authorises the compact v2 rows, heading icon group, implementation, testing
+and independent review, not publication or physical-device acceptance. The implemented list branch
+reserves `.board-label-filter` for the real filtering component; it does not ship a disconnected
+filter or claim combined filtering acceptance before integration.
+
+Task 1.1 reproduced the missing heading group; 2.1 reproduced the separate outline; 2.2 reproduced
+labels remaining visible at the compact boundary; 2.3 reproduced the retained 24px rather than 12px
+compact leading inset. Logs are
+`/tmp/opencode/list-approved-{toolbar,indicator,labels,geometry}-red.log`. The revised focused
+Chromium run passes 20 list-view/indicator cases with zero failures/skips
+(`/tmp/opencode/list-approved-focused-chromium.log`). Preference race and no-extra-read proofs
+remain.
+
+The allocated `openspec-list-acceptance` host was reinstalled from `/extension`, then Disabled and
+Enabled through Settings. `/tmp/opencode/list-approved-host-enabled.png` records Enabled. Its
+read-only mount, both review fixtures and isolated volumes are retained; no environment, historical
+container, standard volume, session creation, Send or SDK worktree launch was used.
+
+`/tmp/opencode/list-approved-real-host-evidence.json` and matching
+`list-approved-real-host-{desktop,phone}-{light,dark}-{list,board}.png` captures show actual-host
+heading placement, native grouped controls, taskless/long-name rows, hidden compact labels, retained
+Apply destination and desktop More. The 1076px desktop / 390px emulated-phone frames use actual host
+tokens. The served panel SHA-256 matches checkout and container:
+`1e438bb1e0a7fec359f8599df4aa319e902388ab1717291411971b43c7053833`.
+
+`LIST_VIEW_SCREENSHOTS=/tmp/opencode/list-approved-fake node --test --test-name-pattern='list indicator waiting session|list view visual evidence' test/panel.test.mjs`
+passes both cases without skips. Matching fake-host images include the exact waiting/pause native
+session button, taskless and busy rows. They are not real-host activity evidence.
+
+Task 2.4 therefore records approved-design conformance for this branch before Work Status reuse.
+Physical touch/scrollbar behaviour, real busy-session activity and Small Model generation are not
+claimed. Combined filtering remains the lead's integration responsibility.
+
+## Retained Work Status and full verification
+
+The non-skipped `status list rows` cases replace the linear-progress presentation checks at the
+existing `?status` fake frame. The red run reproduces the remaining linear widget
+(`/tmp/opencode/list-approved-status-red.log`); the green run passes all four cases without skips
+(`/tmp/opencode/list-approved-status-green.log`). They pin shared arc/glyph semantics, computed
+light/dark activity colours, exact accessible counts, taskless idle rows, disabled tooltips, long
+names/enlarged text, retained Open focus, native geometry, auto-height, no extra metadata reads and
+visible `Last known` with disabled Open through pending/failed reads. Tracking/release gates remain
+separate.
+
+The full check caught and fixed search text being reset when placeholder updates ran on resize.
+`board title and toolbar reflow` now retains the typed query and focus with the heading group.
+Label-capacity coverage uses native measured labels above the 640px boundary rather than assuming
+identical font metrics at a single intermediate width.
+
+`npm run check` passed: 394 tests passed, 50 named skips, zero failures
+(`/tmp/opencode/list-approved-check.log`). Lint, formatting, typecheck and all builds passed.
+Tracked bundles were rebuilt with `-- --preserve-symlinks` afterwards. Normal Work Status remains
+false with no manifest contribution; no dependency, permission, protocol or service source changed.
+Final panel/status/service hashes are respectively:
+
+- `1e438bb1e0a7fec359f8599df4aa319e902388ab1717291411971b43c7053833`
+- `40860f18e6a50bdbb0c492fb9b1678494686ed1bc84cbd6d6ddf047f4452ac42`
+- `b253efe6026d07e2013d136f351efb7f457bcc0dd539a95df8cfb46056e00ac4`
+
+The WebKit panel/integration/document matrix passed 277 tests with 50 named skips and zero failures
+in locked `mcr.microsoft.com/playwright:v1.63.0-noble`
+(`/tmp/opencode/list-approved-matrix-webkit.log`). Both real-CLI local/shared integration cases
+executed. Its first attempt exposed GLib's missing schemas after fixture isolation redirects
+`XDG_DATA_DIRS`; setting the native `GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas` resolves it
+without relaxing CLI home isolation or changing a helper. The recipe is recorded in `AGENTS.md`.
+
+Firefox's same matrix passed 277 tests with 50 named skips and zero failures
+(`/tmp/opencode/list-approved-matrix-firefox.log`). Chromium's three suites ran within the passing
+full check. In each engine, all 20 list-view/indicator cases and four `status list rows`
+presentation cases executed, not skipped. The named skips are 17 disabled Project-authoring cases
+and 33 disabled broader Work Status tracking/integration cases, not those new presentation cases.
+
+After those full runs, the fake status host's background was corrected to follow its own ready-theme
+tokens so transparent Work Status screenshots are legible, and dormant caption expectations were
+updated to accessible progress queries. Product code/bundle hashes did not change. The final six
+affected heading/toolbar/status cases passed without skips in Chromium, Firefox and locked WebKit
+(`/tmp/opencode/list-approved-final-affected-{chromium,firefox,webkit}.log`). Fake-host status
+images are `/tmp/opencode/list-approved-status-{chromium,firefox}-{desktop,touch}.png`; these are
+presentation evidence, not actual-host linked-session coverage.
+
+Task 3.2 remains unchecked. A disposable package with only its status contribution enabled was
+installed and granted the same existing permissions for investigation. No usable linked row was
+available for actual-host Open comparison under the no-session-creation/no-Send constraint. Fresh
+read-only `/api/session` responses returned HTTP 200 with an empty `data` array
+(`/tmp/opencode/list-approved-session-read.json`), and no fixture session was created to bypass that
+constraint. Completing this gate requires an authorised existing linked fixture session or
+permission to create an empty one and link `first-change`, without a prompt, Send, busy activity or
+worktree. Enabling the contribution alone is not proof of the tracked-row presentation or Open
+handoff. The normal `/extension` installation was restored, permissions reapproved, Disabled/Enabled
+and confirmed Enabled (`/tmp/opencode/list-approved-host-final-enabled.png`); the final board
+captures and served hash check passed again after restoration. Both fixtures, isolated volumes and
+the historical container are preserved. No session or worktree was created.
+
+## Board implementation
+
+Base: `33f02df9d3da5053c93360c54660d94ba0433cc4`, branch `feature/explore-list-view`.
+
+- Tasks 1.1–2.3 each demonstrated an expected failing regression before implementation at the
+  existing fake SDK seam in `test/panel.test.mjs`.
+- `npm run build:panel`, then
+  `OPENSPEC_TEST_BROWSER=<engine> node --test --test-name-pattern='list view|list indicator' test/panel.test.mjs`:
+  18 passed per engine in Chromium, Firefox and WebKit, zero failures or skips.
+- The affected Board/card/toolbar/release-flag cases together with the list cases in Chromium: 29
+  passed, zero failures or skips.
+- `npm run typecheck` and `npm run lint`: passed.
+- Prettier check on all changed source, test, HTML and README files: passed.
+- Isolated `openspec validate explore-list-view --strict`: passed after separating the optional
+  setup alert into its own requirement without changing behaviour. The concurrent filtering toolbar
+  delta still needs intentional reconciliation.
+- All three bundles rebuilt from source. In this worktree, append `-- --preserve-symlinks` to each
+  build script to retain dependency module names when `node_modules` links to the main checkout.
+  This avoids unrelated generated path changes; it does not modify dependencies or build scripts.
+
+Fake-host screenshots are under `/tmp/opencode/list-view-{list,board}-{1000,360}-{light,dark}.png`.
+They include taskless, long-name and waiting-session rows. These are evidence for review, not user
+visual approval or physical-phone acceptance.
+
+## Historical remaining gates
+
+Task 2.4 requires real loopback-host review and explicit user acceptance of the toggle and combined
+indicator before Work Status reuse. Tasks 3.1, 3.2 and the post-acceptance full/browser checks
+remain pending. Work Status remains disabled and absent from the manifest.
+
+The user identified indentation of the yellow waiting/pause session row. Corrected exact-state
+evidence is recorded below, but user visual acceptance has not been obtained. Task 2.4 remains
+unchecked and Work Status reuse remains blocked.
+
+## Independent review fixes
+
+New regressions first reproduced Firefox showing no short labels despite available space, a 28px
+busy-row name shift, and an 8px trailing archived-row gap. The corrected layout uses a bounded label
+track independent of hidden badge contents, native icon-slot handling and matching passive spacing,
+and archived grids without an action column. Computed light/dark running, waiting and failed outline
+colours are checked against their native status tokens.
+
+The pending preference test waits for the actual SDK result and following paint, rather than
+asserting while the read is outstanding. A source mutation removing
+`selection === presentationSelection` made that test fail with `board !== list` (exit 1); the normal
+source passes. The mutant bundle was built from altered in-memory source and restored by rebuilding
+the real source in `finally`. No mutation remains. No additional service reads were introduced.
+
+WebKit verification used locked `mcr.microsoft.com/playwright:v1.63.0-noble`, a disposable checkout
+and dependency copy, isolated HOME/USERPROFILE/XDG directories and no network. Native WebKit lacks
+the required system library on this machine. WebKit exposed an off-screen absolute accessible-label
+caption after resizing; anchoring it to its badge removed the root overflow without hiding content.
+
+Evidence logs:
+
+- `/tmp/opencode/list-review-red-firefox.log`: all three layout regressions fail before the fix.
+- `/tmp/opencode/list-guard-mutant.log`: pending-read guard-removal mutant fails as expected.
+- `/tmp/opencode/list-review-affected-chromium.log`: 29 affected cases pass.
+- `/tmp/opencode/list-review-green-firefox.log`: 18 focused cases pass.
+- `/tmp/opencode/list-review-green-webkit.log`: 18 focused cases pass.
+
+Provisional fake-host review images are
+`/tmp/opencode/list-review-provisional-{list,board}-{1000,360}-{light,dark}.png`. The earlier images
+were preserved. These are for independent re-review only, not final revised visuals or user
+approval. No shared-host deployment was made during that independent review round.
+
+## Screenshot timing
+
+Independent re-review accepted the runtime fixes but found a provisional image captured during the
+SDK's 150ms toggle transition. A settled-style assertion reproduced the evidence defect before the
+capture fix: the selected fill was still an interpolated colour rather than the theme selection.
+
+The fake-host capture case moves the pointer off the choices, waits for their native animation
+promises, and asserts one pressed choice with the settled selection fill and a transparent peer. All
+candidate screenshots request `animations: "disabled"`. The actual-host capture script at
+`/tmp/opencode/list-host-capture.mjs` applies the same checks to page, frame and task-row captures;
+its syntax check passes. The corrected capture round below uses these checks.
+
+`OPENSPEC_TEST_BROWSER=<engine> node --test --test-name-pattern='list view visual evidence' test/panel.test.mjs`
+passes in Chromium, Firefox and locked WebKit Docker, with screenshot output disabled. Logs are
+`/tmp/opencode/list-capture-style-{red,chromium,firefox,webkit}.log`. The panel bundle hash remains
+`2817f8071991ac7538de6742320e96e645deab4fe233271e35e5b2303387327f`; no runtime behaviour changed.
+
+No new images or host changes were made for that evidence-only fix.
+
+## Corrected waiting-row review
+
+The reported state is `waiting-question`, rendered as a yellow outline and pause glyph inside the
+native small ghost session button. The runtime alignment fix in
+`3dedd0d5766531b7c4fe3eb29e15ba9b7dfb531e` already handles it; no further runtime change was needed.
+
+The exact-state regression compares both indicator and name positions with the same row's neutral
+state and a separate taskless row at 360px and 1000px, in light/dark themes and fine/coarse
+profiles. It also checks the native SDK button, warning colour, accessible task counts, 28px fine /
+44px touch minimum targets, correct representative-session navigation and no extra service reads.
+
+After the required builds,
+`OPENSPEC_TEST_BROWSER=<engine> node --test --test-name-pattern='list indicator waiting session|list view visual evidence' test/panel.test.mjs`
+passed both affected cases in Chromium, Firefox and locked WebKit Docker, zero failures or skips.
+Logs: `/tmp/opencode/list-corrected-waiting-{chromium,firefox,webkit}.log`. Lint, typecheck, test
+syntax, formatting and isolated strict OpenSpec validation passed. The accepted runtime's full
+matrix was not repeated for this test/evidence-only change.
+
+Corrected fake-host evidence uses the exact yellow waiting/pause session button, with fine desktop
+and coarse phone controls:
+
+- `/tmp/opencode/list-corrected-fake-waiting-rows-{1000,360}-{light,dark}.png` matches the user's
+  long-name row immediately above `first-change`.
+- `/tmp/opencode/list-corrected-fake-{list,board}-{1000,360}-{light,dark}.png` provides context.
+
+The exclusive development host allocation was used to rebind this worktree read-only at
+`/extension`, rebuild all three bundles, complete the native UI's Reinstall confirmation, then
+Disable/Enable and confirm Enabled (`/tmp/opencode/list-corrected-host-enabled.png`). The original
+`list-review` and separate `filtering-review` fixtures and existing isolated volumes were preserved.
+
+Corrected real-host baseline evidence, all explicitly checked against `list-review`:
+
+- `/tmp/opencode/list-corrected-real-host-{desktop,phone}-{light,dark}-{list,board}.png`
+- Matching `-frame.png` crops and phone List `-tasks.png` captures.
+- `/tmp/opencode/list-corrected-real-host-evidence.json` records the 1076px desktop / 390px emulated
+  phone frames and settled pressed styles.
+
+All candidate screenshots disable animations. Source commit at deployment was
+`94ed01c9e07b55c6b2c59eeeadb11a9d3d7d1db7`; subsequent edits affect tests/evidence only. Both
+browser contexts served panel SHA-256
+`2817f8071991ac7538de6742320e96e645deab4fe233271e35e5b2303387327f`, matching source and container.
+Status/service hashes remain the values below, with normal release flags false and no Work Status
+manifest contribution.
+
+The real host's read-only session listing returned HTTP 200 and zero sessions. No real busy session,
+Send action or SDK worktree launch was used. The waiting-state images are fake-host evidence, not
+real-host activity or physical-phone approval.
+
+The host is released running on loopback 57124 with this list worktree mounted read-only. Project,
+container, override, workspace and volume names are unchanged; the historical stopped container,
+standard volumes and `.env` were not changed. The lead owns further allocation.
+
+## Initial development host evidence
+
+Board source commit: `622d8762fb11260e676b43623aae19d607d4352f`. The native Extensions UI installed
+`/extension`, allowed the existing capabilities, disabled and enabled the extension, and confirmed
+`Enabled` (`/tmp/opencode/list-host-enabled.png`).
+
+The disposable Compose project and container are both `openspec-list-acceptance`, served only at
+`http://127.0.0.1:57124`. It uses the pinned existing image, verified as OpenChamber 2.7.3 and
+OpenSpec 2.0.0. The initial list check used `/tmp/opencode/list-host-override.yaml` over the
+standard Compose file, mounting this worktree read-only at `/extension` and
+`/tmp/opencode/list-host-workspace` at `/workspace`, with new
+`openspec-list-acceptance_{config,share,state}` volumes. Its environment override contains no
+credentials. The historical stopped review container, standard volumes and `.env` were untouched.
+The disposable host was handed off running for coordinated reuse; the lead owns allocation.
+
+Real-host captures use native page/drawer controls and system light/dark modes, with a 1076px
+desktop page frame and a 390px emulated phone drawer. Desktop initially selected Board; the fresh
+phone context selected List. The phone retained an explicit Board choice on the following mount.
+Taskless and long-name/taskful rows were checked without submitting a workflow:
+
+- `/tmp/opencode/list-real-host-{desktop,phone}-{light,dark}-{list,board}.png`
+- Matching `-frame.png` crops; phone List `-tasks.png` captures reveal the taskful rows.
+- `/tmp/opencode/list-real-host-evidence.json` records dimensions, defaults and the served bundle
+  hash.
+
+The browser-served panel SHA-256 matched the worktree and container-mounted file:
+`9b7d4fdc6afef415b67c5dbe55a4f3c9de918d86bd373623f34b7f228e6d1c0c`. Status and service bundles were
+also checked against the mounted source:
+`fd76f2591f3f6b6c437fca3a5eeb1734da4f51555fbe75822fc3e1e9ed1de077` and
+`b253efe6026d07e2013d136f351efb7f457bcc0dd539a95df8cfb46056e00ac4`, respectively.
+
+No real sessions or worktrees were created, and no Send action was used. The host's read-only
+session listing reported zero sessions. Busy-state evidence is therefore limited to the fake SDK
+captures; real-host busy rows and physical-device coverage remain unavailable under the current
+permission. User visual acceptance has not been obtained. Task 2.4 remains unchecked, and the
+indicator has not been reused in Work Status.

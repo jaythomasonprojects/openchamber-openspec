@@ -22,7 +22,9 @@
   dependencies. Keep the default Chromium run in `npm run check`.
 - WebKit Docker: use a checkout copy in
   `mcr.microsoft.com/playwright:v<locked-playwright-version>-noble`, isolate `HOME`, install
-  dependencies/OpenSpec, build, then run the three suites with `OPENSPEC_TEST_BROWSER=webkit`.
+  dependencies/OpenSpec, build, then run the three suites with `OPENSPEC_TEST_BROWSER=webkit`. Set
+  `GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas`: fixture home isolation redirects
+  `XDG_DATA_DIRS`, but WebKit still needs the image's GLib schemas. Keep CLI home isolation intact.
 - Pure model test: `npm run build:model:test && node --test test/model.test.mjs`. Resource test:
   `npm run build:resources:test && node --test test/resources.test.mjs`.
 - Browser tests use a fake SDK host for deterministic races. Service and integration tests also

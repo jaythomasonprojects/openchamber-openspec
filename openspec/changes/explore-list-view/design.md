@@ -54,25 +54,57 @@ phones and desktops overwrite each other. Device storage is already present, so 
 
 ### Change presentation without duplicating board machinery
 
-Extend board state with the presentation and add native small icon buttons for Board and List,
-grouped as a presentation choice with accessible names and `aria-pressed`. Reuse the existing
-toolbar, icons/theme helpers and disposal pattern. Do not use document tabs for a presentation
-choice or replace the search shell on selection.
+Use native icon-only Board/List buttons joined in one exclusive group at the heading's right, at all
+widths. Retain accessible names, tooltips and exactly one `aria-pressed` choice. Project identity
+truncates before displacing this group; compact counts occupy the following heading line. The SDK's
+tabs rebuild their children on updates and expose document-tab semantics, so retained native buttons
+with a small semantic wrapper are the simpler fit.
+
+Keep search, the icon-only label-filter position and paired momentary Collapse/Expand actions in one
+row at reference scale down to 320px, retaining native 44px coarse-pointer targets. Use native
+outline buttons joined by their adjoining corners, not a custom control skin. Only Board/List has
+pressed state. Search uses `Search` below the 640px breakpoint and `Search changes` above it,
+retaining `Search changes` as its accessible name. Native inputs scroll typed text internally.
+Enlarged text can wrap action groups when necessary for reachability, not shrink targets or clip
+controls.
+
+The list branch provides `.board-label-filter` between search and `.heading-actions`, unmounted as a
+control while filtering is unavailable. The filtering branch owns the real filter component and its
+state. Combined integration mounts its native icon trigger/count badge here, keeping matching,
+choices, count and focus semantics and no-extra-operation guarantees unchanged. Do not ship the
+prototype's disconnected filter button, duplicate filtering logic or add a panel/service protocol.
+The combined viewer-layout delta must retain this heading placement and admit the real filter; the
+lead reconciles the overlapping toolbar replacement rather than dropping either feature.
 
 Keep keyed entries and their existing title, badge and workflow handles. Prefer a presentation class
 and a one-column stage layout over separately mounted card/list trees. List layout hides the goal
-and separate artefact/task progress blocks, adds the shared indicator at the left, and places labels
-and actions beside the name. Board layout retains its existing visual and native progress. The same
-search still matches goals even though list previews omit them.
+and separate artefact/task progress blocks. At the reference text scale, indicator, name, optional
+labels and actions share one line; the name fills remaining space and truncates with ellipsis. Board
+layout retains its existing visual and native progress. The same search still matches goals even
+though list previews omit them.
 
 Retain stale/unavailable status messages and their existing disabled-action eligibility in both
 presentations. Compact layout must not conceal a failed summary behind a normal-looking indicator.
 
-Use the existing narrow-layout breakpoint of 640 CSS pixels as the initial implementation default
-for labels below the name and hiding More in List. This is a layout rule, never a presentation
-selection rule. It is not a user-chosen pixel value; visual review may tune it without changing the
-narrow-layout contract. Preserve the primary split action, wrapping its group if needed rather than
-shrinking touch targets. Existing compact badge overflow remains responsible for labels.
+Use the approved 640 CSS pixel panel-width breakpoint. Above it, retain the bounded label track,
+existing label measurement and progressive passive `+N` overflow; do not replace them with a fixed
+label count. At or below it, hide the entire label group and More. Labels never move below the name.
+This changes layout, never the selected presentation. Roomy desktop keeps More and its accepted
+appearance. Preserve stage/profile-aware primary actions, including Apply and its native
+split-destination control on phones.
+
+Remove 12px of compact row inset before the indicator, not native button padding or the panel
+gutter. The approved reference layout places the indicator canvas at 28px rather than the roomy 40px
+inset. Retain the native 50×44px touch target at reference scale, and an equally sized passive slot,
+so taskless, idle and busy rows keep aligned names. These canvas coordinates describe the prototype;
+they do not require hard-coded absolute positioning or custom SDK button dimensions.
+
+Single-line rows are the reference-scale target, including phone layouts. Preserve the existing
+320px/enlarged-text no-overflow and action-reachability guarantees: allow exceptional action-group
+wrapping only when required by enlarged text or action content, never a routine second row for
+labels. Do not copy the prototype's removal of the 20rem fallback without retaining those
+guarantees. Keep native targets and truncate the name before sacrificing direct primary
+destinations.
 
 Preserve focused shared handles during theme/data updates and ordinary layout changes. When a
 presentation switch hides a focused presentation-specific control, move focus to its visible
@@ -84,16 +116,19 @@ retained DOM. Ordinary elements plus existing SDK controls are the smaller fit.
 
 ### Share one indicator, not a row framework
 
-Add a small panel-local indicator helper for the static SVG, progress accessibility and activity
-outline/glyph. Follow the existing shared icon helper's style ownership pattern rather than adding a
-dependency or stylesheet framework. Native theme tokens supply the neutral task arc and track, green
-success, yellow warning and red error outlines. There is no rotation or pulse animation.
+Use a small panel-local indicator helper for the static SVG, progress accessibility and centre
+activity glyph. Follow the existing shared icon helper's style ownership pattern rather than adding
+a dependency or stylesheet framework. Keep the neutral task arc and track, but remove the separate
+activity/status outline. Only the centre glyph carries activity colour through the native success,
+warning and error tokens: green play, yellow pause or red alert. Idle and unknown have an empty
+centre, not a neutral status ring. There is no rotation or pulse animation.
 
 Task proportion and activity are separate inputs. Use `activity.ts`'s existing classification,
 representative session and urgency ordering; do not create another observer or reinterpret idle as
 failed. With tasks, expose completed and total counts independently of activity. Without tasks, omit
-the arc and task percentage while keeping the activity marker. Archived rows are static and neutral,
-with no session action.
+the arc, track and task percentage while keeping the indicator slot and accessible activity state;
+an idle taskless row can therefore have no visible mark. Archived rows are static and neutral, with
+no session action.
 
 On the board, mount the active indicator in a native small ghost session button and preserve its
 session-opening callback. Without a qualifying session, use a non-actionable indicator rather than a
@@ -106,16 +141,21 @@ compact row treatment without adopting board metadata, workflow state or callbac
 row component with many surface flags is not required.
 
 The circular indicator is a deliberate, small custom visual because the SDK offers no equivalent,
-not a workaround for broken upstream behaviour. Its colour outline, inner glyph and arc are a
-provisional finish: review the actual rendered size and contrast before treating it as accepted. If
-that direction fails review, stop and revise the affected plan with the user rather than silently
-substituting a different progress design.
+not a workaround for broken upstream behaviour. The user approved implementation of the compact v2
+rows and `/tmp/opencode/list-heading-icons-review.html` with `approve-implement`, saying "I think
+that will do for now." Task 2.4 verifies actual-host conformance to that approved direction before
+Work Status reuse, rather than requesting the same design decision again. A mismatch needs
+correction or a genuine new decision. Prototype screenshots and emulation are not physical-device
+acceptance.
 
 ### Restyle retained Work Status without taking on tracking
 
-Replace its separate linear-progress mount with the indicator, keeping the existing activity source,
-Open callback, keyed rows and listing-only counts. It remains informational at the left; Open is the
-existing navigation action at the right. Do not add a session-opening button to this surface.
+After task 2.4 records approval and verifies the implemented list candidate, replace the retained
+Work Status linear-progress mount with the same arc-and-coloured-glyph indicator and compact
+single-line treatment, keeping the existing activity source, Open callback, keyed rows and
+listing-only counts. It remains informational at the left; Open is the existing navigation action at
+the right. Do not add a session-opening button to this surface or import the board's
+indicator-button inset into Work Status's host-owned gutters.
 
 Keep the stale-count rules: cached counts never authorise Open, and pending/failed reads show a
 small visible `Last known` annotation rather than losing that disclosure with the old caption. Keep
@@ -146,15 +186,17 @@ exercise the retained bundle in this harness.
 
 Each functional task first demonstrates its agreed failing regression and then implements the
 behaviour. During subsequent visual feedback rounds, rebuild and deploy for manual review before
-rerunning automated checks. Keep exact indicator dimensions adjustable until visual acceptance; do
-not assert mock-up pixels.
+rerunning automated checks. Pin the approved breakpoint, inset reduction and native target
+preservation, not incidental SVG pixels or exact label counts from mock-up screenshots.
 
 ## Risks / Trade-offs
 
-- Two meanings in one small indicator can become visually busy: preserve the separate task arc,
-  outline and non-colour glyph, then require light/dark desktop/phone review before acceptance.
-- Narrow lists omit secondary shortcuts: retain the full workflow set in Change and preserve the
-  primary destination arrow. Card view remains an explicit alternative.
+- Two meanings in one small indicator can become visually busy: separate the neutral task arc from
+  the coloured, shaped centre glyph without another outline, then review the implemented candidate.
+- Narrow lists omit labels and secondary shortcuts: retain both in Change and preserve the primary
+  destination arrow. Card view remains an explicit alternative.
+- Single-line compactness can conflict with enlarged text or long actions: preserve the exceptional
+  action-wrap fallback and native targets, not second-row labels or clipping.
 - Async preference restoration can briefly show the inferred default: do not block board loading,
   and never let a late result replace an explicit selection.
 - Hidden presentation controls can lose focus: retain common handles and redirect focus only when

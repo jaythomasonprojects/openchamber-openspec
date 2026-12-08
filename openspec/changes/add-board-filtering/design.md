@@ -17,7 +17,7 @@ The SDK's `API.md` and `dist/ui/index.d.ts` expose buttons, badges, text fields 
 select. `dist/ui/select.js` closes its popup on selection. This API shape, not a missing service
 capability, is why the multi-selector remains a small composition of existing primitives.
 `mountPopoverAnchor` opens a host-managed surface and is unnecessary for a panel-local picker.
-`src/release-features.json` keeps Board filtering disabled.
+`src/release-features.json` enables Board filtering after the recorded visual approval.
 
 ## Goals / Non-Goals
 
@@ -61,10 +61,16 @@ filters would require additional scoping and could hide work on a later visit.
 
 ### Compose native controls within one panel-local boundary
 
-Replace the inert gated control with a small `Labels` trigger and an anchored dropdown. Use SDK
-buttons, badges and text input for the shared selector and an SDK select for the four conditions.
-Reuse the existing input/badge/option styling from `panel/index.html`; do not add custom colours,
-fixed typography or pixel-matching of the mock-up.
+Mount the existing filter in `.board-label-filter`, between search and the paired momentary
+Collapse/Expand controls. The exclusive Board/List group remains in the heading. Use a native
+icon-only `Labels` trigger with a compact selected-count badge (a dot for a unary condition) and a
+preference-aware tooltip and accessible condition/count description. Retain 44px coarse targets;
+search stays inline at reference scale down to 320px. Enlarged text may wrap intact groups. Position
+the picker within the panel gutter even though its trigger precedes the section controls.
+
+Use SDK buttons, badges and text input for the shared selector and an SDK select for the four
+conditions. Reuse the existing input/badge/option styling from `panel/index.html`; do not add custom
+colours, fixed typography or pixel-matching of the mock-up.
 
 Keep the dropdown and condition select inside one retained interaction boundary. Use ordinary panel
 DOM for the outer container rather than importing the SDK's private popup helper or creating a host

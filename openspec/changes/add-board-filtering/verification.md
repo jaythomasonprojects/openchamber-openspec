@@ -1,5 +1,14 @@
 # Implementation verification
 
+## Combined integration candidate
+
+The integration branch combines the approved filtering commit
+`9523f9281355f50bdc29bf418a0529e5f4d9a364` with the approved List implementation
+`a14590f058a26ced8b6853c64061a1e36fe5636b`. Combined toolbar, regression evidence, requirement
+mapping and remaining gates are recorded in `../explore-list-view/verification.md`, under Combined
+integration candidate. Earlier entries below describe filtering's independent candidate, not the
+combined deployment.
+
 Implementation starts from `33f02df9d3da5053c93360c54660d94ba0433cc4` on
 `feature/add-board-filtering`. Board filtering is enabled following visual approval. Work Status,
 the manifest, service/protocol and dependencies are unchanged.

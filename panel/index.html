@@ -49,6 +49,21 @@
         min-width: 0;
         gap: 8px;
       }
+      .board-header .heading {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        column-gap: 12px;
+        row-gap: 0;
+      }
+      .heading h1 > span:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .heading h1 > span:last-child {
+        flex: none;
+      }
       .heading > *,
       .detail-title-row > * {
         min-height: 28px;
@@ -90,17 +105,24 @@
       }
       .board-search {
         display: block;
-        flex: 1;
-        min-width: 0;
+        flex: 1 1 8rem;
+        min-width: min(100%, 8rem);
       }
       .board-search .oc-sdk-search {
         width: 100%;
       }
-      .toolbar:has(.label-filter) .board-search {
-        flex-basis: 12rem;
-      }
       .label-filter {
         position: relative;
+        display: inline-flex;
+      }
+      .label-filter > span > button {
+        position: relative;
+      }
+      .label-filter-count {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        pointer-events: none;
       }
       .label-filter-dropdown {
         position: absolute;
@@ -157,6 +179,145 @@
       }
       .label-filter-dropdown .metadata-chips > span {
         max-width: 100%;
+      }
+      .presentation-choice {
+        display: inline-flex;
+        flex: none;
+      }
+      .toolbar {
+        gap: 8px;
+      }
+      .board-label-filter {
+        display: inline-flex;
+        flex: none;
+      }
+      .board-label-filter:empty {
+        display: none;
+      }
+      .toolbar-button-group {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        flex: none;
+        gap: 0;
+      }
+      .toolbar-button-group > span {
+        display: inline-flex;
+      }
+      .toolbar-button-group > span:first-child > button {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+      .toolbar-button-group > span:last-child > button {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+      }
+      @media (max-width: 640px) {
+        .board-header .heading {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .heading .presentation-choice {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .heading .board-tally-group {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
+      }
+      .presentation-choice button[aria-pressed="true"] {
+        background: var(--oc-selection);
+        color: var(--oc-selection-fg, var(--oc-fg));
+      }
+      [data-presentation="list"] .card-grid {
+        grid-template-columns: minmax(0, 1fr);
+        container-type: inline-size;
+        container-name: change-list;
+      }
+      .list-indicator,
+      .list-session {
+        display: none;
+      }
+      [data-presentation="list"] .change-card {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) min(14rem, 25%) auto;
+        align-items: center;
+        column-gap: 8px;
+      }
+      [data-presentation="list"] :is(.list-indicator, .list-session) {
+        display: inline-flex;
+        grid-column: 1;
+        grid-row: 1;
+      }
+      [data-presentation="list"] .list-indicator {
+        /* Match the SDK small button's horizontal padding and border without adding a control. */
+        padding-inline: calc(10rem / 14 + 1px);
+      }
+      [data-presentation="list"] .change-card.archived {
+        grid-template-columns: auto minmax(0, 1fr) min(14rem, 25%);
+      }
+      [data-presentation="list"] .change-card.archived:not(.has-labels) {
+        grid-template-columns: auto minmax(0, 1fr);
+      }
+      [data-presentation="list"]
+        :is(.card-goal, .progress-label, .card-footer > div, .session-activity) {
+        display: none;
+      }
+      [data-presentation="list"] .card-title-row {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      [data-presentation="list"] .card-title-text {
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      [data-presentation="list"] .affected-areas {
+        grid-column: 3;
+        grid-row: 1;
+        max-width: 14rem;
+        justify-content: flex-end;
+      }
+      [data-presentation="list"] .card-footer {
+        display: contents;
+      }
+      [data-presentation="list"] .card-actions {
+        grid-column: 4;
+        grid-row: 1;
+      }
+      [data-presentation="list"] .stale-label {
+        grid-column: 2 / -1;
+      }
+      @media (max-width: 640px) {
+        [data-presentation="list"] .change-card {
+          grid-template-columns: auto minmax(0, 1fr) auto;
+          padding-inline: 0;
+        }
+        [data-presentation="list"] .change-card.archived {
+          grid-template-columns: auto minmax(0, 1fr);
+          padding-right: 12px;
+        }
+        [data-presentation="list"] .affected-areas {
+          display: none;
+        }
+        [data-presentation="list"] .card-actions {
+          grid-column: 3;
+          grid-row: 1;
+        }
+        [data-presentation="list"] .primary-more {
+          display: none;
+        }
+      }
+      @container change-list (max-width: 20rem) {
+        [data-presentation="list"] .card-title-row {
+          grid-column: 2 / -1;
+        }
+        [data-presentation="list"] .card-actions {
+          grid-column: 2 / -1;
+          grid-row: 2;
+          justify-self: end;
+        }
       }
       .board {
         display: grid;
@@ -264,6 +425,10 @@
         white-space: nowrap;
         overflow-wrap: normal;
         max-width: none;
+      }
+      .area-count {
+        /* Keep clipped accessible text inside its badge's scroll bounds after a resize. */
+        position: relative;
       }
       .area-count-text {
         position: absolute;

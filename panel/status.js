@@ -2007,13 +2007,6 @@ ${GUEST_UI_LOOK_CSS}`;
       node.textContent = next;
     }
   };
-  var setAttr = (node, name, value) => {
-    if (value === void 0 || value === null || value === "") {
-      node.removeAttribute(name);
-    } else if (node.getAttribute(name) !== value) {
-      node.setAttribute(name, value);
-    }
-  };
 
   // node_modules/@openchamber/sdk/dist/ui/button.js
   var ring = () => {
@@ -2058,86 +2051,6 @@ ${GUEST_UI_LOOK_CSS}`;
       },
       dispose: () => {
         node.removeEventListener("click", onClick);
-        node.remove();
-      }
-    };
-  };
-
-  // node_modules/@openchamber/sdk/dist/ui/icons.js
-  var SVG_NS = "http://www.w3.org/2000/svg";
-  var ICON_PATH = {
-    search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
-    chevron: "M12 13.172l4.95-4.95 1.414 1.414L12 16 5.636 9.636 7.05 8.222z",
-    check: "M10 15.172l9.192-9.193 1.415 1.414L10 18l-6.364-6.364 1.414-1.414z",
-    close: "M12 10.586l4.95-4.95 1.414 1.414-4.95 4.95 4.95 4.95-1.414 1.414-4.95-4.95-4.95 4.95-1.414-1.414 4.95-4.95-4.95-4.95L7.05 5.636z"
-  };
-  var icon = (name, size, className) => {
-    const node = document.createElementNS(SVG_NS, "svg");
-    node.setAttribute("viewBox", "0 0 24 24");
-    node.setAttribute("width", String(size));
-    node.setAttribute("height", String(size));
-    node.style.width = len(size);
-    node.style.height = len(size);
-    node.setAttribute("aria-hidden", "true");
-    node.setAttribute("fill", "currentColor");
-    if (className) {
-      node.setAttribute("class", className);
-    }
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", ICON_PATH[name]);
-    node.append(path);
-    return node;
-  };
-
-  // node_modules/@openchamber/sdk/dist/ui/badge.js
-  var applyTone = (node, tone2) => {
-    setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
-  };
-
-  // node_modules/@openchamber/sdk/dist/ui/progress.js
-  var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
-  var mountProgress = (root2, initial) => {
-    ensureStyle(UI_CSS);
-    let props = initial;
-    const node = el("div", "oc-sdk oc-sdk-progress");
-    const caption = el("div", "oc-sdk-progress-label");
-    const label = el("span");
-    const percent = el("span", "oc-sdk-progress-value");
-    const percentText = el("span");
-    const doneMark = icon("check", 14);
-    percent.append(doneMark, percentText);
-    caption.append(label, percent);
-    const track = el("div", "oc-sdk-progress-track");
-    track.setAttribute("role", "progressbar");
-    track.setAttribute("aria-valuemin", "0");
-    track.setAttribute("aria-valuemax", "100");
-    const fill = el("div", "oc-sdk-progress-fill");
-    track.append(fill);
-    node.append(caption, track);
-    root2.append(node);
-    const paint = () => {
-      const value = clampProgress(props.value);
-      applyTone(fill, props.tone);
-      fill.style.transform = `scaleX(${value / 100})`;
-      track.setAttribute("aria-valuenow", String(value));
-      if (props.label)
-        track.setAttribute("aria-label", props.label);
-      else
-        track.removeAttribute("aria-label");
-      setText(label, props.label);
-      setText(percentText, `${value}%`);
-      const done = value === 100 && (!props.tone || props.tone === "neutral");
-      setAttr(node, "data-done", done ? "true" : null);
-      doneMark.style.display = done ? "" : "none";
-      caption.hidden = !props.label;
-    };
-    paint();
-    return {
-      update: (next) => {
-        props = { ...props, ...next };
-        paint();
-      },
-      dispose: () => {
         node.remove();
       }
     };
@@ -2934,6 +2847,7 @@ ${GUEST_UI_LOOK_CSS}`;
     refresh: "M20 11a8 8 0 1 1-2.4-5.7M20 4v5h-5",
     create: "M12 5v14M5 12h14",
     board: "M3 4h18v16H3zM9 4v16M15 4v16",
+    list: "M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01",
     copy: "M9 9h11v11H9zM15 9V4H4v11h5",
     archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
     delete: "M4 7h16M10 4h4m4 3-1 13H7L6 7m4 4v5m4-5v5",
@@ -2990,6 +2904,81 @@ ${GUEST_UI_LOOK_CSS}`;
       return "waiting";
     if (session.activity === "running" || session.activity === "retrying") return "running";
     return null;
+  }
+
+  // src/panel/change-indicator.ts
+  var styles;
+  function mountChangeIndicator(parent) {
+    if (!styles) {
+      styles = document.createElement("style");
+      styles.textContent = `
+      .change-indicator { display: inline-flex; position: relative; width: 2rem; height: 2rem; flex: none; align-items: center; justify-content: center; color: var(--oc-muted); }
+      .change-indicator > svg { width: 100%; height: 100%; overflow: visible; }
+      .indicator-track { stroke: var(--oc-border); }
+      .indicator-arc { stroke: var(--oc-fg); transform: rotate(-90deg); transform-origin: center; }
+      .indicator-glyph { position: absolute; width: .75rem; height: .75rem; }
+      .indicator-glyph > svg { width: 100%; height: 100%; }
+      .change-indicator[data-state="running"] .indicator-glyph { color: var(--oc-success-text); }
+      .change-indicator[data-state="waiting"] .indicator-glyph { color: var(--oc-warning-text); }
+      .change-indicator[data-state="failed"] .indicator-glyph { color: var(--oc-error-text); }
+      .indicator-progress { position: absolute; inset: 0; }
+    `;
+      document.head.append(styles);
+    }
+    const element = document.createElement("span");
+    element.className = "change-indicator";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 32 32");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("fill", "none");
+    const circle = (className, radius2) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      node.setAttribute("class", className);
+      node.setAttribute("cx", "16");
+      node.setAttribute("cy", "16");
+      node.setAttribute("r", String(radius2));
+      node.setAttribute("stroke-width", "2");
+      svg.append(node);
+      return node;
+    };
+    const track = circle("indicator-track", 10);
+    const arc = circle("indicator-arc", 10);
+    arc.setAttribute("pathLength", "100");
+    const progress = document.createElement("span");
+    progress.className = "indicator-progress";
+    progress.setAttribute("role", "progressbar");
+    progress.setAttribute("aria-valuemin", "0");
+    const glyph = document.createElement("span");
+    glyph.className = "indicator-glyph";
+    glyph.setAttribute("role", "img");
+    element.append(svg, progress, glyph);
+    parent.append(element);
+    return {
+      element,
+      update(state) {
+        const taskLabel = state.totalTasks ? `${state.completedTasks} of ${state.totalTasks} tasks complete` : "";
+        progress.hidden = !state.totalTasks;
+        track.style.display = arc.style.display = state.totalTasks ? "" : "none";
+        progress.setAttribute("aria-label", taskLabel);
+        progress.setAttribute("aria-valuenow", String(state.completedTasks));
+        progress.setAttribute("aria-valuemax", String(state.totalTasks));
+        arc.setAttribute(
+          "stroke-dasharray",
+          `${state.totalTasks ? 100 * state.completedTasks / state.totalTasks : 0} 100`
+        );
+        if (element.dataset.state !== state.activity) {
+          element.dataset.state = state.activity;
+          glyph.replaceChildren();
+          if (state.activity !== "idle" && state.activity !== "unknown")
+            glyph.append(createIcon(state.activity));
+        }
+        glyph.setAttribute("aria-label", state.activityLabel);
+        tooltip(element, [taskLabel, state.activityLabel].filter(Boolean).join(". "));
+      },
+      dispose() {
+        element.remove();
+      }
+    };
   }
 
   // src/panel/presentation.ts
@@ -3164,45 +3153,43 @@ ${GUEST_UI_LOOK_CSS}`;
       line.className = "status-row";
       const activity = document.createElement("span");
       activity.className = "status-activity";
-      activity.setAttribute("role", "img");
+      const indicator = mountChangeIndicator(activity);
       const name = document.createElement("span");
       name.className = "status-name";
       name.textContent = id;
-      line.append(activity, name);
+      const lastKnown = document.createElement("span");
+      lastKnown.className = "status-stale";
+      lastKnown.textContent = "Last known";
+      lastKnown.hidden = true;
+      line.append(activity, name, lastKnown);
       const open = icon2(line, "Open", "open", () => void openBoard({ action: "change", change: id }));
       open.node.setAttribute("aria-description", id);
       tooltip(open.node, `Open ${id}`);
-      const progressRoot = document.createElement("div");
-      progressRoot.className = "status-progress";
-      const progress = mountProgress(progressRoot, { value: 0, label: "0 of 0 tasks complete" });
-      element.append(line, progressRoot);
+      element.append(line);
       return {
         element,
         update(row) {
           const live = ready2 && row.live;
           element.dataset.stale = String(!live);
           open.handle.update({ disabled: !live });
-          progressRoot.hidden = row.totalTasks === 0;
-          progress.update({
-            value: row.totalTasks ? Math.round(100 * row.completedTasks / row.totalTasks) : 0,
-            label: `${live ? "" : "Last known: "}${row.completedTasks} of ${row.totalTasks} tasks complete`
-          });
+          lastKnown.hidden = live;
+          indicator.element.setAttribute("aria-description", live ? "" : "Last known task counts");
           const captured = scope;
           const session = captured && snapshot?.projectId === captured.projectId && snapshot.coverage.find((entry) => entry.directory === captured.directory)?.state === "ready" ? snapshot.sessions.find(
             (entry) => entry.id === sessionId && entry.projectId === captured.projectId && entry.directory === captured.directory
           ) : void 0;
           const state = session ? activityState(session) ?? (session.activity === "idle" ? "idle" : "unknown") : "unknown";
-          if (activity.dataset.state !== state) {
-            activity.dataset.state = state;
-            activity.replaceChildren(createIcon(state === "unknown" ? "idle" : state));
-          }
           const label = state === "unknown" ? "Session activity unavailable" : state[0].toUpperCase() + state.slice(1);
-          activity.setAttribute("aria-label", label);
-          tooltip(activity, label);
+          indicator.update({
+            completedTasks: row.completedTasks,
+            totalTasks: row.totalTasks,
+            activity: state,
+            activityLabel: label
+          });
         },
         dispose() {
           open.handle.dispose();
-          progress.dispose();
+          indicator.dispose();
           element.remove();
         }
       };
