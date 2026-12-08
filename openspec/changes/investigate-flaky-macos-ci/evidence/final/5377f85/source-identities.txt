@@ -1,7 +1,0 @@
-100644 blob df73bf7ae7d865d7f1a3e8784f71e4cd3c72a2a1	package-lock.json
-100644 blob b0e4e2dd0909e34e400e30a108b3d8ed440e69dc	package.json
-040000 tree e694e4c66245104fe3498a2d63de976707e9496d	panel
-040000 tree a499af1c4a5b00f7de66e28586614fa4f34f60b9	service
-040000 tree c1976f84af25e46733b3049a832aa447c31b08ac	src
-040000 tree 75205f1dffbe98293c5854ad1e970ecdfb8460e2	test
-421ab8c1a3635d9e9c9376d09a341c2c2e4eb1fd 5377f85649bea7beccf4de1d2de9f9a6ca724b64 ci: verify the selected touch guard on Windows and macOS

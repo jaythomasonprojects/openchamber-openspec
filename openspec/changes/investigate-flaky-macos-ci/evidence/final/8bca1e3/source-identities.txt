@@ -1,7 +1,0 @@
-100644 blob df73bf7ae7d865d7f1a3e8784f71e4cd3c72a2a1	package-lock.json
-100644 blob b0e4e2dd0909e34e400e30a108b3d8ed440e69dc	package.json
-040000 tree e694e4c66245104fe3498a2d63de976707e9496d	panel
-040000 tree a499af1c4a5b00f7de66e28586614fa4f34f60b9	service
-040000 tree c1976f84af25e46733b3049a832aa447c31b08ac	src
-040000 tree 670f75f44e29cf24f1f5c88d9b6119691ce14cbc	test
-a976579581fb3aab0cc0a29364b1d22c417c5b43 8bca1e38d8391730f58bd70cc0ab3ccd316efe89 ci: verify the final locked-stack candidate on Windows and macOS
