@@ -117,7 +117,7 @@ for taskless tracks, slot geometry and failure shape. No new task, test file or 
       omit Work Status, the README does not advertise it as available, and no CLI, permissions,
       tracking semantics or unrelated files changed. Record commands and results; do not bump a
       version, tag, push or publish a release as part of this task.
-- [ ] 4.2 Run the existing panel, integration and document suites in Chromium, Firefox and WebKit
+- [x] 4.2 Run the existing panel, integration and document suites in Chromium, Firefox and WebKit
       after the required builds and browser installation. Use `OPENSPEC_TEST_BROWSER` and the
       existing test files, with no new coverage seam; follow AGENTS.md for platform constraints and
       disposable CLI homes. Confirm the focused list and non-skipped status presentation cases

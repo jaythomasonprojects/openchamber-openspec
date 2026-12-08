@@ -78,8 +78,17 @@ base, rebuilt against the same locked dependencies and CLI in the same container
 cases at the same line (`webkit-integration-base.log`). This establishes the failure in the base
 under this environment, not its root cause. No Goal editor, integration test or service fix is
 included in this refinement. The affected WebKit set and document cases pass; the full WebKit matrix
-is not claimed as passing. Task 4.2 remains open pending the lead's decision about this existing
-failure and the full Firefox outcome.
+is not passing. Assertions downstream of the two Goal-edit failures are not verified in WebKit.
+
+The full Firefox panel/integration/document matrix passes: 338 tests, 286 passed, 52 expected skips
+and zero failures (`matrix-firefox.log`). The final canonical affected cases pass 34/34 in each
+engine, including the latest retained status assertions.
+
+Task 4.2's execution and evidence requirements are complete: all three existing suites ran in each
+browser with the required isolation, focused List and non-skipped status cases executed, and
+failures, skips and unavailable coverage are recorded explicitly. Completion does not claim a green
+WebKit matrix or release acceptance. The reproduced base Goal-edit failures remain a validation
+limitation outside this bounded refinement.
 
 Physical devices, external-device access, real prompts/busy activity, session creation and SDK
 worktree launches are not covered or authorised. No push, tag, release, sync or archive occurs.
