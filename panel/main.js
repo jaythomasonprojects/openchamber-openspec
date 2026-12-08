@@ -2329,6 +2329,163 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
+  // node_modules/@openchamber/sdk/dist/ui/select.js
+  var filterSelectOptions = (options, query) => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) {
+      return [...options];
+    }
+    return options.filter((option) => option.label.toLowerCase().includes(needle) || option.id.toLowerCase().includes(needle));
+  };
+  var selectCount = 0;
+  var mountSelect = (root2, initial) => {
+    ensureStyle(UI_CSS);
+    let props = initial;
+    const uid = `oc-sdk-select-${selectCount += 1}`;
+    const wrap = el("div", "oc-sdk oc-sdk-select");
+    const caption = el("span", "oc-sdk-field-label");
+    caption.id = `${uid}-label`;
+    const trigger = button("oc-sdk-trigger");
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-labelledby", caption.id);
+    const value = el("span", "oc-sdk-trigger-value");
+    trigger.append(value, icon("chevron", 14, "oc-sdk-trigger-chevron"));
+    wrap.append(caption, trigger);
+    root2.append(wrap);
+    let query = "";
+    let activeId = null;
+    let closePopup = null;
+    const popup = el("div", "oc-sdk oc-sdk-popup");
+    const searchSlot = el("div", "oc-sdk-popup-search");
+    const search = el("input", "oc-sdk-input");
+    search.type = "text";
+    search.autocomplete = "off";
+    searchSlot.append(search);
+    const listbox = el("div");
+    listbox.setAttribute("role", "listbox");
+    listbox.tabIndex = -1;
+    popup.append(listbox);
+    const visible = () => filterSelectOptions(props.options, props.searchable ? query : "");
+    const focusOwner = () => props.searchable ? search : listbox;
+    const setActive = (id) => {
+      activeId = id;
+      highlightOption(listbox, focusOwner(), uid, id);
+    };
+    const paintOptions = () => {
+      clearNode(listbox);
+      const options = visible();
+      if (options.length === 0) {
+        const empty = el("div", "oc-sdk-popup-empty");
+        empty.textContent = "No matches";
+        listbox.append(empty);
+      }
+      for (const option of options) {
+        listbox.append(createOption(uid, "option", { ...option, selected: option.id === props.value }, {
+          hover: () => setActive(option.id),
+          pick: () => pick(option.id)
+        }));
+      }
+      setActive(options.some((option) => option.id === activeId) ? activeId : options[0]?.id ?? null);
+    };
+    const close = () => {
+      const dispose = closePopup;
+      closePopup = null;
+      dispose?.();
+      query = "";
+      search.value = "";
+      trigger.setAttribute("aria-expanded", "false");
+    };
+    const open = () => {
+      if (closePopup || props.disabled) {
+        return;
+      }
+      activeId = props.value;
+      search.placeholder = props.searchPlaceholder ?? "Search";
+      if (props.searchable)
+        popup.prepend(searchSlot);
+      else
+        searchSlot.remove();
+      paintOptions();
+      closePopup = openPopup(wrap, trigger, popup, close);
+      trigger.setAttribute("aria-expanded", "true");
+      focusOwner().focus();
+    };
+    const pick = (id) => {
+      close();
+      trigger.focus();
+      if (id !== props.value)
+        props.onChange(id);
+    };
+    const onTriggerClick = () => {
+      if (closePopup)
+        close();
+      else
+        open();
+    };
+    const onTriggerKey = (event) => {
+      if (!closePopup && navigationKey(event)) {
+        event.preventDefault();
+        open();
+      }
+    };
+    const onPopupKey = (event) => {
+      const step = navigationKey(event);
+      if (step) {
+        event.preventDefault();
+        setActive(moveListSelection(visible(), activeId, step));
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (activeId)
+          pick(activeId);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        trigger.focus();
+      } else if (props.searchable && event.target !== search && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+        search.focus();
+      }
+    };
+    const onSearchInput = () => {
+      query = search.value;
+      paintOptions();
+    };
+    const onFocusOut = (event) => {
+      if (closePopup && !(event.relatedTarget instanceof Node && wrap.contains(event.relatedTarget)))
+        close();
+    };
+    const paint = () => {
+      setText(caption, props.label);
+      caption.hidden = !props.label;
+      const current = props.options.find((option) => option.id === props.value);
+      setText(value, current?.label ?? props.placeholder ?? "Select");
+      value.dataset.empty = current ? "false" : "true";
+      trigger.disabled = Boolean(props.disabled);
+      if (closePopup)
+        paintOptions();
+    };
+    trigger.addEventListener("click", onTriggerClick);
+    trigger.addEventListener("keydown", onTriggerKey);
+    popup.addEventListener("keydown", onPopupKey);
+    search.addEventListener("input", onSearchInput);
+    wrap.addEventListener("focusout", onFocusOut);
+    paint();
+    return {
+      update: (next) => {
+        props = { ...props, ...next };
+        paint();
+      },
+      dispose: () => {
+        close();
+        trigger.removeEventListener("click", onTriggerClick);
+        trigger.removeEventListener("keydown", onTriggerKey);
+        popup.removeEventListener("keydown", onPopupKey);
+        search.removeEventListener("input", onSearchInput);
+        wrap.removeEventListener("focusout", onFocusOut);
+        wrap.remove();
+      }
+    };
+  };
+
   // node_modules/@openchamber/sdk/dist/ui/checkbox.js
   var mountToggle = (root2, initial, role) => {
     ensureStyle(UI_CSS);
@@ -4224,6 +4381,291 @@ ${GUEST_UI_LOOK_CSS}`;
     return custom && !skills.includes(custom) ? `Missing custom skill: ${custom}. Custom config skills are not supplied by those core commands.` : "";
   }
 
+  // src/panel/label-selector.ts
+  function mountLabelSelector(root2, callbacks, name = "Add label") {
+    const input = mountTextField(root2, {
+      label: "Labels",
+      value: "",
+      placeholder: `${name}...`,
+      onChange: callbacks.query
+    });
+    const control = root2.querySelector("input");
+    control.setAttribute("aria-label", name);
+    const field2 = control.closest(".oc-sdk-field");
+    const editor = document.createElement("div");
+    editor.className = "oc-sdk-input metadata-label-box label-selector";
+    const chips = document.createElement("span");
+    chips.className = "metadata-chips";
+    const choices = document.createElement("div");
+    choices.className = "metadata-suggestions";
+    editor.append(chips, field2, choices);
+    root2.append(editor);
+    let chipSignature = "";
+    let choiceSignature = "";
+    let chipHandles = [];
+    let choiceHandles = [];
+    return {
+      input,
+      control,
+      editor,
+      update(state) {
+        const nextChips = JSON.stringify([state.selected, state.disabled]);
+        if (nextChips !== chipSignature) {
+          chipSignature = nextChips;
+          chipHandles.forEach((handle) => handle.dispose());
+          chipHandles = [];
+          chips.replaceChildren();
+          for (const label of state.selected) {
+            const target = document.createElement("span");
+            chips.append(target);
+            chipHandles.push(
+              mountButton(target, {
+                label: "",
+                size: "sm",
+                variant: "ghost",
+                disabled: state.disabled,
+                onClick: () => callbacks.remove(label)
+              })
+            );
+            const button2 = target.querySelector("button");
+            button2.setAttribute("aria-label", `Remove ${label}`);
+            chipHandles.push(
+              mountBadge(button2.querySelector("span"), { label: `${label} \xD7`, tone: "neutral" })
+            );
+          }
+        }
+        const query = state.query.trim().toLowerCase();
+        const remaining = state.available.filter(
+          (label) => !state.selected.includes(label) && label.toLowerCase().includes(query)
+        );
+        const nextChoices = JSON.stringify([
+          remaining,
+          state.editing,
+          state.disabled,
+          state.create,
+          state.emptyMessage
+        ]);
+        if (nextChoices === choiceSignature) return;
+        choiceSignature = nextChoices;
+        choiceHandles.forEach((handle) => handle.dispose());
+        choiceHandles = [];
+        choices.replaceChildren();
+        choices.hidden = !state.editing;
+        if (!state.editing) return;
+        for (const label of remaining) choice(label, label);
+        if (state.create) choice(`Add \u201C${state.create}\u201D`, state.create, true);
+        if (!choices.childElementCount && state.emptyMessage) {
+          const empty = document.createElement("span");
+          empty.className = "oc-sdk-popup-empty";
+          empty.textContent = state.emptyMessage;
+          choices.append(empty);
+        }
+        choices.hidden = !choices.childElementCount;
+        function choice(text2, label, create2 = false) {
+          const target = document.createElement("span");
+          choices.append(target);
+          choiceHandles.push(
+            mountButton(target, {
+              label: text2,
+              size: "sm",
+              variant: "ghost",
+              disabled: state.disabled,
+              onClick: () => callbacks.select(label)
+            })
+          );
+          const button2 = target.querySelector("button");
+          button2.classList.replace("oc-sdk-btn", "oc-sdk-option");
+          button2.querySelector("span").classList.add("oc-sdk-option-label");
+          if (create2) button2.classList.add("metadata-create");
+          button2.onpointerenter = button2.onfocus = () => {
+            button2.dataset.active = "true";
+          };
+          button2.onpointerleave = button2.onblur = () => {
+            button2.dataset.active = String(document.activeElement === button2);
+          };
+        }
+      },
+      dispose() {
+        chipHandles.forEach((handle) => handle.dispose());
+        choiceHandles.forEach((handle) => handle.dispose());
+        input.dispose();
+        editor.remove();
+      }
+    };
+  }
+
+  // src/panel/label-filter.ts
+  function mountLabelFilter(root2, change) {
+    const boundary = document.createElement("span");
+    boundary.className = "label-filter";
+    root2.append(boundary);
+    const triggerRoot = document.createElement("span");
+    const dropdown = document.createElement("div");
+    dropdown.className = "label-filter-dropdown";
+    dropdown.hidden = true;
+    dropdown.setAttribute("role", "region");
+    dropdown.setAttribute("aria-label", "Label filter");
+    const triggerHandle = mountButton(triggerRoot, {
+      label: "Labels",
+      variant: "ghost",
+      size: "sm",
+      onClick: () => {
+        if (dropdown.hidden) {
+          dropdown.hidden = false;
+          trigger.setAttribute("aria-expanded", "true");
+          (unary() ? conditionTrigger : selector.control).focus();
+        } else close(true);
+      }
+    });
+    const trigger = triggerRoot.querySelector("button");
+    trigger.setAttribute("aria-label", "Labels");
+    trigger.setAttribute("aria-expanded", "false");
+    boundary.append(triggerRoot, dropdown);
+    const conditionRoot = document.createElement("div");
+    conditionRoot.className = "label-filter-condition";
+    const caption = document.createElement("span");
+    caption.textContent = "Labels";
+    const selectRoot = document.createElement("span");
+    const options = [
+      { id: "contains", label: "Contains" },
+      { id: "excludes", label: "Does not contain" },
+      { id: "empty", label: "Is empty" },
+      { id: "nonempty", label: "Is not empty" }
+    ];
+    const condition = mountSelect(selectRoot, {
+      label: "Label condition",
+      options,
+      value: "contains",
+      onChange: (value) => change({ ...current, condition: value })
+    });
+    const conditionTrigger = selectRoot.querySelector("button");
+    selectRoot.querySelector(".oc-sdk-field-label").hidden = true;
+    conditionRoot.append(caption, selectRoot);
+    const selectorRoot = document.createElement("div");
+    selectorRoot.className = "metadata-editor";
+    let current = { condition: "contains", selected: [] };
+    let available = [];
+    let query = "";
+    let context = null;
+    const unary = () => current.condition === "empty" || current.condition === "nonempty";
+    const selector = mountLabelSelector(
+      selectorRoot,
+      {
+        query: (value) => {
+          query = value;
+          paintSelector();
+        },
+        select: (label) => {
+          change({ ...current, selected: [...current.selected, label] });
+          query = "";
+          selector.input.update({ value: "" });
+          paintSelector();
+          selector.control.focus();
+        },
+        remove: (label) => {
+          change({ ...current, selected: current.selected.filter((value) => value !== label) });
+          selector.control.focus();
+        }
+      },
+      "Search labels"
+    );
+    const clearRoot = document.createElement("span");
+    const clear = mountButton(clearRoot, {
+      label: "Clear label filter",
+      variant: "ghost",
+      size: "sm",
+      onClick: () => {
+        change({ condition: "contains", selected: [] });
+        selector.control.focus();
+      }
+    });
+    dropdown.append(conditionRoot, selectorRoot, clearRoot);
+    function paintSelector() {
+      selectorRoot.hidden = unary();
+      selector.update({
+        selected: current.selected,
+        available,
+        query,
+        disabled: false,
+        editing: true,
+        emptyMessage: "No matching labels"
+      });
+    }
+    function close(restoreFocus = false) {
+      if (dropdown.hidden) return;
+      if (conditionTrigger.getAttribute("aria-expanded") === "true") conditionTrigger.click();
+      dropdown.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      query = "";
+      selector.input.update({ value: "" });
+      paintSelector();
+      if (restoreFocus) trigger.focus();
+    }
+    const onPointer = (event) => {
+      if (!event.composedPath().includes(boundary)) close();
+    };
+    const onFocus = (event) => {
+      if (!event.composedPath().includes(boundary)) close();
+    };
+    const onFocusOut = (event) => {
+      if (event.relatedTarget instanceof Node && boundary.contains(event.relatedTarget)) return;
+      queueMicrotask(() => {
+        if (!boundary.contains(document.activeElement)) close();
+      });
+    };
+    const onKey = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || dropdown.hidden) return;
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    };
+    boundary.addEventListener("keydown", onKey);
+    boundary.addEventListener("focusout", onFocusOut);
+    selector.editor.addEventListener("pointerdown", (event) => {
+      if (event.button === 0 && event.target.closest("button")) event.preventDefault();
+    });
+    selector.control.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        const first = selector.editor.querySelector(
+          ".metadata-suggestions button"
+        );
+        first?.click();
+      }
+    });
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("focusin", onFocus, true);
+    return {
+      close,
+      update(filter, labels, nextContext) {
+        if (context !== nextContext) close();
+        context = nextContext;
+        const conditionChanged = current.condition !== filter.condition;
+        current = filter;
+        available = labels;
+        if (conditionChanged) condition.update({ value: current.condition });
+        const suffix = unary() ? `: ${options.find((option) => option.id === current.condition).label}` : current.selected.length ? ` (${current.selected.length})` : "";
+        triggerHandle.update({ label: `Labels${suffix}` });
+        trigger.setAttribute(
+          "aria-description",
+          `${options.find((option) => option.id === current.condition).label}, ${current.selected.length} labels selected`
+        );
+        paintSelector();
+      },
+      dispose() {
+        document.removeEventListener("pointerdown", onPointer, true);
+        document.removeEventListener("focusin", onFocus, true);
+        boundary.removeEventListener("keydown", onKey);
+        boundary.removeEventListener("focusout", onFocusOut);
+        condition.dispose();
+        selector.dispose();
+        clear.dispose();
+        triggerHandle.dispose();
+        boundary.remove();
+      }
+    };
+  }
+
   // src/panel/board-view.ts
   function mountBoardView(root2, callbacks) {
     const layout = mountLayout(root2, "board-shell");
@@ -4293,29 +4735,23 @@ ${GUEST_UI_LOOK_CSS}`;
     addButtonIcon(settingsRoot, "settings");
     settingsRoot.querySelector("button").setAttribute("aria-label", "Settings");
     tooltip(settingsRoot.querySelector("button"), "Settings");
-    const controls = [
-      "Collapse all",
-      "Expand all",
-      ...release_features_default.boardFiltering ? ["Filter"] : []
-    ].map((label, index) => {
+    const controls = ["Collapse all", "Expand all"].map((label, index) => {
       const target = document.createElement("span");
       const handle = mountButton(target, {
         label: "",
         variant: "ghost",
         size: "sm",
         onClick: () => {
-          if (index !== 2) callbacks.collapse?.(void 0, index === 0);
+          callbacks.collapse?.(void 0, index === 0);
         }
       });
       addButtonIcon(target, ["collapse", "expand", "filter"][index]);
       target.querySelector("button").setAttribute("aria-label", label);
-      tooltip(
-        target.querySelector("button"),
-        label === "Filter" ? "Filter (coming in a later change)" : label
-      );
+      tooltip(target.querySelector("button"), label);
       headingActions.append(target);
       return handle;
     });
+    const labelFilter = release_features_default.boardFiltering ? mountLabelFilter(headingActions, callbacks.filter) : null;
     layout.utilities.append(settingsRoot, helpRoot, refreshRoot);
     const refreshTime = mountRefreshTime(layout.utilities);
     layout.actions.append(archiveRoot, newChangeRoot);
@@ -4465,6 +4901,7 @@ ${GUEST_UI_LOOK_CSS}`;
         body.scrollTop = value;
       },
       setVisible(visible) {
+        if (!visible) labelFilter?.close();
         main.hidden = !visible;
       },
       update(state) {
@@ -4489,6 +4926,11 @@ ${GUEST_UI_LOOK_CSS}`;
           } : null
         );
         const allCards = [...state.cards, ...state.archived ?? []];
+        labelFilter?.update(
+          state.labelFilter,
+          [...new Set(allCards.flatMap(({ change }) => change.affectedAreas))].sort(),
+          state.filterContext
+        );
         const ids = new Set(
           allCards.map((item) => `${item.archived ? "archived:" : "active:"}${item.change.id}`)
         );
@@ -4502,17 +4944,29 @@ ${GUEST_UI_LOOK_CSS}`;
           cards.delete(id);
         }
         const query = state.search.trim().toLocaleLowerCase();
-        for (const entry of cards.values()) {
-          const change = entry.current.change;
+        const filter = state.labelFilter;
+        const filtered = Boolean(
+          query || labelFilter && (filter.condition === "empty" || filter.condition === "nonempty" || filter.selected.length)
+        );
+        const matches = ({ change }) => {
           if (!`${change.id} ${change.goal ?? ""} ${change.affectedAreas.join(" ")}`.toLocaleLowerCase().includes(query))
-            entry.node.remove();
+            return false;
+          if (!labelFilter) return true;
+          if (filter.condition === "empty") return change.affectedAreas.length === 0;
+          if (filter.condition === "nonempty") return change.affectedAreas.length > 0;
+          if (!filter.selected.length) return true;
+          const includes = filter.selected.some((label) => change.affectedAreas.includes(label));
+          return filter.condition === "contains" ? includes : !includes;
+        };
+        for (const entry of cards.values()) {
+          if (!matches(entry.current)) entry.node.remove();
         }
         for (const { stage, disclosure, disclosureHandle, grid, empty } of sections) {
           const matching = (stage.id === "archived" ? state.archiveError ? [] : state.archived ?? [] : state.cards).filter(
-            ({ change }) => (stage.id === "archived" || change.stage === stage.id) && `${change.id} ${change.goal ?? ""} ${change.affectedAreas.join(" ")}`.toLocaleLowerCase().includes(query)
+            (item) => (stage.id === "archived" || item.change.stage === stage.id) && matches(item)
           ).sort((a, b) => a.change.id < b.change.id ? -1 : a.change.id > b.change.id ? 1 : 0);
           disclosureHandle.update({ label: `${stage.label} ${matching.length}` });
-          const collapsed = query ? matching.length === 0 : state.collapsed?.[stage.id] ?? stage.id === "archived";
+          const collapsed = filtered ? matching.length === 0 : state.collapsed?.[stage.id] ?? stage.id === "archived";
           disclosure.setAttribute("aria-expanded", String(!collapsed));
           grid.hidden = collapsed;
           for (const child of [...grid.children]) {
@@ -4521,7 +4975,7 @@ ${GUEST_UI_LOOK_CSS}`;
             ))
               child.remove();
           }
-          empty.textContent = state.loading && !state.settled && state.pendingSummaries ? "Loading\u2026" : query ? "No matching changes" : "No changes here";
+          empty.textContent = state.loading && !state.settled && state.pendingSummaries ? "Loading\u2026" : filtered ? "No matching changes" : "No changes here";
           const archiveError = stage.id === "archived" ? state.archiveError : null;
           if (!matching.length && !archiveError) {
             if (empty.parentElement !== grid) grid.append(empty);
@@ -4549,6 +5003,7 @@ ${GUEST_UI_LOOK_CSS}`;
         search.dispose();
         settings.dispose();
         controls.forEach((handle) => handle.dispose());
+        labelFilter?.dispose();
         projectButton.dispose();
         sections.forEach((section) => {
           section.disclosureHandle.dispose();
@@ -8217,9 +8672,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const inputRoot = document.createElement("div");
       inputRoot.className = "metadata-editor";
       fieldsRoot.append(inputRoot);
-      const chips = document.createElement("span");
-      chips.className = "metadata-chips";
-      const input = mountTextField(inputRoot, {
+      const selector = field2 === "labels" ? mountLabelSelector(inputRoot, {
+        query: (text2) => {
+          fields.get("labels").draft = text2;
+          paintChoices();
+        },
+        select: addLabel,
+        remove: (label) => {
+          begin("labels");
+          const entry2 = fields.get("labels");
+          if (!entry2.editing) return;
+          entry2.labels = entry2.labels.filter((value) => value !== label);
+          paintChoices();
+          entry2.control.focus();
+        }
+      }) : void 0;
+      const input = selector?.input ?? mountTextField(inputRoot, {
         label: field2 === "goal" ? "Goal" : "Labels",
         value: "",
         multiline: field2 === "goal",
@@ -8234,10 +8702,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         "input, textarea"
       );
       control.setAttribute("aria-label", field2 === "goal" ? "Goal" : "Add label");
-      const choices = document.createElement("div");
-      choices.className = "metadata-suggestions";
       const sdkField = inputRoot.querySelector(".oc-sdk-field");
-      const editor = field2 === "goal" ? sdkField : document.createElement("div");
+      const editor = selector?.editor ?? sdkField;
       const display = document.createElement("div");
       const areas = field2 === "labels" ? mountAreaBadges(display) : void 0;
       const wandRoot = document.createElement("span");
@@ -8248,11 +8714,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         () => void generate(field2)
       );
       fieldLabelRow(inputRoot, wandRoot);
-      if (field2 === "labels") {
-        editor.className = "oc-sdk-input metadata-label-box";
-        inputRoot.append(editor);
-        editor.append(chips, sdkField, choices);
-      }
       inputRoot.append(display);
       const entry = {
         editor,
@@ -8262,9 +8723,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         input,
         control,
         areas,
-        chips,
-        choices,
-        handles: [],
+        selector,
         editing: false,
         pending: false,
         draft: "",
@@ -8341,48 +8800,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       entry.labels = [...current.affectedAreas];
       entry.original = field2 === "goal" ? entry.draft.trim() : JSON.stringify(entry.labels);
       paint(field2);
-      if (field2 === "labels") {
-        paintChips();
-        paintChoices();
-      }
-    }
-    const chipHandles = [];
-    let chipSignature = "";
-    function paintChips() {
-      const entry = fields.get("labels");
-      const labels = entry.editing ? entry.labels : current?.affectedAreas ?? [];
-      const disabled = Boolean(current?.disabled || entry.pending);
-      const signature = JSON.stringify([labels, disabled]);
-      if (signature === chipSignature) return;
-      chipSignature = signature;
-      chipHandles.forEach((handle) => handle.dispose());
-      chipHandles.length = 0;
-      entry.chips.replaceChildren();
-      for (const label of labels) {
-        const target = document.createElement("span");
-        entry.chips.append(target);
-        chipHandles.push(
-          mountButton(target, {
-            label: "",
-            size: "sm",
-            variant: "ghost",
-            disabled,
-            onClick: () => {
-              begin("labels");
-              if (!entry.editing) return;
-              entry.labels = entry.labels.filter((value) => value !== label);
-              paintChips();
-              paintChoices();
-              entry.control.focus();
-            }
-          })
-        );
-        const button2 = target.querySelector("button");
-        button2.setAttribute("aria-label", `Remove ${label}`);
-        chipHandles.push(
-          mountBadge(button2.querySelector("span"), { label: `${label} \xD7`, tone: "neutral" })
-        );
-      }
+      if (field2 === "labels") paintChoices();
     }
     function addLabel(text2) {
       const entry = fields.get("labels");
@@ -8390,47 +8808,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (label && !entry.labels.includes(label)) entry.labels.push(label);
       entry.draft = "";
       entry.input.update({ value: "" });
-      paintChips();
       paintChoices();
       entry.control.focus();
     }
     function paintChoices() {
       const entry = fields.get("labels");
-      entry.handles.forEach((handle) => handle.dispose());
-      entry.handles = [];
-      entry.choices.replaceChildren();
-      entry.choices.hidden = !entry.editing;
-      if (!entry.editing) return;
       const query = entry.draft.trim().toLowerCase();
-      const suggestions = (current?.suggestions ?? []).filter(
-        (label) => !entry.labels.includes(label) && label.includes(query)
-      );
-      for (const label of suggestions) choice(label, label);
-      if (query && !entry.labels.includes(query) && !suggestions.includes(query))
-        choice(`Add \u201C${query}\u201D`, query, true);
-      entry.choices.hidden = !entry.choices.childElementCount;
-      function choice(text2, label, create2 = false) {
-        const target = document.createElement("span");
-        entry.choices.append(target);
-        entry.handles.push(
-          mountButton(target, {
-            label: text2,
-            size: "sm",
-            variant: "ghost",
-            onClick: () => addLabel(label)
-          })
-        );
-        const button2 = target.querySelector("button");
-        button2.classList.replace("oc-sdk-btn", "oc-sdk-option");
-        button2.querySelector("span").classList.add("oc-sdk-option-label");
-        if (create2) button2.classList.add("metadata-create");
-        button2.onpointerenter = button2.onfocus = () => {
-          button2.dataset.active = "true";
-        };
-        button2.onpointerleave = button2.onblur = () => {
-          button2.dataset.active = String(document.activeElement === button2);
-        };
-      }
+      entry.selector.update({
+        selected: entry.editing ? entry.labels : current?.affectedAreas ?? [],
+        available: current?.suggestions ?? [],
+        query: entry.draft,
+        disabled: Boolean(current?.disabled || entry.pending),
+        editing: entry.editing,
+        create: query && !entry.labels.includes(query) && !current?.suggestions.includes(query) ? query : void 0
+      });
     }
     async function save(field2) {
       const entry = fields.get(field2);
@@ -8501,10 +8892,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       entry.control.readOnly = current.readOnly;
       if (field2 === "goal") sizeGoal();
-      else if (!entry.editing) {
-        paintChips();
-        paintChoices();
-      }
+      else if (!entry.editing) paintChoices();
       entry.areas?.update(current.affectedAreas);
       entry.wand.update({
         disabled: current.disabled || !current.canGenerate || entry.pending,
@@ -8537,13 +8925,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       dispose() {
         current = null;
         resize?.disconnect();
-        chipHandles.forEach((handle) => handle.dispose());
         for (const entry of fields.values()) {
           entry.generation++;
-          entry.input.dispose();
+          if (entry.selector) entry.selector.dispose();
+          else entry.input.dispose();
           entry.wand.dispose();
           entry.areas?.dispose();
-          entry.handles.forEach((handle) => handle.dispose());
         }
         fieldsRoot.remove();
       }
@@ -10640,6 +11027,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let settled = false;
     let errorMessage = null;
     let search = "";
+    let labelFilter = { condition: "contains", selected: [] };
     let selectedChange = null;
     let selectedArchived = false;
     let archivedUnavailable = /* @__PURE__ */ new Set();
@@ -10721,6 +11109,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       detailOpening++;
       readGeneration++;
       search = "";
+      labelFilter = { condition: "contains", selected: [] };
       errorMessage = null;
       render();
     }
@@ -10768,6 +11157,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
           const contextChanged = !scope || scope.root !== listing.root || scope.planning !== listing.planning;
           if (contextChanged) {
+            labelFilter = { condition: "contains", selected: [] };
             refreshedAt.clear();
             boardRefreshedAt = null;
           }
@@ -11483,6 +11873,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
         search = value;
         render();
       },
+      filter: (value) => {
+        labelFilter = value;
+        render();
+      },
       collapse: (section, value) => collapse.toggle(section, value),
       project: () => {
         if (!scope) return;
@@ -11669,6 +12063,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
         canArchive: canArchive(),
         archivePending,
         search,
+        labelFilter,
+        filterContext: scope ? JSON.stringify([scope.directory, scope.root, scope.planning]) : null,
         listedCount,
         completedTasks,
         totalTasks,

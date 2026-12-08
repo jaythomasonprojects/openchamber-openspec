@@ -1,0 +1,185 @@
+import { mountButton, mountSelect } from "@openchamber/sdk/ui";
+import { mountLabelSelector } from "./label-selector.js";
+
+export type LabelFilter = {
+  condition: "contains" | "excludes" | "empty" | "nonempty";
+  selected: string[];
+};
+
+export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter) => void) {
+  const boundary = document.createElement("span");
+  boundary.className = "label-filter";
+  root.append(boundary);
+  const triggerRoot = document.createElement("span");
+  const dropdown = document.createElement("div");
+  dropdown.className = "label-filter-dropdown";
+  dropdown.hidden = true;
+  dropdown.setAttribute("role", "region");
+  dropdown.setAttribute("aria-label", "Label filter");
+  const triggerHandle = mountButton(triggerRoot, {
+    label: "Labels",
+    variant: "ghost",
+    size: "sm",
+    onClick: () => {
+      if (dropdown.hidden) {
+        dropdown.hidden = false;
+        trigger.setAttribute("aria-expanded", "true");
+        (unary() ? conditionTrigger : selector.control).focus();
+      } else close(true);
+    },
+  });
+  const trigger = triggerRoot.querySelector("button")!;
+  trigger.setAttribute("aria-label", "Labels");
+  trigger.setAttribute("aria-expanded", "false");
+  boundary.append(triggerRoot, dropdown);
+  const conditionRoot = document.createElement("div");
+  conditionRoot.className = "label-filter-condition";
+  const caption = document.createElement("span");
+  caption.textContent = "Labels";
+  const selectRoot = document.createElement("span");
+  const options = [
+    { id: "contains", label: "Contains" },
+    { id: "excludes", label: "Does not contain" },
+    { id: "empty", label: "Is empty" },
+    { id: "nonempty", label: "Is not empty" },
+  ];
+  const condition = mountSelect(selectRoot, {
+    label: "Label condition",
+    options,
+    value: "contains",
+    onChange: (value) => change({ ...current, condition: value as LabelFilter["condition"] }),
+  });
+  const conditionTrigger = selectRoot.querySelector("button")!;
+  selectRoot.querySelector<HTMLElement>(".oc-sdk-field-label")!.hidden = true;
+  conditionRoot.append(caption, selectRoot);
+  const selectorRoot = document.createElement("div");
+  selectorRoot.className = "metadata-editor";
+  let current: LabelFilter = { condition: "contains", selected: [] };
+  let available: string[] = [];
+  let query = "";
+  let context: string | null = null;
+  const unary = () => current.condition === "empty" || current.condition === "nonempty";
+  const selector = mountLabelSelector(
+    selectorRoot,
+    {
+      query: (value) => {
+        query = value;
+        paintSelector();
+      },
+      select: (label) => {
+        change({ ...current, selected: [...current.selected, label] });
+        query = "";
+        selector.input.update({ value: "" });
+        paintSelector();
+        selector.control.focus();
+      },
+      remove: (label) => {
+        change({ ...current, selected: current.selected.filter((value) => value !== label) });
+        selector.control.focus();
+      },
+    },
+    "Search labels",
+  );
+  const clearRoot = document.createElement("span");
+  const clear = mountButton(clearRoot, {
+    label: "Clear label filter",
+    variant: "ghost",
+    size: "sm",
+    onClick: () => {
+      change({ condition: "contains", selected: [] });
+      selector.control.focus();
+    },
+  });
+  dropdown.append(conditionRoot, selectorRoot, clearRoot);
+  function paintSelector() {
+    selectorRoot.hidden = unary();
+    selector.update({
+      selected: current.selected,
+      available,
+      query,
+      disabled: false,
+      editing: true,
+      emptyMessage: "No matching labels",
+    });
+  }
+  function close(restoreFocus = false) {
+    if (dropdown.hidden) return;
+    if (conditionTrigger.getAttribute("aria-expanded") === "true") conditionTrigger.click();
+    dropdown.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    query = "";
+    selector.input.update({ value: "" });
+    paintSelector();
+    if (restoreFocus) trigger.focus();
+  }
+  const onPointer = (event: PointerEvent) => {
+    // A selected option can be removed during activation. Classify its original event path.
+    if (!event.composedPath().includes(boundary)) close();
+  };
+  const onFocus = (event: FocusEvent) => {
+    if (!event.composedPath().includes(boundary)) close();
+  };
+  const onFocusOut = (event: FocusEvent) => {
+    if (event.relatedTarget instanceof Node && boundary.contains(event.relatedTarget)) return;
+    // Option activation restores input focus synchronously after removing its focused button.
+    queueMicrotask(() => {
+      if (!boundary.contains(document.activeElement)) close();
+    });
+  };
+  const onKey = (event: KeyboardEvent) => {
+    // SDK condition-menu Escape is handled before the event reaches this boundary.
+    if (event.key !== "Escape" || event.defaultPrevented || dropdown.hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    close(true);
+  };
+  boundary.addEventListener("keydown", onKey);
+  boundary.addEventListener("focusout", onFocusOut);
+  selector.editor.addEventListener("pointerdown", (event) => {
+    if (event.button === 0 && (event.target as Element).closest("button")) event.preventDefault();
+  });
+  selector.control.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      const first = selector.editor.querySelector<HTMLButtonElement>(
+        ".metadata-suggestions button",
+      );
+      first?.click();
+    }
+  });
+  document.addEventListener("pointerdown", onPointer, true);
+  document.addEventListener("focusin", onFocus, true);
+  return {
+    close,
+    update(filter: LabelFilter, labels: string[], nextContext: string | null) {
+      if (context !== nextContext) close();
+      context = nextContext;
+      const conditionChanged = current.condition !== filter.condition;
+      current = filter;
+      available = labels;
+      if (conditionChanged) condition.update({ value: current.condition });
+      const suffix = unary()
+        ? `: ${options.find((option) => option.id === current.condition)!.label}`
+        : current.selected.length
+          ? ` (${current.selected.length})`
+          : "";
+      triggerHandle.update({ label: `Labels${suffix}` });
+      trigger.setAttribute(
+        "aria-description",
+        `${options.find((option) => option.id === current.condition)!.label}, ${current.selected.length} labels selected`,
+      );
+      paintSelector();
+    },
+    dispose() {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("focusin", onFocus, true);
+      boundary.removeEventListener("keydown", onKey);
+      boundary.removeEventListener("focusout", onFocusOut);
+      condition.dispose();
+      selector.dispose();
+      clear.dispose();
+      triggerHandle.dispose();
+      boundary.remove();
+    },
+  };
+}
