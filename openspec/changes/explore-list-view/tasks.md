@@ -97,7 +97,7 @@ again.
       `npm run build:status` with
       `node --test --test-name-pattern='status list rows' test/panel.test.mjs`; a release-flag skip
       is not a passing result.
-- [ ] 3.2 In a disposable development installation only, enable the retained status contribution for
+- [x] 3.2 In a disposable development installation only, enable the retained status contribution for
       manual comparison with the accepted list rows. Verify light/dark desktop/phone appearance,
       native gutters and Open without treating its existing tracking as accepted. Keep the release
       checkout's flag false and contribution absent. During feedback, rebuild/deploy before
