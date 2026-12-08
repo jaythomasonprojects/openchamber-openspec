@@ -984,7 +984,33 @@ for (const mode of ["pending", "unsupported", "invalid", "failed"]) {
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "board");
       await panel.getByRole("button", { name: "List", exact: true }).click();
-      if (mode === "pending") await page.evaluate(() => __releaseStorage());
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
+      );
+      if (mode === "pending") {
+        await panel.locator("body").evaluate(() => {
+          window.__presentationReadSettled = new Promise((resolve) => {
+            const receive = (event) => {
+              const message = event.data;
+              if (
+                message?.channel !== "openchamber.sdk" ||
+                message.type !== "result" ||
+                message.payload?.storage !== true ||
+                message.payload.op !== "get" ||
+                message.payload.value !== "board"
+              )
+                return;
+              window.removeEventListener("message", receive);
+              // Paint follows the message's SDK promise chain, not just the host posting its reply.
+              requestAnimationFrame(resolve);
+            };
+            window.addEventListener("message", receive);
+          });
+        });
+        await page.evaluate(() => __releaseStorage());
+        await panel.locator("body").evaluate(() => window.__presentationReadSettled);
+        assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "list");
+      }
       await page.evaluate(() => __theme("light"));
       await panel.locator('.board-shell[data-presentation="list"]').waitFor();
       const requests = await page.evaluate(() =>
@@ -992,6 +1018,10 @@ for (const mode of ["pending", "unsupported", "invalid", "failed"]) {
       );
       assert.ok(requests.every((r) => r.body.scope === "device"));
       if (mode === "unsupported") assert.equal(requests.length, 0);
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
       await page.close();
     });
   });
@@ -1116,6 +1146,60 @@ test("list indicator separates exact task counts from activity and retains repre
       () => __requests.find((r) => r.path === "/archived/documents").body,
     );
     assert.equal(archivedRead.change, "2026-12-01-first-change");
+    await page.close();
+  });
+});
+
+test("list view label capacity stays independent of hidden badges across resizing and presentation switches", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    const names = ["feature", "1.5.0", "panel", "accessibility", "api", "web", "more-labels"];
+    await page.evaluate((names) => __areas("first-change", names), names);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.locator(".area-count:visible").waitFor();
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => r.path.startsWith("/")).length,
+    );
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    for (const width of [1000, 360, 1000, 640, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+      await card.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      const row = card.locator(".affected-areas");
+      const visible = await row.locator(".area-label:visible .oc-sdk-badge").allTextContents();
+      assert.deepEqual(visible, names.slice(0, visible.length));
+      if (width === 1000) {
+        assert.ok(visible.length >= 3, `space for short labels, shown: ${visible.join(", ")}`);
+        const geometry = await row.evaluate((node) => ({
+          width: node.getBoundingClientRect().width,
+          limit: 14 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+        }));
+        assert.ok(geometry.width >= geometry.limit - 1, JSON.stringify(geometry));
+      }
+    }
+    for (const name of ["Board", "List"])
+      await panel.getByRole("button", { name, exact: true }).click();
+    await card.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    assert.ok((await card.locator(".area-label:visible").count()) >= 3);
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+      reads,
+    );
     await page.close();
   });
 });
@@ -1322,10 +1406,25 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
       await card.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
       );
-      assert.equal(
-        await panel.locator("html").evaluate((node) => node.scrollWidth <= node.clientWidth),
-        true,
-      );
+      const overflow = await panel.locator("html").evaluate((node) => ({
+        scroll: node.scrollWidth,
+        width: node.clientWidth,
+        outside: [...document.querySelectorAll("body *")]
+          .flatMap((element) => {
+            const box = element.getBoundingClientRect();
+            return box.width && box.right > innerWidth + 0.5
+              ? [
+                  {
+                    name: element.className?.baseVal ?? element.className,
+                    right: box.right,
+                    width: box.width,
+                  },
+                ]
+              : [];
+          })
+          .slice(0, 12),
+      }));
+      assert.equal(overflow.scroll <= overflow.width, true, JSON.stringify({ size, ...overflow }));
       assert.equal(
         await panel.locator(".board-body").evaluate((node) => node.scrollWidth <= node.clientWidth),
         true,
@@ -1360,6 +1459,161 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
           await panel.getByRole("button", { name: label, exact: true }).isVisible(),
           true,
         );
+    }
+    await page.close();
+  });
+});
+
+test("list indicator session controls preserve neutral name alignment and themed activity outlines", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "List", exact: true }).click();
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
+      );
+      for (const size of [14, 24]) {
+        await page.evaluate((size) => __fontSize(`${size}px`), size);
+        await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+        await page.evaluate(() => __sessions([]));
+        await card.locator('.change-indicator[data-state="idle"]').waitFor();
+        const neutral = await card
+          .locator(".card-main")
+          .evaluate((node) => node.getBoundingClientRect().left);
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate(
+            ([mode, size]) => {
+              __theme(mode);
+              __fontSize(`${size}px`);
+            },
+            [mode, size],
+          );
+          await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+          for (const [activity, outcome, state, token] of [
+            ["running", null, "running", "--oc-success-text"],
+            ["waiting-question", null, "waiting", "--oc-warning-text"],
+            ["idle", "failed", "failed", "--oc-error-text"],
+          ]) {
+            await page.evaluate(
+              ([activity, outcome]) => {
+                const item = __requests.find((r) => r.path === "attach").body;
+                __sessions([
+                  {
+                    id: "working",
+                    title: "Working",
+                    projectId: "origin-project",
+                    directory: "/tmp/fixture-project",
+                    createdAt: 1,
+                    updatedAt: 1,
+                    archivedAt: null,
+                    parentId: null,
+                    worktree: null,
+                    activity,
+                    outcome,
+                    items: [item],
+                  },
+                ]);
+              },
+              [activity, outcome],
+            );
+            await card.locator(`.change-indicator[data-state="${state}"]`).waitFor();
+            const geometry = await card.evaluate((node) => ({
+              name: node.querySelector(".card-main").getBoundingClientRect().left,
+              emptyLabel: getComputedStyle(node.querySelector(".list-session button > span:empty"))
+                .display,
+            }));
+            assert.ok(
+              Math.abs(geometry.name - neutral) < 1,
+              JSON.stringify({ neutral, ...geometry }),
+            );
+            assert.equal(geometry.emptyLabel, "none");
+            const colours = await card.locator(".indicator-outline").evaluate((node, token) => {
+              const probe = document.createElement("span");
+              probe.style.color = `var(${token})`;
+              document.body.append(probe);
+              const result = {
+                actual: getComputedStyle(node).stroke,
+                expected: getComputedStyle(probe).color,
+              };
+              probe.remove();
+              return result;
+            }, token);
+            assert.equal(colours.actual, colours.expected, `${mode} ${state}`);
+          }
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+      await page.close();
+    }
+  });
+});
+
+test("list view archived rows use all available width without reserving actions", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __archived([
+        {
+          id: "2026-12-01-with-labels",
+          goal: null,
+          completedTasks: 1,
+          totalTasks: 2,
+          affectedAreas: ["archived"],
+        },
+        {
+          id: "2026-12-02-no-labels",
+          goal: null,
+          completedTasks: 0,
+          totalTasks: 0,
+          affectedAreas: [],
+        },
+      ]);
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 2", exact: true }).click();
+    for (const width of [1000, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+      for (const [id, selector] of [
+        ["2026-12-01-with-labels", ".affected-areas"],
+        ["2026-12-02-no-labels", ".card-title-row"],
+      ]) {
+        const card = panel.locator(".change-card").filter({ hasText: id });
+        const geometry = await card.evaluate((node, selector) => {
+          const box = node.getBoundingClientRect(),
+            style = getComputedStyle(node);
+          return {
+            contentRight:
+              box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+            rowRight: node.querySelector(selector).getBoundingClientRect().right,
+          };
+        }, selector);
+        assert.ok(
+          Math.abs(geometry.contentRight - geometry.rowRight) < 1,
+          JSON.stringify({ width, id, ...geometry }),
+        );
+        assert.equal(
+          await card.locator(".card-actions:visible,.list-session button:visible").count(),
+          0,
+        );
+      }
     }
     await page.close();
   });
@@ -1437,7 +1691,7 @@ test("list view visual evidence uses retained real controls in light and dark la
           );
           if (process.env.LIST_VIEW_SCREENSHOTS)
             await page.screenshot({
-              path: `/tmp/opencode/list-view-${view.toLowerCase()}-${width}-${mode}.png`,
+              path: `${process.env.LIST_VIEW_SCREENSHOTS === "1" ? "/tmp/opencode/list-view" : process.env.LIST_VIEW_SCREENSHOTS}-${view.toLowerCase()}-${width}-${mode}.png`,
             });
         }
       }

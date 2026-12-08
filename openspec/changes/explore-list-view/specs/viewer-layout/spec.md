@@ -8,8 +8,7 @@ The board's top bar SHALL show the project name control at the left and the acti
 counts at the right. Below them, a search row SHALL hold the search field, filling the remaining
 width, followed by the Board/List presentation toggle and icon buttons with accessible names and
 tooltips `Collapse all` and `Expand all`. The hidden Filter control SHALL not be mounted in 1.3.0.
-The top bar SHALL contain no other controls. An absent-root setup alert MAY precede these rows and
-SHALL direct the user to Settings.
+The top bar SHALL contain no other controls.
 
 #### Scenario: Open the board
 
@@ -30,3 +29,16 @@ SHALL direct the user to Settings.
 - **THEN** its groups wrap without horizontal page overflow
 - **AND** search, the presentation toggle and both collapse controls remain available
 - **AND** native touch targets are not reduced to force a single row
+
+## ADDED Requirements
+
+### Requirement: An absent-root setup alert directs the user to Settings
+
+An absent-root setup alert MAY precede the board's identity and search rows. When shown, the alert
+SHALL direct the user to Settings.
+
+#### Scenario: Show setup guidance before the board rows
+
+- **WHEN** an absent-root setup alert is shown
+- **THEN** it MAY precede the identity and search rows
+- **AND** it directs the user to Settings

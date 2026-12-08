@@ -116,7 +116,7 @@
       }
       [data-presentation="list"] .change-card {
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+        grid-template-columns: auto minmax(0, 1fr) min(14rem, 25%) auto;
         align-items: center;
         column-gap: 8px;
       }
@@ -124,6 +124,16 @@
         display: inline-flex;
         grid-column: 1;
         grid-row: 1;
+      }
+      [data-presentation="list"] .list-indicator {
+        /* Match the SDK small button's horizontal padding and border without adding a control. */
+        padding-inline: calc(10rem / 14 + 1px);
+      }
+      [data-presentation="list"] .change-card.archived {
+        grid-template-columns: auto minmax(0, 1fr) min(14rem, 25%);
+      }
+      [data-presentation="list"] .change-card.archived:not(.has-labels) {
+        grid-template-columns: auto minmax(0, 1fr);
       }
       [data-presentation="list"]
         :is(.card-goal, .progress-label, .card-footer > div, .session-activity) {
@@ -143,6 +153,7 @@
         grid-column: 3;
         grid-row: 1;
         max-width: 14rem;
+        justify-content: flex-end;
       }
       [data-presentation="list"] .card-footer {
         display: contents;
@@ -158,10 +169,14 @@
         [data-presentation="list"] .change-card {
           grid-template-columns: auto minmax(0, 1fr) auto;
         }
+        [data-presentation="list"] .change-card.archived {
+          grid-template-columns: auto minmax(0, 1fr);
+        }
         [data-presentation="list"] .affected-areas {
           grid-column: 2 / -1;
           grid-row: 2;
           max-width: 100%;
+          justify-content: flex-start;
         }
         [data-presentation="list"] .card-actions {
           grid-column: 3;
@@ -287,6 +302,10 @@
         white-space: nowrap;
         overflow-wrap: normal;
         max-width: none;
+      }
+      .area-count {
+        /* Keep clipped accessible text inside its badge's scroll bounds after a resize. */
+        position: relative;
       }
       .area-count-text {
         position: absolute;

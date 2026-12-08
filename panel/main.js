@@ -4489,7 +4489,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const indicatorRoot = document.createElement("span");
         indicatorRoot.className = "list-indicator";
         const sessionRoot = document.createElement("span");
-        sessionRoot.className = "list-session";
+        sessionRoot.className = "list-session icon-control";
         const session = mountButton(sessionRoot, {
           label: "",
           variant: "ghost",
@@ -4551,6 +4551,8 @@ ${GUEST_UI_LOOK_CSS}`;
         cards.set(cardKey, entry);
       }
       entry.current = item;
+      entry.node.classList.toggle("archived", !!item.archived);
+      entry.node.classList.toggle("has-labels", !!item.change.affectedAreas.length);
       entry.activity.update(item.archived ? null : item.activity ?? null);
       const change = item.change;
       const activity = item.archived ? null : item.activity;

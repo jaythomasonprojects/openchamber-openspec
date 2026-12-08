@@ -7,15 +7,15 @@ Base: `33f02df9d3da5053c93360c54660d94ba0433cc4`, branch `feature/explore-list-v
 - Tasks 1.1–2.3 each demonstrated an expected failing regression before implementation at the
   existing fake SDK seam in `test/panel.test.mjs`.
 - `npm run build:panel`, then
-  `node --test --test-name-pattern='list view|list indicator' test/panel.test.mjs`: 15 passed, zero
-  failed or skipped.
-- The affected Board/card/toolbar/release-flag cases together with the list cases: 26 passed, zero
-  failed or skipped.
+  `OPENSPEC_TEST_BROWSER=<engine> node --test --test-name-pattern='list view|list indicator' test/panel.test.mjs`:
+  18 passed per engine in Chromium, Firefox and WebKit, zero failures or skips.
+- The affected Board/card/toolbar/release-flag cases together with the list cases in Chromium: 29
+  passed, zero failures or skips.
 - `npm run typecheck` and `npm run lint`: passed.
 - Prettier check on all changed source, test, HTML and README files: passed.
-- Isolated `openspec validate explore-list-view --strict`: exit 1 for the existing viewer-layout
-  toolbar requirement exceeding 500 characters. No behaviour or toolbar delta was changed to silence
-  that warning; the concurrent filtering toolbar delta still needs intentional reconciliation.
+- Isolated `openspec validate explore-list-view --strict`: passed after separating the optional
+  setup alert into its own requirement without changing behaviour. The concurrent filtering toolbar
+  delta still needs intentional reconciliation.
 - All three bundles rebuilt from source. In this worktree, append `-- --preserve-symlinks` to each
   build script to retain dependency module names when `node_modules` links to the main checkout.
   This avoids unrelated generated path changes; it does not modify dependencies or build scripts.
@@ -30,6 +30,42 @@ Task 2.4 requires real loopback-host review and explicit user acceptance of the 
 indicator before Work Status reuse. Tasks 3.1, 3.2 and the post-acceptance full/browser checks
 remain pending. Work Status remains disabled and absent from the manifest.
 
+The user requested visual changes to the busy row and will supply details. Independent review fixes
+do not establish that the user's separate concern is resolved. Existing real-host screenshots are
+not acceptance of the corrected candidate.
+
+## Independent review fixes
+
+New regressions first reproduced Firefox showing no short labels despite available space, a 28px
+busy-row name shift, and an 8px trailing archived-row gap. The corrected layout uses a bounded label
+track independent of hidden badge contents, native icon-slot handling and matching passive spacing,
+and archived grids without an action column. Computed light/dark running, waiting and failed outline
+colours are checked against their native status tokens.
+
+The pending preference test waits for the actual SDK result and following paint, rather than
+asserting while the read is outstanding. A source mutation removing
+`selection === presentationSelection` made that test fail with `board !== list` (exit 1); the normal
+source passes. The mutant bundle was built from altered in-memory source and restored by rebuilding
+the real source in `finally`. No mutation remains. No additional service reads were introduced.
+
+WebKit verification used locked `mcr.microsoft.com/playwright:v1.63.0-noble`, a disposable checkout
+and dependency copy, isolated HOME/USERPROFILE/XDG directories and no network. Native WebKit lacks
+the required system library on this machine. WebKit exposed an off-screen absolute accessible-label
+caption after resizing; anchoring it to its badge removed the root overflow without hiding content.
+
+Evidence logs:
+
+- `/tmp/opencode/list-review-red-firefox.log`: all three layout regressions fail before the fix.
+- `/tmp/opencode/list-guard-mutant.log`: pending-read guard-removal mutant fails as expected.
+- `/tmp/opencode/list-review-affected-chromium.log`: 29 affected cases pass.
+- `/tmp/opencode/list-review-green-firefox.log`: 18 focused cases pass.
+- `/tmp/opencode/list-review-green-webkit.log`: 18 focused cases pass.
+
+Provisional fake-host review images are
+`/tmp/opencode/list-review-provisional-{list,board}-{1000,360}-{light,dark}.png`. The earlier images
+were preserved. These are for independent re-review only, not final revised visuals or user
+approval. No shared-host deployment was made during these fixes; filtering retains its allocation.
+
 ## Real development host evidence
 
 Board source commit: `622d8762fb11260e676b43623aae19d607d4352f`. The native Extensions UI installed
@@ -38,11 +74,12 @@ Board source commit: `622d8762fb11260e676b43623aae19d607d4352f`. The native Exte
 
 The disposable Compose project and container are both `openspec-list-acceptance`, served only at
 `http://127.0.0.1:57124`. It uses the pinned existing image, verified as OpenChamber 2.7.3 and
-OpenSpec 2.0.0. `/tmp/opencode/list-host-override.yaml` overlays the standard Compose file, mounting
-this worktree read-only at `/extension` and `/tmp/opencode/list-host-workspace` at `/workspace`,
-with new `openspec-list-acceptance_{config,share,state}` volumes. Its environment override contains
-no credentials. The historical stopped review container, standard volumes and `.env` were untouched.
-The disposable host remains running for coordinated reuse.
+OpenSpec 2.0.0. The initial list check used `/tmp/opencode/list-host-override.yaml` over the
+standard Compose file, mounting this worktree read-only at `/extension` and
+`/tmp/opencode/list-host-workspace` at `/workspace`, with new
+`openspec-list-acceptance_{config,share,state}` volumes. Its environment override contains no
+credentials. The historical stopped review container, standard volumes and `.env` were untouched.
+The disposable host was handed off running for coordinated reuse; the lead owns allocation.
 
 Real-host captures use native page/drawer controls and system light/dark modes, with a 1076px
 desktop page frame and a 390px emulated phone drawer. Desktop initially selected Board; the fresh
