@@ -1160,7 +1160,8 @@ test("list indicator separates exact task counts from activity and retains repre
     assert.doesNotMatch(await taskless.locator(".change-indicator").ariaSnapshot(), /0%|0 of 0/);
     assert.equal(await card.locator(".indicator-outline").count(), 0);
     assert.equal(await taskless.locator(".indicator-glyph svg").count(), 0);
-    assert.equal(await taskless.locator(".indicator-track").isVisible(), false);
+    assert.equal(await taskless.locator(".indicator-track").isVisible(), true);
+    assert.match(await taskless.locator(".change-indicator").ariaSnapshot(), /No tasks/);
     assert.equal(await card.locator(".indicator-arc").getAttribute("stroke-dasharray"), "50 100");
     await card.getByRole("button", { name: "Apply", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
@@ -1683,6 +1684,115 @@ test("list indicator session controls preserve neutral name alignment and themed
               return result;
             }, token);
             assert.equal(colours.actual, colours.expected, `${mode} ${state}`);
+            if (state === "failed") {
+              const square = await card.locator(".indicator-glyph path").evaluate((path) => {
+                const box = path.getBBox();
+                return {
+                  filled: getComputedStyle(path).fill !== "none",
+                  square: box.width > 0 && Math.abs(box.width - box.height) < 0.01,
+                  perimeter: Math.abs(path.getTotalLength() - 4 * box.width) < 0.01,
+                  centred: box.x + box.width / 2 === 12 && box.y + box.height / 2 === 12,
+                };
+              });
+              assert.deepEqual(square, {
+                filled: true,
+                square: true,
+                perimeter: true,
+                centred: true,
+              });
+            }
+          }
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+      await page.close();
+    }
+  });
+});
+
+test("list indicator taskless activity retains a neutral empty track without inventing progress", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "List", exact: true }).click();
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      await page.evaluate(() => __stage("first-change", "planning"));
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.locator(".indicator-progress[hidden]").waitFor({ state: "attached" });
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
+      );
+      for (const mode of ["light", "dark"]) {
+        await page.evaluate((mode) => __theme(mode), mode);
+        await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+        for (const [activity, outcome, state] of [
+          ["idle", "completed", "idle"],
+          ["waiting-question", null, "waiting"],
+          ["idle", "failed", "failed"],
+        ]) {
+          await page.evaluate(
+            ([activity, outcome]) => {
+              const item = __requests.find((r) => r.path === "attach").body;
+              __sessions([
+                {
+                  id: "taskless",
+                  title: "Taskless activity",
+                  projectId: "origin-project",
+                  directory: "/tmp/fixture-project",
+                  createdAt: 1,
+                  updatedAt: 1,
+                  archivedAt: null,
+                  parentId: null,
+                  worktree: null,
+                  activity,
+                  outcome,
+                  items: [item],
+                },
+              ]);
+            },
+            [activity, outcome],
+          );
+          const indicator = card.locator(`.change-indicator[data-state="${state}"]`);
+          await indicator.waitFor();
+          assert.equal(await indicator.locator(".indicator-track").isVisible(), true);
+          assert.equal(await indicator.locator(".indicator-arc").isVisible(), false);
+          assert.equal(await indicator.getByRole("progressbar").count(), 0);
+          assert.equal(
+            await indicator.locator(".indicator-glyph svg").count(),
+            state === "idle" ? 0 : 1,
+          );
+          assert.match(await indicator.ariaSnapshot(), /No tasks/);
+          assert.doesNotMatch(await indicator.ariaSnapshot(), /0%|0 of 0/);
+          assert.equal(await indicator.locator(".indicator-outline").count(), 0);
+          const geometry = await indicator.evaluate((node) => {
+            const circle = node.getBoundingClientRect();
+            const glyph = node.querySelector(".indicator-glyph").getBoundingClientRect();
+            const probe = document.createElement("span");
+            probe.style.color = "var(--oc-border)";
+            node.append(probe);
+            const neutral = getComputedStyle(probe).color;
+            probe.remove();
+            return {
+              dx: (glyph.left + glyph.right - circle.left - circle.right) / 2,
+              dy: (glyph.top + glyph.bottom - circle.top - circle.bottom) / 2,
+              track: getComputedStyle(node.querySelector(".indicator-track")).stroke,
+              neutral,
+            };
+          });
+          assert.equal(geometry.track, geometry.neutral);
+          assert.ok(Math.abs(geometry.dx) < 0.1 && Math.abs(geometry.dy) < 0.1);
+          if (process.env.LIST_VIEW_SCREENSHOTS) {
+            await card.screenshot({
+              path: `${process.env.LIST_VIEW_SCREENSHOTS}-taskless-${state}-${hasTouch ? "coarse" : "fine"}-${mode}.png`,
+              animations: "disabled",
+            });
           }
         }
       }
@@ -1716,7 +1826,7 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
           __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
         );
       });
-      for (const width of [1000, 640, 360, 320]) {
+      for (const width of [1000, 640, 390, 360, 320]) {
         await page.setViewportSize({ width, height: 800 });
         await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
         for (const mode of ["light", "dark"]) {
@@ -1784,6 +1894,10 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
               titleCentre: (title.top + title.bottom) / 2,
               indicatorCentre: (indicator.top + indicator.bottom) / 2,
               actionCentre: (actions.top + actions.bottom) / 2,
+              titleInset: title.left - rowBox.left,
+              trailing: rowBox.right - actions.right,
+              rowHeight: rowBox.height,
+              gap: parseFloat(getComputedStyle(row).columnGap),
             };
           });
           for (const baseline of [neutral, normal]) {
@@ -1801,12 +1915,20 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
           assert.equal(waiting.size, "sm");
           assert.equal(waiting.glyph, waiting.warning);
           assert.ok(
-            Math.abs(waiting.inset - (width <= 640 ? 12 : 24)) < 1,
+            Math.abs(waiting.inset - (width <= 640 ? (hasTouch ? 15 : 9) : hasTouch ? 21 : 15)) < 1,
             JSON.stringify(waiting),
           );
           assert.ok(Math.abs(waiting.titleCentre - waiting.indicatorCentre) < 1);
           assert.ok(Math.abs(waiting.titleCentre - waiting.actionCentre) < 1);
-          assert.ok(Math.abs(waiting.width - 50) < 1);
+          assert.ok(Math.abs(waiting.width - (hasTouch ? 44 : 32)) < 1);
+          assert.ok(
+            Math.abs(
+              waiting.titleInset - (width <= 640 ? (hasTouch ? 55 : 43) : hasTouch ? 65 : 53),
+            ) < 1,
+          );
+          assert.ok(Math.abs(waiting.trailing - (width <= 640 ? 7 : 13)) < 1);
+          assert.equal(waiting.gap, width <= 640 ? 4 : 8);
+          assert.equal(waiting.rowHeight, hasTouch ? 70 : 54);
           assert.ok(waiting.height >= (hasTouch ? 44 : 28));
           assert.ok(waiting.width >= (hasTouch ? 44 : 28));
           assert.equal(await session.getAttribute("aria-description"), "1 of 2 tasks complete");
@@ -1893,8 +2015,12 @@ test("list view archived rows use all available width without reserving actions"
           Math.abs(geometry.contentRight - geometry.rowRight) < 1,
           JSON.stringify({ width, id, ...geometry }),
         );
-        assert.equal(geometry.paddingRight, 12, JSON.stringify({ width, id, ...geometry }));
-        assert.equal(geometry.paddingLeft, width <= 640 ? 0 : 12);
+        assert.equal(
+          geometry.paddingRight,
+          width <= 640 ? 6 : 12,
+          JSON.stringify({ width, id, ...geometry }),
+        );
+        assert.equal(geometry.paddingLeft, width <= 640 ? 6 : 12);
         assert.equal(
           await card.locator(".card-actions:visible,.list-session button:visible").count(),
           0,
@@ -7218,6 +7344,19 @@ test("status list rows share computed activity colours and retain long accessibl
               return result;
             }, token);
             assert.equal(colours[0], colours[1]);
+            if (state === "failed") {
+              assert.equal(
+                await indicator.locator(".indicator-glyph path").evaluate((path) => {
+                  const box = path.getBBox();
+                  return (
+                    getComputedStyle(path).fill !== "none" &&
+                    box.width === box.height &&
+                    Math.abs(path.getTotalLength() - 4 * box.width) < 0.01
+                  );
+                }),
+                true,
+              );
+            }
           }
           assert.equal(
             await retained.evaluate((node) => node.isConnected && document.activeElement === node),
@@ -7303,8 +7442,46 @@ test("status list rows offer only scoped Open and omit taskless arcs and invente
       if (count) await row.getByRole("progressbar", { name: count }).waitFor();
       else {
         assert.equal(await row.locator(".indicator-arc").isVisible(), false);
+        assert.equal(await row.locator(".indicator-track").isVisible(), true);
+        assert.match(await row.locator(".change-indicator").ariaSnapshot(), /No tasks/);
         assert.equal(await row.locator(".indicator-glyph svg").count(), 0);
         assert.doesNotMatch(await row.ariaSnapshot(), /0 of 0|0%/);
+        for (const [activity, outcome, state] of [
+          ["waiting-question", null, "waiting"],
+          ["idle", "failed", "failed"],
+          ["idle", null, "idle"],
+        ]) {
+          await page.evaluate(
+            ([activity, outcome]) =>
+              __sessions([
+                {
+                  id: "fixture-session",
+                  title: "Fixture",
+                  projectId: "origin-project",
+                  directory,
+                  parentId: null,
+                  createdAt: 1,
+                  updatedAt: 1,
+                  archivedAt: null,
+                  worktree: { name: "first-change", directory, branch: "first-change" },
+                  activity,
+                  outcome,
+                  items: [],
+                },
+              ]),
+            [activity, outcome],
+          );
+          const indicator = row.locator(`.change-indicator[data-state="${state}"]`);
+          await indicator.waitFor();
+          assert.equal(await indicator.locator(".indicator-track").isVisible(), true);
+          assert.equal(await indicator.locator(".indicator-arc").isVisible(), false);
+          assert.equal(await indicator.getByRole("progressbar").count(), 0);
+          assert.match(await indicator.ariaSnapshot(), /No tasks/);
+          assert.equal(
+            await indicator.locator(".indicator-glyph svg").count(),
+            state === "idle" ? 0 : 1,
+          );
+        }
       }
       assert.deepEqual(
         await row

@@ -250,8 +250,15 @@
         grid-row: 1;
       }
       [data-presentation="list"] .list-indicator {
-        /* Match the SDK small button's horizontal padding and border without adding a control. */
-        padding-inline: calc(10rem / 14 + 1px);
+        box-sizing: border-box;
+        width: calc(32rem / 14);
+        height: 2rem;
+        align-items: center;
+        justify-content: center;
+      }
+      [data-presentation="list"] .list-session .oc-sdk-btn {
+        padding: 0;
+        width: calc(32rem / 14);
       }
       [data-presentation="list"] .change-card.archived {
         grid-template-columns: auto minmax(0, 1fr) min(14rem, 25%);
@@ -292,11 +299,11 @@
       @media (max-width: 640px) {
         [data-presentation="list"] .change-card {
           grid-template-columns: auto minmax(0, 1fr) auto;
-          padding-inline: 0;
+          padding-inline: calc(6rem / 14);
+          column-gap: calc(4rem / 14);
         }
         [data-presentation="list"] .change-card.archived {
           grid-template-columns: auto minmax(0, 1fr);
-          padding-right: 12px;
         }
         [data-presentation="list"] .affected-areas {
           display: none;
@@ -778,6 +785,10 @@
         color: var(--primary-text, var(--oc-primary-text, inherit));
       }
       @media (pointer: coarse) {
+        [data-presentation="list"] .list-indicator {
+          min-width: 44px;
+          min-height: 44px;
+        }
         .document-tab-panel {
           min-height: calc(100% - max(48px, 40rem / 14) - 8px);
         }

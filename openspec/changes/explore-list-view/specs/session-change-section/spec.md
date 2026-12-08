@@ -15,15 +15,16 @@ with ellipsis, and one compact ghost icon button named `Open` at the right.
 
 There SHALL be no row expansion, stage dot, stage workflow, goal, labels or hidden detail strip. The
 indicator SHALL use the shared static task arc and centre glyph, without a separate activity/status
-outline. Only the glyph SHALL carry activity colour: green play, yellow pause or red alert for
-running, waiting or failed activity; idle and unknown SHALL leave the centre empty. There SHALL be
-no separate task-caption line, percentage line or linear progress bar.
+outline. Only the glyph SHALL carry activity colour: green play, yellow pause or red filled square
+stop for running, waiting or failed activity; idle and unknown SHALL leave the centre empty. There
+SHALL be no separate task-caption line, percentage line or linear progress bar.
 
 Exact `C of T tasks complete` counts and activity state SHALL remain available accessibly and in
-enabled tooltips. With zero tasks, there SHALL be no task arc, track or invented task percentage;
-the indicator slot, accessible activity state, name and Open SHALL remain. Progress SHALL appear as
-soon as scoped counts show at least one task. Stale counts SHALL remain explicitly marked
-`Last known`, including without a separate progress caption, and SHALL NOT enable Open.
+enabled tooltips. With zero tasks, a neutral empty task track and accessible `No tasks` SHALL
+remain, without a task arc, progressbar or invented task percentage; the indicator slot, accessible
+activity state, name and Open SHALL remain. Progress SHALL appear as soon as scoped counts show at
+least one task. Stale counts SHALL remain explicitly marked `Last known`, including without a
+separate progress caption, and SHALL NOT enable Open.
 
 #### Scenario: Complete change
 
@@ -34,8 +35,8 @@ soon as scoped counts show at least one task. Stale counts SHALL remain explicit
 #### Scenario: Tasks added to a taskless change
 
 - **WHEN** a tracked change has zero tasks
-- **THEN** only its activity slot, name and Open are shown, without a task arc, track, caption,
-  percentage or linear bar
+- **THEN** its neutral empty task track, activity slot, name and Open are shown, without a task arc,
+  progressbar, caption, percentage or linear bar, and its accessible state includes `No tasks`
 - **AND** the slot shows only a coloured glyph for activity, or an empty centre when idle
 - **WHEN** a subsequent scoped read reports at least one task
 - **THEN** its task arc appears with accessible completed and total counts

@@ -43,7 +43,7 @@ export function mountChangeIndicator(parent: HTMLElement) {
     svg.append(node);
     return node;
   };
-  const track = circle("indicator-track", 10);
+  circle("indicator-track", 10);
   const arc = circle("indicator-arc", 10);
   arc.setAttribute("pathLength", "100");
   const progress = document.createElement("span");
@@ -60,9 +60,9 @@ export function mountChangeIndicator(parent: HTMLElement) {
     update(state: State) {
       const taskLabel = state.totalTasks
         ? `${state.completedTasks} of ${state.totalTasks} tasks complete`
-        : "";
+        : "No tasks";
       progress.hidden = !state.totalTasks;
-      track.style.display = arc.style.display = state.totalTasks ? "" : "none";
+      arc.style.display = state.totalTasks ? "" : "none";
       progress.setAttribute("aria-label", taskLabel);
       progress.setAttribute("aria-valuenow", String(state.completedTasks));
       progress.setAttribute("aria-valuemax", String(state.totalTasks));
@@ -76,7 +76,10 @@ export function mountChangeIndicator(parent: HTMLElement) {
         if (state.activity !== "idle" && state.activity !== "unknown")
           glyph.append(createIcon(state.activity));
       }
-      glyph.setAttribute("aria-label", state.activityLabel);
+      glyph.setAttribute(
+        "aria-label",
+        state.totalTasks ? state.activityLabel : `${taskLabel}. ${state.activityLabel}`,
+      );
       tooltip(element, [taskLabel, state.activityLabel].filter(Boolean).join(". "));
     },
     dispose() {

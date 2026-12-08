@@ -17,6 +17,11 @@ focus and no-extra-read regressions. Earlier `verification.md` entries describe 
 candidate. Task 2.4 records this approval and checks actual-host conformance before Work Status
 reuse, without claiming physical-device acceptance or requesting the same design approval again.
 
+The current-source refinement based on `93789c2` is approved, including the user's requested red
+filled square stop instead of an alert triangle. Tasks 2.1, 2.3, 2.4, 3.1, 3.2 and 4.1–4.2 are
+reopened only for affected runtime/proof. Earlier verification remains historical and is superseded
+for taskless tracks, slot geometry and failure shape. No new task, test file or feature is added.
+
 ## 1. Presentation choice
 
 - [x] 1.1 Put the native icon-only exclusive Board/List group in the heading at every width. Keep
@@ -44,12 +49,13 @@ reuse, without claiming physical-device acceptance or requesting the same design
 
 - [x] 2.1 Revise the shared static progress/activity indicator. At the fake SDK host seam,
       demonstrate the regression and implement removal of the separate activity/status outline, with
-      activity colour only on green play, yellow pause or red alert glyphs and an empty idle/unknown
-      centre. Pin independent task progress, zero tasks without arc/track/percentage, and the
-      aligned empty taskless idle slot. Retain exact accessible counts, activity priority,
-      representative-session navigation, omitted goals/separate progress blocks, goal search, exact
-      archived identity, read-only navigation and no extra reads. Verify after `npm run build:panel`
-      with `node --test --test-name-pattern='list indicator|list view' test/panel.test.mjs`.
+      activity colour only on green play, yellow pause or red filled square stop glyphs and an empty
+      idle/unknown centre. Pin independent task progress, zero tasks with a neutral empty track and
+      accessible No tasks but no arc/progressbar/percentage, and aligned taskless slots. Retain
+      exact accessible counts, activity priority, representative-session navigation, omitted
+      goals/separate progress blocks, goal search, exact archived identity, read-only navigation and
+      no extra reads. Verify after `npm run build:panel` with
+      `node --test --test-name-pattern='list indicator|list view' test/panel.test.mjs`.
 - [x] 2.2 Revise responsive labels and workflows. At the same fake SDK host seam, demonstrate the
       regression and implement single-line reference-scale rows, names using remaining space with
       ellipsis, and bounded label measurement with progressive passive `+N` overflow above 640px
@@ -61,9 +67,10 @@ reuse, without claiming physical-device acceptance or requesting the same design
       unchanged and update the Board tour's narrow-list labels/More trade-off. Verify focused
       `list view` cases after rebuilding, without submitting a real session or worktree.
 - [x] 2.3 Revise compact geometry while preserving accessible retained interaction. At the fake SDK
-      host seam, demonstrate the regression and implement the 12px compact indicator inset reduction
-      at or below 640px without changing the panel gutter, native button padding or reference
-      50×44px touch target. Pin active/passive alignment for taskless, idle and waiting/busy rows,
+      host seam, demonstrate the regression and implement the approved 32-reference-unit local
+      icon-only List slots with native 44×44px coarse minima and user font scaling. Use equal 6-unit
+      phone horizontal padding and 4-unit gaps, retaining roomy 12px padding/8px gaps. Pin trailing
+      action/archived gutters and active/passive alignment for taskless, idle and waiting/busy rows,
       including long names, and single-line reference-scale phone rows. Retain full accessible
       names, counts/state with tooltips disabled, mounted controls/focus and presentation-switch
       focus transfer. Keep 320px/enlarged-text no-overflow, toolbar wrapping and primary destination
@@ -110,7 +117,7 @@ reuse, without claiming physical-device acceptance or requesting the same design
       omit Work Status, the README does not advertise it as available, and no CLI, permissions,
       tracking semantics or unrelated files changed. Record commands and results; do not bump a
       version, tag, push or publish a release as part of this task.
-- [x] 4.2 Run the existing panel, integration and document suites in Chromium, Firefox and WebKit
+- [ ] 4.2 Run the existing panel, integration and document suites in Chromium, Firefox and WebKit
       after the required builds and browser installation. Use `OPENSPEC_TEST_BROWSER` and the
       existing test files, with no new coverage seam; follow AGENTS.md for platform constraints and
       disposable CLI homes. Confirm the focused list and non-skipped status presentation cases

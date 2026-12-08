@@ -33,13 +33,15 @@ Target 1.5.0. Roadmap: https://github.com/jaythomasonprojects/openchamber-opensp
   Apply and its split-destination control directly available. Roomy desktop retains More and its
   accepted appearance; secondary workflows remain in Change. Card content and controls stay
   unchanged.
-- Reduce the compact indicator inset by 12px without shrinking the native 50×44px touch target. Keep
-  accessible names, retained focus and enlarged-text safety rather than forcing compactness by
-  clipping or reducing targets.
+- Use a locally icon-sized native session control and matching passive slot: 32 reference units on
+  fine pointers and at least 44×44px on coarse pointers. Compact rows retain equal 6-unit horizontal
+  padding and 4-unit gaps; roomy rows retain their existing 12px padding and 8px gaps. Keep
+  accessible names, retained focus, user font scaling and enlarged-text safety.
 - Keep one static task-progress arc; remove the separate activity/status outline. Only the centre
-  glyph carries activity colour: green play, yellow pause or red alert for running, waiting or
-  failed activity, with an empty centre when idle. Preserve the board's existing activity priority
-  and session-opening action. Taskless changes have no task-progress arc or invented percentage.
+  glyph carries activity colour: green play, yellow pause or red filled square stop for running,
+  waiting or failed activity, with an empty centre when idle. Preserve the board's existing activity
+  priority and session-opening action. Taskless changes show a neutral empty task track and
+  accessible `No tasks`, without a task-progress arc, progressbar or invented percentage.
 - Reuse the indicator and compact visual treatment in the retained Work Status rows, with Open
   rather than workflow controls. Do not enable the section, change its membership/tracking rules,
   add labels or fetch extra metadata. `improve-change-tracking` remains separate work targeted at
@@ -48,6 +50,9 @@ Target 1.5.0. Roadmap: https://github.com/jaythomasonprojects/openchamber-opensp
   `approve-implement`, saying "I think that will do for now." Verify the implemented candidate
   against that design in light/dark desktop/phone layouts before Work Status reuse. This approval
   does not establish physical-device coverage.
+- The user approved the current-source row-spacing candidate based on `93789c2`, with one
+  substitution: "the error icon, I want that to be a square stop, not an alert icon." This approval
+  covers the bounded spacing, neutral taskless track and square-stop refinement, not other features.
 
 ## Capabilities
 

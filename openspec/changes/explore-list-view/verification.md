@@ -1,5 +1,89 @@
 # Verification
 
+## Approved postlanding row-spacing refinement
+
+Base: `93789c2a20eb76806212c1e7c56d98065182bd6d`, branch `feature/refine-list-row-spacing`. The user
+approved the current-source spacing prototype, requesting only that the error icon be "a square
+stop, not an alert icon". This section supersedes earlier taskless-hidden-track, 50px slot and
+asymmetric phone-gutter evidence below. The heading, filtering, labels, primary actions,
+state/loading rules and release availability are unchanged.
+
+The local List adaptation uses the existing native ghost button with 32-reference-unit icon-only
+width, the native 44px coarse minimum and a matching passive slot. Phone cards have equal 6-unit
+horizontal padding and 4-unit gaps; desktop retains its 12px padding and 8px gaps. The shared
+indicator retains a neutral empty task track and accessible `No tasks` without an arc, visible
+progressbar or percentage when taskless. Its existing shared icon mapping draws a filled square for
+failed activity. Idle centres stay empty; waiting/running retain pause/play and native colours. Work
+Status inherits the shared visual without a row-layout change.
+
+Evidence directory: `/tmp/opencode/row-spacing-refinement/`. The four selected existing cases fail
+against the exact current-base bundles for the expected hidden taskless tracks, triangle shape and
+50px allocation (`red.log`). The shape regression checks fill, square bounds, perimeter and centre,
+not an exact path string. The first green run finds one superseded archived-padding assertion, which
+is updated to the approved equal phone padding rather than weakened (`green-chromium.log`). The
+affected List/filter/non-skipped status set then passes 34/34 without skips
+(`green-chromium-final.log`). Additional assertions cover taskless waiting/failed/idle activity in
+both surfaces, with no invented progress.
+
+Fresh actual-host screenshots are `actual-{1400,390,360}-{light,dark}-{host,frame,taskless}.png`.
+`actual-host-evidence.json` records served hashes and row/target measurements for all six layouts.
+These use the installed candidate, existing fixture data and real native SDK controls, not the
+prototype images. At the host's 16px phone root, equal trailing gutters measure 7.84375px, titles
+align at 56.40625px, rows remain 70px and all primary/destination targets remain at least 44×44px.
+The 14px fake-host geometry checks retain the approved 55px coarse-phone / 53px fine-desktop title
+insets and 7px phone trailing gutter. Fake-host waiting screenshots and the fresh
+`fake-current-source-taskless-{idle,waiting,failed}-{fine,coarse}-{light,dark}.png` crops establish
+the exact activity glyphs without manufacturing real busy sessions.
+
+The loopback-only `openspec-list-acceptance` host is rebound read-only to this worktree using
+`host-override.yaml`, retaining its original three named volumes and workspace. Reinstall,
+Disable/Enable and Enabled confirmation are recorded in `host-install.log`. The six normal-host
+checks pass (`host-proof-current.log`). Earlier harness attempts encounter the host's persistent
+network connection and a desktop-only Settings selector on phones; readiness is corrected to the
+actual visible host controls, with no runtime change or bypass.
+
+A separate disposable extension copy at `/workspace/.row-spacing-status-acceptance` enables only
+retained Work Status for its presentation check. `status-host-proof.log` and `list-live-proof.json`
+record passing actual light/dark desktop/phone checks, native gutters, Open navigation to the
+existing linked change, retained 1-of-2 counts and a browser-local held-read `Last known` check. It
+uses the single existing empty session and does not retarget its link. Taskless and failed Work
+Status states are fake-host coverage, not actual-host busy-state or tracking acceptance.
+
+`npm run check` passes lint, formatting, type checking, all tests and builds: 455 tests, 403 passed,
+52 expected skips and zero failures (`check.log`). The final canonical affected set passes 34/34
+without skips in Chromium, Firefox and locked Playwright 1.63.0 Docker WebKit
+(`canonical-focused-{chromium,firefox,webkit}.log`), including the four retained Work Status
+presentation cases. The final status assertions cover taskless waiting/failed/idle and the filled
+square, without enabling the release feature. No test file, helper, dependency or protocol is added.
+
+After the full check, all three bundles are rebuilt with each script's `-- --preserve-symlinks`.
+Canonical SHA-256 values are:
+
+- Panel: `be1a08a5236345f4e53a96e6229f200297de9dfc8f35cc91eaaa5166361b896d`
+- Status: `bd3c762142266db380d3749c140191ce2e89796a3c2e4ed18a6999b9402a28aa`
+- Service: `b253efe6026d07e2013d136f351efb7f457bcc0dd539a95df8cfb46056e00ac4`
+
+Service is byte-identical to the base. `host-restore-normal.log` and `host-final-restored.log`
+record reinstalling `/extension`, Disable/Enable and the final served panel hash.
+`host-final-state.json` confirms Work Status false, absent contribution/frame, the single original
+idle session with its exact original link, no messages and zero tokens/cost. Both fixture trees
+retain their recorded file hashes (`fixtures-preserved.json`). The host remains loopback-only, on
+this worktree's read-only mount with its original volumes, available for independent review.
+
+The first WebKit full matrix completes with 334 tests: 282 passed, 50 expected skips and two
+failures (`matrix-webkit.log`). Both failures are the existing local/shared integration cases timing
+out at `test/integration.test.mjs:372`, waiting for a Goal edit. An integration-only retry repeats
+the same two failures (`webkit-integration-retry.log`). An immutable archive of the exact `93789c2`
+base, rebuilt against the same locked dependencies and CLI in the same container, also fails both
+cases at the same line (`webkit-integration-base.log`). This establishes the failure in the base
+under this environment, not its root cause. No Goal editor, integration test or service fix is
+included in this refinement. The affected WebKit set and document cases pass; the full WebKit matrix
+is not claimed as passing. Task 4.2 remains open pending the lead's decision about this existing
+failure and the full Firefox outcome.
+
+Physical devices, external-device access, real prompts/busy activity, session creation and SDK
+worktree launches are not covered or authorised. No push, tag, release, sync or archive occurs.
+
 ## Review polish after 07766a0
 
 The accepted combined candidate's records below retain their original hashes and evidence paths.

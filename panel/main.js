@@ -3904,7 +3904,7 @@ ${GUEST_UI_LOOK_CSS}`;
     wand: "m4 20 12-12 4 4L8 24M14 2v4M2 10h4M19 2v4M20 6h4",
     running: "m8 4 12 8-12 8z",
     waiting: "M8 4v16M16 4v16",
-    failed: "m12 3 10 18H2zM12 9v5M12 17v1",
+    failed: "M4 4h16v16H4z",
     idle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
     github: "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4"
@@ -3918,6 +3918,10 @@ ${GUEST_UI_LOOK_CSS}`;
     svg2.setAttribute("stroke-width", "1.8");
     svg2.setAttribute("stroke-linecap", "round");
     svg2.setAttribute("stroke-linejoin", "round");
+    if (name === "failed") {
+      svg2.setAttribute("fill", "currentColor");
+      svg2.setAttribute("stroke", "none");
+    }
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", paths[name]);
     svg2.append(path);
@@ -4727,7 +4731,7 @@ ${GUEST_UI_LOOK_CSS}`;
       svg2.append(node);
       return node;
     };
-    const track = circle("indicator-track", 10);
+    circle("indicator-track", 10);
     const arc = circle("indicator-arc", 10);
     arc.setAttribute("pathLength", "100");
     const progress = document.createElement("span");
@@ -4742,9 +4746,9 @@ ${GUEST_UI_LOOK_CSS}`;
     return {
       element,
       update(state) {
-        const taskLabel = state.totalTasks ? `${state.completedTasks} of ${state.totalTasks} tasks complete` : "";
+        const taskLabel = state.totalTasks ? `${state.completedTasks} of ${state.totalTasks} tasks complete` : "No tasks";
         progress.hidden = !state.totalTasks;
-        track.style.display = arc.style.display = state.totalTasks ? "" : "none";
+        arc.style.display = state.totalTasks ? "" : "none";
         progress.setAttribute("aria-label", taskLabel);
         progress.setAttribute("aria-valuenow", String(state.completedTasks));
         progress.setAttribute("aria-valuemax", String(state.totalTasks));
@@ -4758,7 +4762,10 @@ ${GUEST_UI_LOOK_CSS}`;
           if (state.activity !== "idle" && state.activity !== "unknown")
             glyph.append(createIcon(state.activity));
         }
-        glyph.setAttribute("aria-label", state.activityLabel);
+        glyph.setAttribute(
+          "aria-label",
+          state.totalTasks ? state.activityLabel : `${taskLabel}. ${state.activityLabel}`
+        );
         tooltip(element, [taskLabel, state.activityLabel].filter(Boolean).join(". "));
       },
       dispose() {

@@ -109,11 +109,11 @@ Activating the name SHALL open the corresponding Change view.
 
 ### Requirement: Circular task progress remains separate from session activity
 
-The indicator SHALL use a static arc for completed tasks as a proportion of total tasks, independent
-of a centre activity glyph, with no separate activity/status outline. Only the glyph SHALL carry
-activity colour: green play for running, yellow pause for waiting and red alert for failed. Idle or
-unknown activity SHALL leave the centre empty. Activity SHALL NOT imply task completion. Taskless
-changes SHALL show no task arc, track or invented percentage.
+The indicator SHALL keep a static task-proportion arc independent of its centre glyph, without a
+separate activity outline. Only the glyph SHALL carry activity colour: green play for running,
+yellow pause for waiting and a red filled square stop for failed. Idle or unknown SHALL leave the
+centre empty. Taskless changes SHALL retain a neutral empty task track and accessible `No tasks`,
+without an arc, progressbar or invented percentage. Activity SHALL NOT imply task completion.
 
 #### Scenario: Running partially complete change
 
@@ -125,18 +125,21 @@ changes SHALL show no task arc, track or invented percentage.
 
 - **WHEN** an ordinarily completed session becomes idle
 - **THEN** its centre becomes empty, without an activity/status outline
-- **AND** red alert remains reserved for the existing failed outcome
+- **AND** red filled square stop remains reserved for the existing failed outcome
 
 #### Scenario: Change without tasks
 
 - **WHEN** a waiting change has no tasks
-- **THEN** its indicator shows a yellow pause glyph without a task arc, track or activity outline
+- **THEN** its indicator shows a yellow pause glyph inside the neutral empty task track, without a
+  task arc, progressbar or separate activity outline
 - **AND** it does not describe the absence of tasks as 0% task completion
 
 #### Scenario: Idle taskless change
 
 - **WHEN** a taskless change has no current activity
-- **THEN** its indicator slot remains aligned with other rows without a visible arc or glyph
+- **THEN** its neutral empty task track remains aligned with other rows without a visible arc or
+  glyph
+- **AND** its accessible state includes `No tasks`
 - **AND** its accessible state does not invent task progress or failed activity
 
 ### Requirement: List activity preserves existing session navigation
@@ -220,7 +223,10 @@ shared controls or transfer focus to their visible equivalent, without activatin
 #### Scenario: Compact indicator spacing preserves native targets
 
 - **WHEN** List is shown at or below 640px panel width at reference touch text scale
-- **THEN** the row inset before the indicator is 12px less than in roomy List
-- **AND** the native session-button target remains 50×44px without reducing its padding or the panel
-  gutter
+- **THEN** the row retains equal 6-reference-unit horizontal padding and 4-unit gaps, including
+  archived rows, while roomy List retains its existing 12px padding and 8px gaps
+- **AND** the locally icon-sized native session button and passive slot use 32 reference units on
+  fine pointers and at least 44×44px on coarse pointers, preserving user font scaling and panel
+  gutters
+- **AND** primary controls retain native target sizes and a visible trailing gutter
 - **AND** matching passive slots keep taskless, idle and busy names aligned

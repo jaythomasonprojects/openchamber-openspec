@@ -93,11 +93,14 @@ This changes layout, never the selected presentation. Roomy desktop keeps More a
 appearance. Preserve stage/profile-aware primary actions, including Apply and its native
 split-destination control on phones.
 
-Remove 12px of compact row inset before the indicator, not native button padding or the panel
-gutter. The approved reference layout places the indicator canvas at 28px rather than the roomy 40px
-inset. Retain the native 50×44px touch target at reference scale, and an equally sized passive slot,
-so taskless, idle and busy rows keep aligned names. These canvas coordinates describe the prototype;
-they do not require hard-coded absolute positioning or custom SDK button dimensions.
+Use the existing native small ghost session button with a local icon-only List adaptation, not its
+text-label padding: a 32-reference-unit horizontal slot on fine pointers, retaining the native
+44×44px coarse minimum and a matching passive slot. Keep the 28-reference-unit indicator canvas and
+user font scaling. At or below 640px, use equal 6-unit horizontal card padding and 4-unit gaps,
+including archived rows; above it retain the existing 12px padding and 8px gaps. At 14px root scale
+the title inset is 55px on coarse phones and 53px on fine desktop, and the phone trailing
+action/text gutter is 7px including the border. Do not alter primary targets, row heights or panel
+gutters.
 
 Single-line rows are the reference-scale target, including phone layouts. Preserve the existing
 320px/enlarged-text no-overflow and action-reachability guarantees: allow exceptional action-group
@@ -120,15 +123,16 @@ Use a small panel-local indicator helper for the static SVG, progress accessibil
 activity glyph. Follow the existing shared icon helper's style ownership pattern rather than adding
 a dependency or stylesheet framework. Keep the neutral task arc and track, but remove the separate
 activity/status outline. Only the centre glyph carries activity colour through the native success,
-warning and error tokens: green play, yellow pause or red alert. Idle and unknown have an empty
-centre, not a neutral status ring. There is no rotation or pulse animation.
+warning and error tokens: green play, yellow pause or red filled square stop. Idle and unknown have
+an empty centre, not a neutral status ring. There is no rotation or pulse animation.
 
 Task proportion and activity are separate inputs. Use `activity.ts`'s existing classification,
 representative session and urgency ordering; do not create another observer or reinterpret idle as
 failed. With tasks, expose completed and total counts independently of activity. Without tasks, omit
-the arc, track and task percentage while keeping the indicator slot and accessible activity state;
-an idle taskless row can therefore have no visible mark. Archived rows are static and neutral, with
-no session action.
+the arc, progressbar and task percentage while retaining the neutral empty task track, accessible
+`No tasks` and activity state; an idle taskless row has an empty centre. The track is task
+structure, not a separate activity outline. Archived rows are static and neutral, with no session
+action.
 
 On the board, mount the active indicator in a native small ghost session button and preserve its
 session-opening callback. Without a qualifying session, use a non-actionable indicator rather than a
@@ -147,6 +151,11 @@ that will do for now." Task 2.4 verifies actual-host conformance to that approve
 Work Status reuse, rather than requesting the same design decision again. A mismatch needs
 correction or a genuine new decision. Prototype screenshots and emulation are not physical-device
 acceptance.
+
+The postlanding current-source spacing prototype based on `93789c2` is approved for implementation,
+with the user's requested square-stop substitution instead of the alert triangle. This supersedes
+the earlier taskless-hidden-track and 50px session-slot decisions. The shared icon mapping owns the
+filled square; Work Status inherits that glyph and track without changing its row layout.
 
 ### Restyle retained Work Status without taking on tracking
 
