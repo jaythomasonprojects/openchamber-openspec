@@ -10,20 +10,27 @@ During visual feedback rounds, build and deploy for manual review first. Defer r
 checks until that round is approved. Pin the approved breakpoint, inset reduction and preserved
 native targets, not incidental indicator pixels.
 
-The disposable v2 prototype is approved as a direction only. Tasks 1.1 and 1.2 retain their
-completed presentation/preference proof. Tasks 2.1–2.3 are reopened only for changed indicator,
-responsive-label and geometry behaviour; retain their unaffected navigation, accessibility, focus
-and no-extra-read regressions. `verification.md` records the earlier implementation, not proof of
-this revised candidate. Task 2.4 remains pending and blocks Work Status reuse; prototype review does
-not establish implementation visual acceptance or physical-device coverage.
+The user approved the compact v2 rows and heading/icons design for implementation
+(`approve-implement`, "I think that will do for now."). Task 1.1 is reopened for the toolbar
+revision; 1.2's preference proof remains complete. Tasks 2.1–2.3 retain unaffected navigation,
+accessibility, focus and no-extra-read regressions. Earlier `verification.md` entries describe the
+earlier candidate. Task 2.4 records this approval and checks actual-host conformance before Work
+Status reuse, without claiming physical-device acceptance or requesting the same design approval
+again.
 
 ## 1. Presentation choice
 
-- [x] 1.1 Add Board/List toolbar controls and a presentation over the existing keyed board entries.
-      At the fake SDK host seam, pin desktop, phone, tablet and absent-report defaults, keyboard
-      selection, a narrow desktop retaining Board, and resize/theme/keyboard updates not switching
-      presentation. Pin unchanged search, collapse state, section counts and request counts when
-      toggling. Implement the one-time default without another read path. Verify with
+- [x] 1.1 Put the native icon-only exclusive Board/List group in the heading at every width. Keep
+      search followed by a `.board-label-filter` integration position and paired native icon-only
+      momentary Collapse/Expand controls inline at reference scale. Do not mount a disconnected
+      filter or duplicate filtering logic; combined integration wires its existing real component.
+      At the fake SDK host seam, first demonstrate the revised placement regression, then implement
+      joined groups, compact `Search` placeholder with accessible `Search changes`, long identity
+      truncation, retained focus and 44px coarse targets at 320/360/640/roomy widths and enlarged
+      text. At the fake SDK host seam, pin desktop, phone, tablet and absent-report defaults,
+      keyboard selection, a narrow desktop retaining Board, and resize/theme/keyboard updates not
+      switching presentation. Pin unchanged search, collapse state, section counts and request
+      counts when toggling. Implement the one-time default without another read path. Verify with
       `npm run build:panel` followed by
       `node --test --test-name-pattern='list view' test/panel.test.mjs`.
 - [x] 1.2 Add the explicit device-local preference. At the same fake SDK host seam, extend existing
@@ -36,7 +43,7 @@ not establish implementation visual acceptance or physical-device coverage.
 
 ## 2. Compact board rows and indicator
 
-- [ ] 2.1 Revise the shared static progress/activity indicator. At the fake SDK host seam,
+- [x] 2.1 Revise the shared static progress/activity indicator. At the fake SDK host seam,
       demonstrate the regression and implement removal of the separate activity/status outline, with
       activity colour only on green play, yellow pause or red alert glyphs and an empty idle/unknown
       centre. Pin independent task progress, zero tasks without arc/track/percentage, and the
@@ -44,7 +51,7 @@ not establish implementation visual acceptance or physical-device coverage.
       representative-session navigation, omitted goals/separate progress blocks, goal search, exact
       archived identity, read-only navigation and no extra reads. Verify after `npm run build:panel`
       with `node --test --test-name-pattern='list indicator|list view' test/panel.test.mjs`.
-- [ ] 2.2 Revise responsive labels and workflows. At the same fake SDK host seam, demonstrate the
+- [x] 2.2 Revise responsive labels and workflows. At the same fake SDK host seam, demonstrate the
       regression and implement single-line reference-scale rows, names using remaining space with
       ellipsis, and bounded label measurement with progressive passive `+N` overflow above 640px
       panel width. Pin the boundary: at 640px and below hide the entire label group and More, not
@@ -54,7 +61,7 @@ not establish implementation visual acceptance or physical-device coverage.
       actions, archived rows without actions, and secondary workflows in Change. Keep cards
       unchanged and update the Board tour's narrow-list labels/More trade-off. Verify focused
       `list view` cases after rebuilding, without submitting a real session or worktree.
-- [ ] 2.3 Revise compact geometry while preserving accessible retained interaction. At the fake SDK
+- [x] 2.3 Revise compact geometry while preserving accessible retained interaction. At the fake SDK
       host seam, demonstrate the regression and implement the 12px compact indicator inset reduction
       at or below 640px without changing the panel gutter, native button padding or reference
       50×44px touch target. Pin active/passive alignment for taskless, idle and waiting/busy rows,
@@ -64,26 +71,28 @@ not establish implementation visual acceptance or physical-device coverage.
       reachability, with exceptional action wrapping rather than clipping or second-row labels.
       Synchronise viewport checks with iframe resize and reveal retained views for theme assertions.
       Verify focused `list view|list indicator` cases after rebuilding.
-- [ ] 2.4 Build and update/restart the extension in the loopback development host using AGENTS.md.
-      Obtain manual review of the newly implemented candidate against the approved v2 direction:
-      real board/list toggle, single-line compact rows, label/More boundary, preserved Apply split
-      control, reduced inset and arc-with-coloured-glyph indicator in light/dark desktop/phone
-      layouts, including taskless, long-name and busy rows. During feedback, rebuild/deploy before
-      rerunning tests. Record implementation acceptance and any unavailable physical-device coverage
-      separately; prototype approval alone does not complete this task. Stop to revise a rejected
-      direction and do not copy an unaccepted indicator into Work Status. Ask before any check
-      creates real sessions or worktrees.
+- [x] 2.4 Build and update/restart the extension in the loopback development host using AGENTS.md.
+      Record the user's approve-implement decision and verify the implemented candidate against the
+      approved v2 rows and heading/icons direction: real board/list toggle, single-line compact
+      rows, label/More boundary, preserved Apply split control, reduced inset and
+      arc-with-coloured-glyph indicator in light/dark desktop/phone layouts, including taskless,
+      long-name and busy rows. During feedback, rebuild/deploy before rerunning tests. Verify
+      Enabled and served bundle hashes, record actual-host conformance, fake-host exact busy-state
+      evidence and unavailable physical-device coverage separately. No redundant design-approval
+      round is required, but this task is incomplete without implemented conformance evidence. Stop
+      on a materially different design decision. No real busy session, Send or SDK worktree launch
+      is authorised.
 
 ## 3. Retained Work Status presentation
 
-- [ ] 3.1 After task 2.4 accepts the implemented list candidate, reuse its arc-and-coloured-glyph
-      indicator and single-line compact treatment in Work Status without changing tracking or
-      release availability. Do not add an activity/status outline or import board-button insets over
-      host gutters. At the existing fake SDK host's `?status` frame, add non-skipped
-      `status list rows` presentation cases for taskless/taskful rows, activity, exact accessible
-      counts, visible `Last known` with disabled Open during pending/failed reads, native geometry,
-      long names, auto-height, retained focus and no extra metadata reads. Update relevant old
-      linear-progress assertions without taking on the separate tracking redesign. Keep the
+- [x] 3.1 After task 2.4 records approval and verifies the implemented list candidate, reuse its
+      arc-and-coloured-glyph indicator and single-line compact treatment in Work Status without
+      changing tracking or release availability. Do not add an activity/status outline or import
+      board-button insets over host gutters. At the existing fake SDK host's `?status` frame, add
+      non-skipped `status list rows` presentation cases for taskless/taskful rows, activity, exact
+      accessible counts, visible `Last known` with disabled Open during pending/failed reads, native
+      geometry, long names, auto-height, retained focus and no extra metadata reads. Update relevant
+      old linear-progress assertions without taking on the separate tracking redesign. Keep the
       indicator informational and preserve Open. Verify after `npm run build:panel` and
       `npm run build:status` with
       `node --test --test-name-pattern='status list rows' test/panel.test.mjs`; a release-flag skip
@@ -97,12 +106,12 @@ not establish implementation visual acceptance or physical-device coverage.
 
 ## 4. Integration and release readiness
 
-- [ ] 4.1 After visual acceptance, run `npm run check` and confirm the rebuilt tracked panel and
+- [x] 4.1 After visual acceptance, run `npm run check` and confirm the rebuilt tracked panel and
       status bundles contain the accepted presentation. Verify the release flag and manifest still
       omit Work Status, the README does not advertise it as available, and no CLI, permissions,
       tracking semantics or unrelated files changed. Record commands and results; do not bump a
       version, tag, push or publish a release as part of this task.
-- [ ] 4.2 Run the existing panel, integration and document suites in Chromium, Firefox and WebKit
+- [x] 4.2 Run the existing panel, integration and document suites in Chromium, Firefox and WebKit
       after the required builds and browser installation. Use `OPENSPEC_TEST_BROWSER` and the
       existing test files, with no new coverage seam; follow AGENTS.md for platform constraints and
       disposable CLI homes. Confirm the focused list and non-skipped status presentation cases

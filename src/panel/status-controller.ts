@@ -1,5 +1,4 @@
 import type { GuestSessionsSnapshot, HostClient } from "@openchamber/sdk";
-import { mountProgress } from "@openchamber/sdk/ui";
 import {
   createClient,
   ServiceRequestError,
@@ -12,7 +11,7 @@ import { contextKey, inferredTracking } from "./tracked-change.js";
 import { createStatusCache, type DisplayRow } from "./status-cache.js";
 import { activityState } from "./activity.js";
 import { tooltip, setTooltips } from "./tooltips.js";
-import { createIcon } from "./button-icon.js";
+import { mountChangeIndicator } from "./change-indicator.js";
 import { createNotifier, mountIconButton } from "./presentation.js";
 import { PANEL_ID } from "./panel-id.js";
 
@@ -154,29 +153,27 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     line.className = "status-row";
     const activity = document.createElement("span");
     activity.className = "status-activity";
-    activity.setAttribute("role", "img");
+    const indicator = mountChangeIndicator(activity);
     const name = document.createElement("span");
     name.className = "status-name";
     name.textContent = id;
-    line.append(activity, name);
+    const lastKnown = document.createElement("span");
+    lastKnown.className = "status-stale";
+    lastKnown.textContent = "Last known";
+    lastKnown.hidden = true;
+    line.append(activity, name, lastKnown);
     const open = icon(line, "Open", "open", () => void openBoard({ action: "change", change: id }));
     open.node.setAttribute("aria-description", id);
     tooltip(open.node, `Open ${id}`);
-    const progressRoot = document.createElement("div");
-    progressRoot.className = "status-progress";
-    const progress = mountProgress(progressRoot, { value: 0, label: "0 of 0 tasks complete" });
-    element.append(line, progressRoot);
+    element.append(line);
     return {
       element,
       update(row: Row) {
         const live = ready && row.live;
         element.dataset.stale = String(!live);
         open.handle.update({ disabled: !live });
-        progressRoot.hidden = row.totalTasks === 0;
-        progress.update({
-          value: row.totalTasks ? Math.round((100 * row.completedTasks) / row.totalTasks) : 0,
-          label: `${live ? "" : "Last known: "}${row.completedTasks} of ${row.totalTasks} tasks complete`,
-        });
+        lastKnown.hidden = live;
+        indicator.element.setAttribute("aria-description", live ? "" : "Last known task counts");
         const captured = scope;
         const session =
           captured &&
@@ -193,20 +190,20 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         const state = session
           ? (activityState(session) ?? (session.activity === "idle" ? "idle" : "unknown"))
           : "unknown";
-        if (activity.dataset.state !== state) {
-          activity.dataset.state = state;
-          activity.replaceChildren(createIcon(state === "unknown" ? "idle" : state));
-        }
         const label =
           state === "unknown"
             ? "Session activity unavailable"
             : state[0]!.toUpperCase() + state.slice(1);
-        activity.setAttribute("aria-label", label);
-        tooltip(activity, label);
+        indicator.update({
+          completedTasks: row.completedTasks,
+          totalTasks: row.totalTasks,
+          activity: state,
+          activityLabel: label,
+        });
       },
       dispose() {
         open.handle.dispose();
-        progress.dispose();
+        indicator.dispose();
         element.remove();
       },
     };

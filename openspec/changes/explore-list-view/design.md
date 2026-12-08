@@ -54,10 +54,27 @@ phones and desktops overwrite each other. Device storage is already present, so 
 
 ### Change presentation without duplicating board machinery
 
-Extend board state with the presentation and add native small icon buttons for Board and List,
-grouped as a presentation choice with accessible names and `aria-pressed`. Reuse the existing
-toolbar, icons/theme helpers and disposal pattern. Do not use document tabs for a presentation
-choice or replace the search shell on selection.
+Use native icon-only Board/List buttons joined in one exclusive group at the heading's right, at all
+widths. Retain accessible names, tooltips and exactly one `aria-pressed` choice. Project identity
+truncates before displacing this group; compact counts occupy the following heading line. The SDK's
+tabs rebuild their children on updates and expose document-tab semantics, so retained native buttons
+with a small semantic wrapper are the simpler fit.
+
+Keep search, the icon-only label-filter position and paired momentary Collapse/Expand actions in one
+row at reference scale down to 320px, retaining native 44px coarse-pointer targets. Use native
+outline buttons joined by their adjoining corners, not a custom control skin. Only Board/List has
+pressed state. Search uses `Search` below the 640px breakpoint and `Search changes` above it,
+retaining `Search changes` as its accessible name. Native inputs scroll typed text internally.
+Enlarged text can wrap action groups when necessary for reachability, not shrink targets or clip
+controls.
+
+The list branch provides `.board-label-filter` between search and `.heading-actions`, unmounted as a
+control while filtering is unavailable. The filtering branch owns the real filter component and its
+state. Combined integration mounts its native icon trigger/count badge here, keeping matching,
+choices, count and focus semantics and no-extra-operation guarantees unchanged. Do not ship the
+prototype's disconnected filter button, duplicate filtering logic or add a panel/service protocol.
+The combined viewer-layout delta must retain this heading placement and admit the real filter; the
+lead reconciles the overlapping toolbar replacement rather than dropping either feature.
 
 Keep keyed entries and their existing title, badge and workflow handles. Prefer a presentation class
 and a one-column stage layout over separately mounted card/list trees. List layout hides the goal
@@ -124,20 +141,21 @@ compact row treatment without adopting board metadata, workflow state or callbac
 row component with many surface flags is not required.
 
 The circular indicator is a deliberate, small custom visual because the SDK offers no equivalent,
-not a workaround for broken upstream behaviour. The approved disposable v2 prototype selects the
-arc-and-glyph direction and compact layout, not acceptance of the current runtime. Review the
-implemented candidate's size and contrast in light/dark desktop/phone layouts before Work Status
-reuse. If it fails review, stop and revise the affected plan rather than silently substituting a
-different design. Prototype screenshots and geometry checks are not physical-device acceptance.
+not a workaround for broken upstream behaviour. The user approved implementation of the compact v2
+rows and `/tmp/opencode/list-heading-icons-review.html` with `approve-implement`, saying "I think
+that will do for now." Task 2.4 verifies actual-host conformance to that approved direction before
+Work Status reuse, rather than requesting the same design decision again. A mismatch needs
+correction or a genuine new decision. Prototype screenshots and emulation are not physical-device
+acceptance.
 
 ### Restyle retained Work Status without taking on tracking
 
-After task 2.4 accepts the implemented list candidate, replace the retained Work Status
-linear-progress mount with the same arc-and-coloured-glyph indicator and compact single-line
-treatment, keeping the existing activity source, Open callback, keyed rows and listing-only counts.
-It remains informational at the left; Open is the existing navigation action at the right. Do not
-add a session-opening button to this surface or import the board's indicator-button inset into Work
-Status's host-owned gutters.
+After task 2.4 records approval and verifies the implemented list candidate, replace the retained
+Work Status linear-progress mount with the same arc-and-coloured-glyph indicator and compact
+single-line treatment, keeping the existing activity source, Open callback, keyed rows and
+listing-only counts. It remains informational at the left; Open is the existing navigation action at
+the right. Do not add a session-opening button to this surface or import the board's
+indicator-button inset into Work Status's host-owned gutters.
 
 Keep the stale-count rules: cached counts never authorise Open, and pending/failed reads show a
 small visible `Last known` annotation rather than losing that disclosure with the old caption. Keep

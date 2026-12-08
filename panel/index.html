@@ -49,6 +49,21 @@
         min-width: 0;
         gap: 8px;
       }
+      .board-header .heading {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        column-gap: 12px;
+        row-gap: 0;
+      }
+      .heading h1 > span:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .heading h1 > span:last-child {
+        flex: none;
+      }
       .heading > *,
       .detail-title-row > * {
         min-height: 28px;
@@ -90,8 +105,8 @@
       }
       .board-search {
         display: block;
-        flex: 1 1 10rem;
-        min-width: min(100%, 10rem);
+        flex: 1 1 8rem;
+        min-width: min(100%, 8rem);
       }
       .board-search .oc-sdk-search {
         width: 100%;
@@ -99,7 +114,47 @@
       .presentation-choice {
         display: inline-flex;
         flex: none;
-        gap: 4px;
+      }
+      .toolbar {
+        gap: 8px;
+      }
+      .board-label-filter {
+        display: inline-flex;
+        flex: none;
+      }
+      .board-label-filter:empty {
+        display: none;
+      }
+      .toolbar-button-group {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        flex: none;
+        gap: 0;
+      }
+      .toolbar-button-group > span {
+        display: inline-flex;
+      }
+      .toolbar-button-group > span:first-child > button {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+      .toolbar-button-group > span:last-child > button {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+      }
+      @media (max-width: 640px) {
+        .board-header .heading {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .heading .presentation-choice {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .heading .board-tally-group {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
       }
       .presentation-choice button[aria-pressed="true"] {
         background: var(--oc-selection);
@@ -168,15 +223,13 @@
       @media (max-width: 640px) {
         [data-presentation="list"] .change-card {
           grid-template-columns: auto minmax(0, 1fr) auto;
+          padding-inline: 0;
         }
         [data-presentation="list"] .change-card.archived {
           grid-template-columns: auto minmax(0, 1fr);
         }
         [data-presentation="list"] .affected-areas {
-          grid-column: 2 / -1;
-          grid-row: 2;
-          max-width: 100%;
-          justify-content: flex-start;
+          display: none;
         }
         [data-presentation="list"] .card-actions {
           grid-column: 3;

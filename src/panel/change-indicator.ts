@@ -16,10 +16,6 @@ export function mountChangeIndicator(parent: HTMLElement) {
     styles.textContent = `
       .change-indicator { display: inline-flex; position: relative; width: 2rem; height: 2rem; flex: none; align-items: center; justify-content: center; color: var(--oc-muted); }
       .change-indicator > svg { width: 100%; height: 100%; overflow: visible; }
-      .indicator-outline { stroke: var(--oc-border); }
-      .change-indicator[data-state="running"] .indicator-outline { stroke: var(--oc-success-text); }
-      .change-indicator[data-state="waiting"] .indicator-outline { stroke: var(--oc-warning-text); }
-      .change-indicator[data-state="failed"] .indicator-outline { stroke: var(--oc-error-text); }
       .indicator-track { stroke: var(--oc-border); }
       .indicator-arc { stroke: var(--oc-fg); transform: rotate(-90deg); transform-origin: center; }
       .indicator-glyph { position: absolute; width: .75rem; height: .75rem; }
@@ -47,7 +43,6 @@ export function mountChangeIndicator(parent: HTMLElement) {
     svg.append(node);
     return node;
   };
-  circle("indicator-outline", 14);
   const track = circle("indicator-track", 10);
   const arc = circle("indicator-arc", 10);
   arc.setAttribute("pathLength", "100");

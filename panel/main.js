@@ -3921,13 +3921,6 @@ ${GUEST_UI_LOOK_CSS}`;
     return { ...layout, notices, properties, toolbar, panel, alignDocument };
   }
 
-  // src/release-features.json
-  var release_features_default = {
-    boardFiltering: false,
-    projectAuthoring: false,
-    workStatus: false
-  };
-
   // src/panel/worktree.ts
   async function ready(read, subscribe) {
     const initial = await read();
@@ -4234,10 +4227,6 @@ ${GUEST_UI_LOOK_CSS}`;
       styles.textContent = `
       .change-indicator { display: inline-flex; position: relative; width: 2rem; height: 2rem; flex: none; align-items: center; justify-content: center; color: var(--oc-muted); }
       .change-indicator > svg { width: 100%; height: 100%; overflow: visible; }
-      .indicator-outline { stroke: var(--oc-border); }
-      .change-indicator[data-state="running"] .indicator-outline { stroke: var(--oc-success-text); }
-      .change-indicator[data-state="waiting"] .indicator-outline { stroke: var(--oc-warning-text); }
-      .change-indicator[data-state="failed"] .indicator-outline { stroke: var(--oc-error-text); }
       .indicator-track { stroke: var(--oc-border); }
       .indicator-arc { stroke: var(--oc-fg); transform: rotate(-90deg); transform-origin: center; }
       .indicator-glyph { position: absolute; width: .75rem; height: .75rem; }
@@ -4265,7 +4254,6 @@ ${GUEST_UI_LOOK_CSS}`;
       svg2.append(node);
       return node;
     };
-    circle("indicator-outline", 14);
     const track = circle("indicator-track", 10);
     const arc = circle("indicator-arc", 10);
     arc.setAttribute("pathLength", "100");
@@ -4325,7 +4313,9 @@ ${GUEST_UI_LOOK_CSS}`;
     );
     project.append(projectName, projectRoot);
     const headingActions = document.createElement("div");
-    headingActions.className = "heading-actions";
+    headingActions.className = "heading-actions toolbar-button-group";
+    headingActions.setAttribute("role", "group");
+    headingActions.setAttribute("aria-label", "Section actions");
     const newChangeRoot = document.createElement("span");
     const newChange = mountButton(newChangeRoot, {
       label: "New change",
@@ -4349,14 +4339,21 @@ ${GUEST_UI_LOOK_CSS}`;
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
     const presentations = document.createElement("span");
-    presentations.className = "presentation-choice";
+    presentations.className = "presentation-choice toolbar-button-group";
     presentations.setAttribute("role", "group");
     presentations.setAttribute("aria-label", "Change presentation");
     const presentationControls = ["board", "list"].map((value) => {
       const target = document.createElement("span");
       presentations.append(target);
       const label = value === "board" ? "Board" : "List";
-      const handle = mountIconButton(target, value, label, () => callbacks.presentation(value));
+      const handle = mountButton(target, {
+        label: "",
+        variant: "outline",
+        onClick: () => callbacks.presentation(value)
+      });
+      addButtonIcon(target, value);
+      target.querySelector("button").setAttribute("aria-label", label);
+      tooltip(target.querySelector("button"), label);
       return { value, handle, button: target.querySelector("button") };
     });
     const tally = document.createElement("span");
@@ -4386,26 +4383,16 @@ ${GUEST_UI_LOOK_CSS}`;
     addButtonIcon(settingsRoot, "settings");
     settingsRoot.querySelector("button").setAttribute("aria-label", "Settings");
     tooltip(settingsRoot.querySelector("button"), "Settings");
-    const controls = [
-      "Collapse all",
-      "Expand all",
-      ...release_features_default.boardFiltering ? ["Filter"] : []
-    ].map((label, index) => {
+    const controls = ["Collapse all", "Expand all"].map((label, index) => {
       const target = document.createElement("span");
       const handle = mountButton(target, {
         label: "",
-        variant: "ghost",
-        size: "sm",
-        onClick: () => {
-          if (index !== 2) callbacks.collapse?.(void 0, index === 0);
-        }
+        variant: "outline",
+        onClick: () => callbacks.collapse?.(void 0, index === 0)
       });
-      addButtonIcon(target, ["collapse", "expand", "filter"][index]);
+      addButtonIcon(target, ["collapse", "expand"][index]);
       target.querySelector("button").setAttribute("aria-label", label);
-      tooltip(
-        target.querySelector("button"),
-        label === "Filter" ? "Filter (coming in a later change)" : label
-      );
+      tooltip(target.querySelector("button"), label);
       headingActions.append(target);
       return handle;
     });
@@ -4417,7 +4404,7 @@ ${GUEST_UI_LOOK_CSS}`;
     let searchValue = "";
     const search = mountSearchField(searchRoot, {
       value: "",
-      placeholder: "Search changes",
+      placeholder: innerWidth <= 640 ? "Search" : "Search changes",
       label: "Search changes",
       onChange: (value) => {
         searchValue = value;
@@ -4425,8 +4412,10 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     });
     tallyGroup.append(tally);
-    heading.append(project, tallyGroup);
-    toolbar.append(searchRoot, presentations, headingActions);
+    heading.append(project, tallyGroup, presentations);
+    const labelFilterRoot = document.createElement("span");
+    labelFilterRoot.className = "board-label-filter";
+    toolbar.append(searchRoot, labelFilterRoot, headingActions);
     const notices = document.createElement("div");
     const setupNotice = mountAlert(notices);
     header.append(notices, heading, toolbar);
@@ -4470,7 +4459,13 @@ ${GUEST_UI_LOOK_CSS}`;
       if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
       candidate.closest(".change-card")?.querySelector(".card-main")?.focus();
     };
-    const resized = () => restoreVisibleFocus();
+    const resized = () => {
+      search.update({
+        value: searchValue,
+        placeholder: innerWidth <= 640 ? "Search" : "Search changes"
+      });
+      restoreVisibleFocus();
+    };
     main.addEventListener("focusin", rememberFocus);
     main.addEventListener("focusout", forgetFocus);
     window.addEventListener("resize", resized);
@@ -9693,6 +9688,13 @@ Compare implementation with its planning artefacts and report gaps. Do not archi
 
 Check archival prerequisites, including verification and spec synchronisation; do not assume prior verification.`;
   }
+
+  // src/release-features.json
+  var release_features_default = {
+    boardFiltering: false,
+    projectAuthoring: false,
+    workStatus: false
+  };
 
   // src/panel/project-view.ts
   function mountProjectView(root2, client, resources, callbacks) {

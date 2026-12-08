@@ -7,7 +7,6 @@ import { addButtonIcon } from "./button-icon.js";
 import { mountAreaBadges } from "./area-badges.js";
 import { mountLayout } from "./layout.js";
 import { tooltip } from "./tooltips.js";
-import releaseFeatures from "../release-features.json";
 import type { CollapseState } from "./collapse.js";
 import type { PrimaryIntent } from "./primary-action.js";
 import { mountActivity, type Activity } from "./activity.js";
@@ -75,7 +74,9 @@ export function mountBoardView(
   );
   project.append(projectName, projectRoot);
   const headingActions = document.createElement("div");
-  headingActions.className = "heading-actions";
+  headingActions.className = "heading-actions toolbar-button-group";
+  headingActions.setAttribute("role", "group");
+  headingActions.setAttribute("aria-label", "Section actions");
   const newChangeRoot = document.createElement("span");
   const newChange = mountButton(newChangeRoot, {
     label: "New change",
@@ -99,14 +100,21 @@ export function mountBoardView(
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
   const presentations = document.createElement("span");
-  presentations.className = "presentation-choice";
+  presentations.className = "presentation-choice toolbar-button-group";
   presentations.setAttribute("role", "group");
   presentations.setAttribute("aria-label", "Change presentation");
   const presentationControls = (["board", "list"] as const).map((value) => {
     const target = document.createElement("span");
     presentations.append(target);
     const label = value === "board" ? "Board" : "List";
-    const handle = mountIconButton(target, value, label, () => callbacks.presentation(value));
+    const handle = mountButton(target, {
+      label: "",
+      variant: "outline",
+      onClick: () => callbacks.presentation(value),
+    });
+    addButtonIcon(target, value);
+    target.querySelector("button")!.setAttribute("aria-label", label);
+    tooltip(target.querySelector("button")!, label);
     return { value, handle, button: target.querySelector("button")! };
   });
   const tally = document.createElement("span");
@@ -136,26 +144,16 @@ export function mountBoardView(
   addButtonIcon(settingsRoot, "settings");
   settingsRoot.querySelector("button")!.setAttribute("aria-label", "Settings");
   tooltip(settingsRoot.querySelector("button")!, "Settings");
-  const controls = [
-    "Collapse all",
-    "Expand all",
-    ...(releaseFeatures.boardFiltering ? ["Filter"] : []),
-  ].map((label, index) => {
+  const controls = ["Collapse all", "Expand all"].map((label, index) => {
     const target = document.createElement("span");
     const handle = mountButton(target, {
       label: "",
-      variant: "ghost",
-      size: "sm",
-      onClick: () => {
-        if (index !== 2) callbacks.collapse?.(undefined, index === 0);
-      },
+      variant: "outline",
+      onClick: () => callbacks.collapse?.(undefined, index === 0),
     });
-    addButtonIcon(target, (["collapse", "expand", "filter"] as const)[index]!);
+    addButtonIcon(target, (["collapse", "expand"] as const)[index]!);
     target.querySelector("button")!.setAttribute("aria-label", label);
-    tooltip(
-      target.querySelector("button")!,
-      label === "Filter" ? "Filter (coming in a later change)" : label,
-    );
+    tooltip(target.querySelector("button")!, label);
     headingActions.append(target);
     return handle;
   });
@@ -167,7 +165,7 @@ export function mountBoardView(
   let searchValue = "";
   const search = mountSearchField(searchRoot, {
     value: "",
-    placeholder: "Search changes",
+    placeholder: innerWidth <= 640 ? "Search" : "Search changes",
     label: "Search changes",
     onChange: (value) => {
       searchValue = value;
@@ -175,8 +173,10 @@ export function mountBoardView(
     },
   });
   tallyGroup.append(tally);
-  heading.append(project, tallyGroup);
-  toolbar.append(searchRoot, presentations, headingActions);
+  heading.append(project, tallyGroup, presentations);
+  const labelFilterRoot = document.createElement("span");
+  labelFilterRoot.className = "board-label-filter";
+  toolbar.append(searchRoot, labelFilterRoot, headingActions);
   const notices = document.createElement("div");
   const setupNotice = mountAlert(notices);
   header.append(notices, heading, toolbar);
@@ -243,7 +243,13 @@ export function mountBoardView(
     if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
     candidate.closest(".change-card")?.querySelector<HTMLButtonElement>(".card-main")?.focus();
   };
-  const resized = () => restoreVisibleFocus();
+  const resized = () => {
+    search.update({
+      value: searchValue,
+      placeholder: innerWidth <= 640 ? "Search" : "Search changes",
+    });
+    restoreVisibleFocus();
+  };
   main.addEventListener("focusin", rememberFocus);
   main.addEventListener("focusout", forgetFocus);
   window.addEventListener("resize", resized);

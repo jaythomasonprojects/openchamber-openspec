@@ -49,11 +49,6 @@
       .status-icon .oc-sdk-btn:hover:not(:disabled) {
         color: var(--oc-fg);
       }
-      .status-activity svg {
-        width: 13px;
-        height: 13px;
-        flex: none;
-      }
       p {
         margin: 6px 0;
       }
@@ -86,24 +81,15 @@
       .status-activity {
         display: inline-flex;
         flex: none;
-        width: 13px;
+      }
+      .status-row .indicator-glyph {
+        width: calc(13rem / 14);
+        height: calc(13rem / 14);
+      }
+      .status-stale {
+        flex: none;
         color: var(--oc-muted);
-      }
-      .status-activity[data-state="running"] {
-        color: var(--oc-success-text);
-      }
-      .status-activity[data-state="waiting"] {
-        color: var(--oc-warning-text);
-      }
-      .status-activity[data-state="failed"] {
-        color: var(--oc-error-text);
-      }
-      .status-progress .oc-sdk-progress-track {
-        height: 3px;
-      }
-      .status-progress .oc-sdk-progress-value svg {
-        width: 13px;
-        height: 13px;
+        font-size: 0.8125rem;
       }
       [data-stale="true"] .status-name {
         color: var(--oc-muted);
@@ -125,12 +111,9 @@
           gap: 12px;
           min-height: calc(44rem / 14);
         }
-        .status-activity,
-        .status-activity svg {
-          width: 16px;
-        }
-        .status-activity svg {
-          height: 16px;
+        .status-row .indicator-glyph {
+          width: calc(16rem / 14);
+          height: calc(16rem / 14);
         }
       }
     </style>

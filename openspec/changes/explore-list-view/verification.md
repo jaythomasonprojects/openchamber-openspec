@@ -1,5 +1,101 @@
 # Verification
 
+## Approved heading/icons implementation
+
+The user selected `approve-implement` on "Review icon-only heading layout", saying "I think that
+will do for now." This authorises the compact v2 rows, heading icon group, implementation, testing
+and independent review, not publication or physical-device acceptance. The implemented list branch
+reserves `.board-label-filter` for the real filtering component; it does not ship a disconnected
+filter or claim combined filtering acceptance before integration.
+
+Task 1.1 reproduced the missing heading group; 2.1 reproduced the separate outline; 2.2 reproduced
+labels remaining visible at the compact boundary; 2.3 reproduced the retained 24px rather than 12px
+compact leading inset. Logs are
+`/tmp/opencode/list-approved-{toolbar,indicator,labels,geometry}-red.log`. The revised focused
+Chromium run passes 20 list-view/indicator cases with zero failures/skips
+(`/tmp/opencode/list-approved-focused-chromium.log`). Preference race and no-extra-read proofs
+remain.
+
+The allocated `openspec-list-acceptance` host was reinstalled from `/extension`, then Disabled and
+Enabled through Settings. `/tmp/opencode/list-approved-host-enabled.png` records Enabled. Its
+read-only mount, both review fixtures and isolated volumes are retained; no environment, historical
+container, standard volume, session creation, Send or SDK worktree launch was used.
+
+`/tmp/opencode/list-approved-real-host-evidence.json` and matching
+`list-approved-real-host-{desktop,phone}-{light,dark}-{list,board}.png` captures show actual-host
+heading placement, native grouped controls, taskless/long-name rows, hidden compact labels, retained
+Apply destination and desktop More. The 1076px desktop / 390px emulated-phone frames use actual host
+tokens. The served panel SHA-256 matches checkout and container:
+`1e438bb1e0a7fec359f8599df4aa319e902388ab1717291411971b43c7053833`.
+
+`LIST_VIEW_SCREENSHOTS=/tmp/opencode/list-approved-fake node --test --test-name-pattern='list indicator waiting session|list view visual evidence' test/panel.test.mjs`
+passes both cases without skips. Matching fake-host images include the exact waiting/pause native
+session button, taskless and busy rows. They are not real-host activity evidence.
+
+Task 2.4 therefore records approved-design conformance for this branch before Work Status reuse.
+Physical touch/scrollbar behaviour, real busy-session activity and Small Model generation are not
+claimed. Combined filtering remains the lead's integration responsibility.
+
+## Retained Work Status and full verification
+
+The non-skipped `status list rows` cases replace the linear-progress presentation checks at the
+existing `?status` fake frame. The red run reproduces the remaining linear widget
+(`/tmp/opencode/list-approved-status-red.log`); the green run passes all four cases without skips
+(`/tmp/opencode/list-approved-status-green.log`). They pin shared arc/glyph semantics, computed
+light/dark activity colours, exact accessible counts, taskless idle rows, disabled tooltips, long
+names/enlarged text, retained Open focus, native geometry, auto-height, no extra metadata reads and
+visible `Last known` with disabled Open through pending/failed reads. Tracking/release gates remain
+separate.
+
+The full check caught and fixed search text being reset when placeholder updates ran on resize.
+`board title and toolbar reflow` now retains the typed query and focus with the heading group.
+Label-capacity coverage uses native measured labels above the 640px boundary rather than assuming
+identical font metrics at a single intermediate width.
+
+`npm run check` passed: 394 tests passed, 50 named skips, zero failures
+(`/tmp/opencode/list-approved-check.log`). Lint, formatting, typecheck and all builds passed.
+Tracked bundles were rebuilt with `-- --preserve-symlinks` afterwards. Normal Work Status remains
+false with no manifest contribution; no dependency, permission, protocol or service source changed.
+Final panel/status/service hashes are respectively:
+
+- `1e438bb1e0a7fec359f8599df4aa319e902388ab1717291411971b43c7053833`
+- `40860f18e6a50bdbb0c492fb9b1678494686ed1bc84cbd6d6ddf047f4452ac42`
+- `b253efe6026d07e2013d136f351efb7f457bcc0dd539a95df8cfb46056e00ac4`
+
+The WebKit panel/integration/document matrix passed 277 tests with 50 named skips and zero failures
+in locked `mcr.microsoft.com/playwright:v1.63.0-noble`
+(`/tmp/opencode/list-approved-matrix-webkit.log`). Both real-CLI local/shared integration cases
+executed. Its first attempt exposed GLib's missing schemas after fixture isolation redirects
+`XDG_DATA_DIRS`; setting the native `GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas` resolves it
+without relaxing CLI home isolation or changing a helper. The recipe is recorded in `AGENTS.md`.
+
+Firefox's same matrix passed 277 tests with 50 named skips and zero failures
+(`/tmp/opencode/list-approved-matrix-firefox.log`). Chromium's three suites ran within the passing
+full check. In each engine, all 20 list-view/indicator cases and four `status list rows`
+presentation cases executed, not skipped. The named skips are 17 disabled Project-authoring cases
+and 33 disabled broader Work Status tracking/integration cases, not those new presentation cases.
+
+After those full runs, the fake status host's background was corrected to follow its own ready-theme
+tokens so transparent Work Status screenshots are legible, and dormant caption expectations were
+updated to accessible progress queries. Product code/bundle hashes did not change. The final six
+affected heading/toolbar/status cases passed without skips in Chromium, Firefox and locked WebKit
+(`/tmp/opencode/list-approved-final-affected-{chromium,firefox,webkit}.log`). Fake-host status
+images are `/tmp/opencode/list-approved-status-{chromium,firefox}-{desktop,touch}.png`; these are
+presentation evidence, not actual-host linked-session coverage.
+
+Task 3.2 remains unchecked. A disposable package with only its status contribution enabled was
+installed and granted the same existing permissions for investigation. No usable linked row was
+available for actual-host Open comparison under the no-session-creation/no-Send constraint. Fresh
+read-only `/api/session` responses returned HTTP 200 with an empty `data` array
+(`/tmp/opencode/list-approved-session-read.json`), and no fixture session was created to bypass that
+constraint. Completing this gate requires an authorised existing linked fixture session or
+permission to create an empty one and link `first-change`, without a prompt, Send, busy activity or
+worktree. Enabling the contribution alone is not proof of the tracked-row presentation or Open
+handoff. The normal `/extension` installation was restored, permissions reapproved, Disabled/Enabled
+and confirmed Enabled (`/tmp/opencode/list-approved-host-final-enabled.png`); the final board
+captures and served hash check passed again after restoration. Both fixtures, isolated volumes and
+the historical container are preserved. No session or worktree was created.
+
 ## Board implementation
 
 Base: `33f02df9d3da5053c93360c54660d94ba0433cc4`, branch `feature/explore-list-view`.
@@ -24,7 +120,7 @@ Fake-host screenshots are under `/tmp/opencode/list-view-{list,board}-{1000,360}
 They include taskless, long-name and waiting-session rows. These are evidence for review, not user
 visual approval or physical-phone acceptance.
 
-## Remaining gates
+## Historical remaining gates
 
 Task 2.4 requires real loopback-host review and explicit user acceptance of the toggle and combined
 indicator before Work Status reuse. Tasks 3.1, 3.2 and the post-acceptance full/browser checks

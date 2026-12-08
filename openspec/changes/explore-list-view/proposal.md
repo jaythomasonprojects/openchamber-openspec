@@ -9,8 +9,15 @@ keep direct workflow access without forcing desktop users away from the existing
 
 Target 1.5.0. Roadmap: https://github.com/jaythomasonprojects/openchamber-openspec/issues/5.
 
-- Add a Board/List toggle to the existing board, covering active and archived changes. Keep its
-  stages, search, collapse state, ordering, counts, refresh policy and detail navigation.
+- Add an exclusive icon-only Board/List button group at the right of the board heading at all
+  widths, beside project identity. Keep search followed by the icon-only label filter (when
+  filtering is available) and paired momentary Collapse/Expand actions in one orderly row. Retain
+  accessible names, tooltips, 44px coarse-pointer targets and long-project-name truncation. Compact
+  search says `Search` while its accessible name remains `Search changes`. Active filtering has a
+  count cue, not a text toolbar label. Filtering integration wires the existing component, not a
+  second filter implementation.
+- Cover active and archived changes. Keep the existing stages, search, collapse state, ordering,
+  counts, refresh policy and detail navigation.
 - Default to Board on desktop and List on phones and tablets, using the host's device report once
   when the panel opens. An absent report defaults to Board. Viewport resizing only changes layout,
   never the selected presentation.
@@ -37,9 +44,10 @@ Target 1.5.0. Roadmap: https://github.com/jaythomasonprojects/openchamber-opensp
   rather than workflow controls. Do not enable the section, change its membership/tracking rules,
   add labels or fetch extra metadata. `improve-change-tracking` remains separate work targeted at
   1.6.0.
-- The approved disposable v2 mock-up selects this direction, not visual acceptance of the current
-  implementation or physical-device acceptance. Review the implemented candidate in the development
-  host on desktop and phone layouts in light/dark themes before Work Status reuse.
+- The user approved the compact v2 rows and heading/icons refinement for implementation with
+  `approve-implement`, saying "I think that will do for now." Verify the implemented candidate
+  against that design in light/dark desktop/phone layouts before Work Status reuse. This approval
+  does not establish physical-device coverage.
 
 ## Capabilities
 
@@ -50,8 +58,9 @@ Target 1.5.0. Roadmap: https://github.com/jaythomasonprojects/openchamber-opensp
 
 ### Modified Capabilities
 
-- `viewer-layout`: Admit the Board/List toggle in the board's search toolbar without removing its
-  existing controls or weakening narrow-layout and touch requirements.
+- `viewer-layout`: Put Board/List in the heading and group the inline search-row actions without
+  removing the filter integration position, existing controls or weakening narrow-layout and touch
+  requirements.
 - `session-change-section`: Replace the retained name-plus-linear-progress layout with the shared
   compact indicator treatment when Work Status is enabled, preserving Open, geometry, scope and
   display-only stale-count rules.
