@@ -4,7 +4,8 @@
 
 The integration branch combines the approved filtering commit
 `9523f9281355f50bdc29bf418a0529e5f4d9a364` with the approved List implementation
-`a14590f058a26ced8b6853c64061a1e36fe5636b`. Combined toolbar, regression evidence, requirement
+`a14590f058a26ced8b6853c64061a1e36fe5636b` and its completed task/evidence follow-up
+`f9dcc45dc07b8499736ed7d1e82b611729993673`. Combined toolbar, regression evidence, requirement
 mapping and remaining gates are recorded in `../explore-list-view/verification.md`, under Combined
 integration candidate. Earlier entries below describe filtering's independent candidate, not the
 combined deployment.

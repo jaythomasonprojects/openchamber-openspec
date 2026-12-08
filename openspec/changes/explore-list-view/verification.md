@@ -4,7 +4,8 @@
 
 Branch: `integration/filtering-list-view`, based on `33f02df9d3da5053c93360c54660d94ba0433cc4`. It
 merges filtering `9523f9281355f50bdc29bf418a0529e5f4d9a364` and List
-`a14590f058a26ced8b6853c64061a1e36fe5636b`, without landing on `dev`.
+`f9dcc45dc07b8499736ed7d1e82b611729993673` (runtime parent
+`a14590f058a26ced8b6853c64061a1e36fe5636b`), without landing on `dev`.
 
 The existing filter mounts in `.board-label-filter`, between search and the native momentary
 Collapse/Expand group. It uses a native icon-only trigger, selected-count badge, unary-condition
@@ -67,13 +68,16 @@ Requirement mapping for independent review:
   Existing heading, title/reflow and new combined assertions cover both accepted features.
 - Retained Work Status requirements map to `status-controller.ts`, `change-indicator.ts` and
   `panel/status.html`. The four non-skipped `status list rows` cases cover presentation and stale
-  Open handling independently of the disabled tracking tests. Task 3.2's actual-host comparison is
-  still not verified.
+  Open handling independently of the disabled tracking tests. Task 3.2's actual-host comparison and
+  exact empty-session link readback are recorded under Authorised empty-session Work Status check
+  below. The combined candidate's status bundle is byte-identical to that accepted List bundle.
 
-Both isolated strict OpenSpec validations pass. Apply reports filtering `all_done`, 7/7, and List
-`ready`, 9/10, with only task 3.2 outstanding. The shared development host has not been accessed,
-rebound or reinstalled for integration. No real session, Send or SDK worktree launch was used. The
-normal flags remain `boardFiltering: true`, `workStatus: false`, `projectAuthoring: false`, and the
+Both isolated strict OpenSpec validations pass. Latest apply reports filtering `all_done`, 7/7, and
+List `all_done`, 10/10 (`/tmp/opencode/filter-list-integration/apply-{filtering,list}-final.json`).
+The completed List task/evidence commit is merged without runtime changes. The loopback host was
+subsequently allocated exclusively for combined verification. Integration creates no real session,
+Send or SDK worktree launch and does not retarget the retained empty session's link. The normal
+flags remain `boardFiltering: true`, `workStatus: false`, `projectAuthoring: false`, and the
 manifest still omits Work Status.
 
 `npm run check` passes lint, format checking, type checking, every test and all builds: 453 tests,
@@ -105,6 +109,12 @@ retained-status presentation cases. The Docker copy has separate dependencies an
 HOME/USERPROFILE/XDG paths, with `GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas`; it does not use
 the shared development host.
 
+The final Firefox panel/integration/document matrix also passes 284 tests with 52 named skips and
+zero failures (`/tmp/opencode/filter-list-integration/matrix-firefox-final.log`). Both disposable
+real-CLI integration cases and all 32 focused List/indicator/filtering/status presentation cases
+execute. Chromium's same three suites execute in the passing final full check. The corrected native
+search assertions therefore run in all three engines without a product-specific workaround.
+
 After the search-geometry assertion update, the eleven affected combined/geometry/status cases also
 pass without skips in locked WebKit
 (`/tmp/opencode/filter-list-integration/final-affected-webkit.log`). Product code and bundle hashes
@@ -130,6 +140,72 @@ files; the namespaced copies above identify this candidate.
 
 Historical feature-only results in the following sections do not substitute for the combined results
 above.
+
+## Combined loopback-host conformance
+
+The exclusively allocated `openspec-list-acceptance` host uses the existing loopback port 57124,
+workspace, image and config/share/state volumes. Only its read-only `/extension` source is rebound
+to this integration worktree, using `/tmp/opencode/filter-list-integration/host-override.yaml` with
+the normal Compose file and the unchanged project name. The original
+`/tmp/opencode/list-host-override.yaml` is preserved and still names the List worktree. Native
+Reinstall, Disable and Enable complete and the extension shows Enabled
+(`/tmp/opencode/filter-list-integration/list-live-normal-enabled.png`). The first install attempt
+hit the container's startup connection reset before any UI action; the subsequent native
+installation passed.
+
+Desktop light/dark captures show the real icon/count badge and picker, all four label conditions,
+repeated selection/removal, unknown choice text, search composition and Board/List switching. The
+input retains focus/caret through theme changes and an explicit Refresh. Counts, matching sections
+and effective disclosure remain unchanged through view switches and Change navigation. The 1076px
+page frame has no document-wide overflow. Filtering produces zero SDK/service/storage operations;
+three explicit view switches produce exactly three device-scoped presentation writes and no other
+SDK requests. Served panel SHA-256 matches the canonical value above.
+
+The same checks pass in light/dark 390px emulated-phone drawers, with the real count badge, inline
+search/filter/momentary controls, native targets of at least 44×44px and no horizontal overflow.
+Phone project selection replaces `filtering-review` with `list-review`: search and the label
+condition reset, the badge disappears and the explicit List presentation remains selected. The
+host's update notification is dismissed through its native Close control when it covers navigation;
+no update is installed. The workspace button's native accessible name includes its
+uncommitted-changes suffix after Git metadata resolves, which the capture script handles without
+forcing controls or changing product code.
+
+Captures are
+`/tmp/opencode/filter-list-integration/actual-{desktop,phone}-{light,dark}-{picker,list,board}.png`,
+matching `-frame.png` crops, and phone `-context-reset.png` images. These are actual-host Chromium
+emulation, not physical-device touch/scrollbar, real busy-session or Small Model evidence.
+`actual-host-evidence.json` in the same directory records served hashes, geometry, matching counts,
+zero filtering operations, the three expected presentation writes, session snapshots and phone
+context reset.
+
+The desktop full-page host's existing session row was disabled during the attempted live
+cross-project check. It was not forced or bypassed. Desktop live context replacement is therefore
+not claimed; the complete planning/root/directory reset and presentation-retention proof remains in
+all three browser matrices. No extension behaviour was removed or deferred.
+
+The retained empty session is read back without changing its item, activity or worktree. Its
+messages, token usage and cost remain zero. Work Status stays absent from the normal installation;
+the authorised Work Status comparison below remains applicable because its bundle is unchanged. The
+capture harness never sends a prompt, creates a session or launches a worktree.
+
+The final four viewport/theme combinations pass
+(`uv run --with playwright python /tmp/opencode/filter-list-integration/host-proof.py`,
+`/tmp/opencode/filter-list-integration/actual-host-proof-final.log`). `host-final-verify.py` also
+passes after those captures. Its `host-final-state.json` confirms the normal package is Enabled with
+Work Status false, no manifest contribution or mounted status frame, the canonical served panel
+hash, exactly one idle fixture session, the unchanged exact active item, zero messages, zero tokens
+and zero cost.
+
+The host's non-extension mounts and both fixture Git statuses match the pre-allocation records.
+`host-mounts-{before,final}.json`, `host-ports-final.json`, `host-mounted-hashes.log` and
+`fixture-{list,filtering}-{before,final}.txt` are in the same evidence directory. Publication
+remains loopback-only at `127.0.0.1:57124`; the integration mount is read-only. The existing
+fixtures, empty session, historical container, standard volumes and `.env` are preserved. The host
+remains running with the normal combined package Enabled, and its exclusive allocation is released
+for coordinated reuse. No product change was required during the actual-host checks.
+
+The combined candidate is ready for the separate Opus review and acceptance decision, not landed or
+published. No version bump, push, tag, release, archive or main-spec sync is included.
 
 ## Approved heading/icons implementation
 
