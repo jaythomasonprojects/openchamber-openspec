@@ -30,9 +30,9 @@ Task 2.4 requires real loopback-host review and explicit user acceptance of the 
 indicator before Work Status reuse. Tasks 3.1, 3.2 and the post-acceptance full/browser checks
 remain pending. Work Status remains disabled and absent from the manifest.
 
-The user requested visual changes to the busy row and will supply details. Independent review fixes
-do not establish that the user's separate concern is resolved. Existing real-host screenshots are
-not acceptance of the corrected candidate.
+The user identified indentation of the yellow waiting/pause session row. Corrected exact-state
+evidence is recorded below, but user visual acceptance has not been obtained. Task 2.4 remains
+unchecked and Work Status reuse remains blocked.
 
 ## Independent review fixes
 
@@ -64,7 +64,7 @@ Evidence logs:
 Provisional fake-host review images are
 `/tmp/opencode/list-review-provisional-{list,board}-{1000,360}-{light,dark}.png`. The earlier images
 were preserved. These are for independent re-review only, not final revised visuals or user
-approval. No shared-host deployment was made during these fixes; filtering retains its allocation.
+approval. No shared-host deployment was made during that independent review round.
 
 ## Screenshot timing
 
@@ -76,17 +76,68 @@ The fake-host capture case moves the pointer off the choices, waits for their na
 promises, and asserts one pressed choice with the settled selection fill and a transparent peer. All
 candidate screenshots request `animations: "disabled"`. The actual-host capture script at
 `/tmp/opencode/list-host-capture.mjs` applies the same checks to page, frame and task-row captures;
-its syntax check passes, but it has not been run against the allocated host.
+its syntax check passes. The corrected capture round below uses these checks.
 
 `OPENSPEC_TEST_BROWSER=<engine> node --test --test-name-pattern='list view visual evidence' test/panel.test.mjs`
 passes in Chromium, Firefox and locked WebKit Docker, with screenshot output disabled. Logs are
 `/tmp/opencode/list-capture-style-{red,chromium,firefox,webkit}.log`. The panel bundle hash remains
 `2817f8071991ac7538de6742320e96e645deab4fe233271e35e5b2303387327f`; no runtime behaviour changed.
 
-The provisional images must be recaptured after the user's busy-row details are incorporated. No new
-images or host changes were made for this evidence-only fix.
+No new images or host changes were made for that evidence-only fix.
 
-## Real development host evidence
+## Corrected waiting-row review
+
+The reported state is `waiting-question`, rendered as a yellow outline and pause glyph inside the
+native small ghost session button. The runtime alignment fix in
+`3dedd0d5766531b7c4fe3eb29e15ba9b7dfb531e` already handles it; no further runtime change was needed.
+
+The exact-state regression compares both indicator and name positions with the same row's neutral
+state and a separate taskless row at 360px and 1000px, in light/dark themes and fine/coarse
+profiles. It also checks the native SDK button, warning colour, accessible task counts, 28px fine /
+44px touch minimum targets, correct representative-session navigation and no extra service reads.
+
+After the required builds,
+`OPENSPEC_TEST_BROWSER=<engine> node --test --test-name-pattern='list indicator waiting session|list view visual evidence' test/panel.test.mjs`
+passed both affected cases in Chromium, Firefox and locked WebKit Docker, zero failures or skips.
+Logs: `/tmp/opencode/list-corrected-waiting-{chromium,firefox,webkit}.log`. Lint, typecheck, test
+syntax, formatting and isolated strict OpenSpec validation passed. The accepted runtime's full
+matrix was not repeated for this test/evidence-only change.
+
+Corrected fake-host evidence uses the exact yellow waiting/pause session button, with fine desktop
+and coarse phone controls:
+
+- `/tmp/opencode/list-corrected-fake-waiting-rows-{1000,360}-{light,dark}.png` matches the user's
+  long-name row immediately above `first-change`.
+- `/tmp/opencode/list-corrected-fake-{list,board}-{1000,360}-{light,dark}.png` provides context.
+
+The exclusive development host allocation was used to rebind this worktree read-only at
+`/extension`, rebuild all three bundles, complete the native UI's Reinstall confirmation, then
+Disable/Enable and confirm Enabled (`/tmp/opencode/list-corrected-host-enabled.png`). The original
+`list-review` and separate `filtering-review` fixtures and existing isolated volumes were preserved.
+
+Corrected real-host baseline evidence, all explicitly checked against `list-review`:
+
+- `/tmp/opencode/list-corrected-real-host-{desktop,phone}-{light,dark}-{list,board}.png`
+- Matching `-frame.png` crops and phone List `-tasks.png` captures.
+- `/tmp/opencode/list-corrected-real-host-evidence.json` records the 1076px desktop / 390px emulated
+  phone frames and settled pressed styles.
+
+All candidate screenshots disable animations. Source commit at deployment was
+`94ed01c9e07b55c6b2c59eeeadb11a9d3d7d1db7`; subsequent edits affect tests/evidence only. Both
+browser contexts served panel SHA-256
+`2817f8071991ac7538de6742320e96e645deab4fe233271e35e5b2303387327f`, matching source and container.
+Status/service hashes remain the values below, with normal release flags false and no Work Status
+manifest contribution.
+
+The real host's read-only session listing returned HTTP 200 and zero sessions. No real busy session,
+Send action or SDK worktree launch was used. The waiting-state images are fake-host evidence, not
+real-host activity or physical-phone approval.
+
+The host is released running on loopback 57124 with this list worktree mounted read-only. Project,
+container, override, workspace and volume names are unchanged; the historical stopped container,
+standard volumes and `.env` were not changed. The lead owns further allocation.
+
+## Initial development host evidence
 
 Board source commit: `622d8762fb11260e676b43623aae19d607d4352f`. The native Extensions UI installed
 `/extension`, allowed the existing capabilities, disabled and enabled the extension, and confirmed

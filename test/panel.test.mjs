@@ -1556,6 +1556,131 @@ test("list indicator session controls preserve neutral name alignment and themed
   });
 });
 
+test("list indicator waiting session aligns icon and name with normal rows at phone and desktop widths", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "List", exact: true }).click();
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      const peer = panel.locator(".change-card").filter({ hasText: "second-change" });
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path.startsWith("/")).length,
+      );
+      await page.evaluate(() => {
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+        frame.addEventListener("resize", () =>
+          __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+      });
+      for (const width of [1000, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate((mode) => {
+            __theme(mode);
+            __sessions([]);
+          }, mode);
+          await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+          await card.locator('.change-indicator[data-state="idle"]').waitFor();
+          const neutral = await card.evaluate((node) => ({
+            icon: node.querySelector(".change-indicator").getBoundingClientRect().left,
+            name: node.querySelector(".card-main").getBoundingClientRect().left,
+          }));
+          const normal = await peer.evaluate((node) => ({
+            icon: node.querySelector(".change-indicator").getBoundingClientRect().left,
+            name: node.querySelector(".card-main").getBoundingClientRect().left,
+          }));
+          await page.evaluate(() => {
+            const item = __requests.find((r) => r.path === "attach").body;
+            __sessions([
+              {
+                id: "waiting-review",
+                title: "Waiting review",
+                projectId: "origin-project",
+                directory: "/tmp/fixture-project",
+                createdAt: 1,
+                updatedAt: 1,
+                archivedAt: null,
+                parentId: null,
+                worktree: null,
+                activity: "waiting-question",
+                outcome: null,
+                items: [item],
+              },
+            ]);
+          });
+          await card.locator('.change-indicator[data-state="waiting"]').waitFor();
+          const session = card.getByRole("button", {
+            name: "Waiting: Waiting review",
+            exact: true,
+          });
+          const waiting = await session.evaluate((button) => {
+            const row = button.closest(".change-card");
+            const probe = document.createElement("span");
+            probe.style.color = "var(--oc-warning-text)";
+            row.append(probe);
+            const warning = getComputedStyle(probe).color;
+            probe.remove();
+            const box = button.getBoundingClientRect();
+            return {
+              icon: button.querySelector(".change-indicator").getBoundingClientRect().left,
+              name: row.querySelector(".card-main").getBoundingClientRect().left,
+              width: box.width,
+              height: box.height,
+              native: button.classList.contains("oc-sdk-btn"),
+              variant: button.dataset.variant,
+              size: button.dataset.size,
+              outline: getComputedStyle(button.querySelector(".indicator-outline")).stroke,
+              warning,
+            };
+          });
+          for (const baseline of [neutral, normal]) {
+            assert.ok(
+              Math.abs(waiting.icon - baseline.icon) < 1,
+              JSON.stringify({ width, mode, hasTouch, baseline, waiting }),
+            );
+            assert.ok(
+              Math.abs(waiting.name - baseline.name) < 1,
+              JSON.stringify({ width, mode, hasTouch, baseline, waiting }),
+            );
+          }
+          assert.equal(waiting.native, true);
+          assert.equal(waiting.variant, "ghost");
+          assert.equal(waiting.size, "sm");
+          assert.equal(waiting.outline, waiting.warning);
+          assert.ok(waiting.height >= (hasTouch ? 44 : 28));
+          assert.ok(waiting.width >= (hasTouch ? 44 : 28));
+          assert.equal(await session.getAttribute("aria-description"), "1 of 2 tasks complete");
+          const opened = await page.evaluate(
+            () => __requests.filter((r) => r.path === "open-session").length,
+          );
+          await session.click();
+          await page.waitForFunction(
+            (count) => __requests.filter((r) => r.path === "open-session").length === count + 1,
+            opened,
+          );
+          assert.equal(
+            await page.evaluate(
+              () => __requests.filter((r) => r.path === "open-session").at(-1).body.sessionId,
+            ),
+            "waiting-review",
+          );
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+        reads,
+      );
+      await page.close();
+    }
+  });
+});
+
 test("list view archived rows use all available width without reserving actions", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
@@ -1621,116 +1746,142 @@ test("list view archived rows use all available width without reserving actions"
 
 test("list view visual evidence uses retained real controls in light and dark layouts", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
-    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    await page.evaluate(() => {
-      __addChanges([
-        {
-          id: "a-long-list-change-with-a-descriptive-name-that-must-truncate-without-hiding-actions",
-          goal: "A full goal stays in Change.",
-          completedTasks: 6,
-          totalTasks: 10,
-          affectedAreas: ["feature", "1.5.0", "panel", "accessibility"],
-        },
-      ]);
-      __areas("first-change", ["feature", "1.5.0", "api", "web", "more-labels"]);
-    });
-    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-    await card.getByRole("button", { name: "Apply", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
-    await page.evaluate(() => {
-      const item = __requests.find((r) => r.path === "attach").body;
-      __sessions([
-        {
-          id: "working",
-          title: "Review implementation",
-          projectId: "origin-project",
-          directory: "/tmp/fixture-project",
-          createdAt: 1,
-          updatedAt: 1,
-          archivedAt: null,
-          parentId: null,
-          worktree: null,
-          activity: "waiting-question",
-          outcome: null,
-          items: [item],
-        },
-      ]);
-      const frame = document.querySelector("iframe").contentWindow;
-      window.__panelResizes = [];
-      frame.addEventListener("resize", () =>
-        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
-      );
-    });
-    for (const width of [1000, 360]) {
-      if (width !== 1000) {
-        await page.setViewportSize({ width, height: 800 });
-        await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
-      }
-      for (const mode of ["light", "dark"]) {
-        await page.evaluate((mode) => __theme(mode), mode);
-        await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
-        for (const view of ["List", "Board"]) {
-          await panel.getByRole("button", { name: view, exact: true }).click();
-          await panel
-            .locator(".board-shell")
-            .evaluate(
-              () =>
-                new Promise((resolve) =>
-                  requestAnimationFrame(() => requestAnimationFrame(resolve)),
-                ),
-            );
-          assert.equal(
-            await panel
-              .locator(".board-body")
-              .evaluate((node) => node.scrollWidth <= node.clientWidth),
-            true,
-          );
-          await panel.locator(".heading h1").hover();
-          await panel.locator(".presentation-choice").evaluate(async (node) => {
-            await Promise.all(
-              node.getAnimations({ subtree: true }).map((animation) => animation.finished),
-            );
-          });
-          const pressed = await panel.locator(".presentation-choice").evaluate((node) => {
-            const buttons = [...node.querySelectorAll("button")];
-            const selected = buttons.filter(
-              (button) => button.getAttribute("aria-pressed") === "true",
-            );
-            const probe = document.createElement("span");
-            probe.style.backgroundColor = "var(--oc-selection)";
-            node.append(probe);
-            const selectedBackground = getComputedStyle(probe).backgroundColor;
-            probe.style.backgroundColor = "transparent";
-            const unselectedBackground = getComputedStyle(probe).backgroundColor;
-            probe.remove();
-            return {
-              selected: selected.map((button) => button.getAttribute("aria-label")),
-              selectedBackground: selected.map(
-                (button) => getComputedStyle(button).backgroundColor,
-              ),
-              unselectedBackground: buttons
-                .filter((button) => !selected.includes(button))
-                .map((button) => getComputedStyle(button).backgroundColor),
-              expectedSelected: selectedBackground,
-              expectedUnselected: unselectedBackground,
-            };
-          });
-          assert.deepEqual(pressed.selected, [view]);
-          assert.deepEqual(pressed.selectedBackground, [pressed.expectedSelected]);
-          assert.deepEqual(pressed.unselectedBackground, [pressed.expectedUnselected]);
-          if (process.env.LIST_VIEW_SCREENSHOTS)
-            await page.screenshot({
-              path: `${process.env.LIST_VIEW_SCREENSHOTS === "1" ? "/tmp/opencode/list-view" : process.env.LIST_VIEW_SCREENSHOTS}-${view.toLowerCase()}-${width}-${mode}.png`,
-              animations: "disabled",
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(() => {
+        __addChanges([
+          {
+            id: "a-long-list-change-with-a-descriptive-name-that-must-truncate-without-hiding-actions",
+            goal: "A full goal stays in Change.",
+            completedTasks: 6,
+            totalTasks: 10,
+            affectedAreas: ["feature", "1.5.0", "panel", "accessibility"],
+          },
+        ]);
+        __areas("first-change", ["feature", "1.5.0", "api", "web", "more-labels"]);
+      });
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      await page.evaluate(() => {
+        const item = __requests.find((r) => r.path === "attach").body;
+        __sessions([
+          {
+            id: "working",
+            title: "Review implementation",
+            projectId: "origin-project",
+            directory: "/tmp/fixture-project",
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            parentId: null,
+            worktree: null,
+            activity: "waiting-question",
+            outcome: null,
+            items: [item],
+          },
+        ]);
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [];
+        frame.addEventListener("resize", () =>
+          __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+      });
+      for (const width of hasTouch ? [360] : [1000]) {
+        if (width !== 1000) {
+          await page.setViewportSize({ width, height: 800 });
+          await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+        }
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate((mode) => __theme(mode), mode);
+          await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+          for (const view of ["List", "Board"]) {
+            await panel.getByRole("button", { name: view, exact: true }).click();
+            if (hasTouch) {
+              for (const name of ["Planning 0", "Complete 0"]) {
+                const section = panel.getByRole("button", { name, exact: true });
+                if ((await section.getAttribute("aria-expanded")) === "true") await section.click();
+              }
+            }
+            await panel.locator(".board-body").evaluate((node) => {
+              node.scrollTop = 0;
             });
+            await panel
+              .locator(".board-shell")
+              .evaluate(
+                () =>
+                  new Promise((resolve) =>
+                    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                  ),
+              );
+            assert.equal(
+              await panel
+                .locator(".board-body")
+                .evaluate((node) => node.scrollWidth <= node.clientWidth),
+              true,
+            );
+            await panel.locator(".heading h1").hover();
+            await panel.locator(".presentation-choice").evaluate(async (node) => {
+              await Promise.all(
+                node.getAnimations({ subtree: true }).map((animation) => animation.finished),
+              );
+            });
+            const pressed = await panel.locator(".presentation-choice").evaluate((node) => {
+              const buttons = [...node.querySelectorAll("button")];
+              const selected = buttons.filter(
+                (button) => button.getAttribute("aria-pressed") === "true",
+              );
+              const probe = document.createElement("span");
+              probe.style.backgroundColor = "var(--oc-selection)";
+              node.append(probe);
+              const selectedBackground = getComputedStyle(probe).backgroundColor;
+              probe.style.backgroundColor = "transparent";
+              const unselectedBackground = getComputedStyle(probe).backgroundColor;
+              probe.remove();
+              return {
+                selected: selected.map((button) => button.getAttribute("aria-label")),
+                selectedBackground: selected.map(
+                  (button) => getComputedStyle(button).backgroundColor,
+                ),
+                unselectedBackground: buttons
+                  .filter((button) => !selected.includes(button))
+                  .map((button) => getComputedStyle(button).backgroundColor),
+                expectedSelected: selectedBackground,
+                expectedUnselected: unselectedBackground,
+              };
+            });
+            assert.deepEqual(pressed.selected, [view]);
+            assert.deepEqual(pressed.selectedBackground, [pressed.expectedSelected]);
+            assert.deepEqual(pressed.unselectedBackground, [pressed.expectedUnselected]);
+            if (process.env.LIST_VIEW_SCREENSHOTS) {
+              const prefix =
+                process.env.LIST_VIEW_SCREENSHOTS === "1"
+                  ? "/tmp/opencode/list-view"
+                  : process.env.LIST_VIEW_SCREENSHOTS;
+              await page.screenshot({
+                path: `${prefix}-${view.toLowerCase()}-${width}-${mode}.png`,
+                animations: "disabled",
+              });
+              if (view === "List")
+                await panel
+                  .locator(".stage")
+                  .filter({
+                    has: panel.getByRole("button", { name: "In progress 2", exact: true }),
+                  })
+                  .screenshot({
+                    path: `${prefix}-waiting-rows-${width}-${mode}.png`,
+                    animations: "disabled",
+                  });
+            }
+          }
         }
       }
+      await page.close();
     }
-    await page.close();
   });
 });
 
