@@ -1,0 +1,171 @@
+# Spec Delta
+
+## Purpose
+
+Let users narrow active and archived changes by recorded labels without extra reads or filters that
+duplicate the Board's existing progress stages.
+
+## ADDED Requirements
+
+### Requirement: The label filter uses a persistent multi-selection picker
+
+The Board SHALL offer a `Labels` dropdown with a condition above a searchable selector. Selected
+labels SHALL appear as removable chips inside the selector, followed by its input and remaining
+choices. Selection and removal SHALL apply immediately and keep the picker open with input focus.
+There SHALL be no label creation, generation, metadata saving, checkbox list, Any/All switch,
+separate chip row or Done button.
+
+#### Scenario: Select several labels without reopening
+
+- **WHEN** a user opens Labels and selects `bug`, then `1.5.0`
+- **THEN** both labels appear once as chips inside the selector and leave its remaining choices
+- **AND** each selection updates the Board without closing the dropdown
+- **AND** the input remains available for typing and selecting another label
+
+#### Scenario: Remove a selected label
+
+- **WHEN** a user removes the `bug` chip
+- **THEN** the Board updates and `bug` returns to the available choices
+- **AND** the dropdown stays open with focus in its input
+
+### Requirement: Label conditions have explicit membership and empty semantics
+
+The condition SHALL offer `Contains`, `Does not contain`, `Is empty` and `Is not empty`, defaulting
+to Contains. Contains SHALL match any selected exact label; Does not contain SHALL match none. With
+no selected labels, either membership condition SHALL apply no restriction. Is empty SHALL match no
+recorded labels and Is not empty SHALL match at least one; both SHALL hide the selector.
+
+#### Scenario: Evaluate selected labels
+
+- **WHEN** `bug` and `1.5.0` are selected
+- **THEN** Contains matches a change with either or both labels
+- **AND** Does not contain matches only changes with neither label
+- **AND** `bugfix` alone does not satisfy the exact `bug` selection
+
+#### Scenario: Evaluate empty conditions
+
+- **WHEN** the user switches to Is empty, then Is not empty
+- **THEN** the selector is hidden and the Board first matches unlabelled changes, then labelled ones
+- **AND** switching back to a membership condition restores its selected chips
+
+#### Scenario: Clear the filter
+
+- **WHEN** the user activates Clear label filter
+- **THEN** the condition returns to Contains with no selected labels
+- **AND** the label restriction is removed without clearing Board search
+
+### Requirement: Label choices come from the loaded Board
+
+Choices SHALL be the unique recorded labels from all successfully loaded active and archived
+changes, independent of Board search and the label condition. The selector's text input SHALL filter
+remaining choices case-insensitively without changing Board search. Selected label text SHALL retain
+its recorded spelling. Unknown text SHALL NOT create or select a new label.
+
+#### Scenario: Find labels outside the visible matches
+
+- **WHEN** Board search hides a change whose label is `maintenance`
+- **THEN** typing `MAIN` in the label selector still offers `maintenance` if it is not selected
+- **AND** the Board search text remains unchanged
+
+#### Scenario: No matching label
+
+- **WHEN** the input matches no remaining recorded label
+- **THEN** the selector shows No matching labels with no Add option
+- **AND** pressing Enter on unknown text does not change the selected labels or metadata
+
+### Requirement: Label filtering combines with search without changing Board totals
+
+A displayed card SHALL satisfy both the label condition and existing Board text search. This SHALL
+apply to active and archived cards. Section counts SHALL report matching cards, while header
+change/task totals SHALL retain the full active-listing totals. Filtering SHALL NOT alter stage
+derivation, workflow eligibility or bulk-archive scope.
+
+#### Scenario: Combine a label with text search
+
+- **WHEN** Contains selects `feature` and Board search matches only one of two feature changes
+- **THEN** only that matching card appears in its section count
+- **AND** the header still reports the full active-listing totals
+
+#### Scenario: Match an archived label
+
+- **WHEN** a selected label appears only on a loaded archived change
+- **THEN** that archived card matches and unrelated active cards do not
+- **AND** the archived card remains read-only and excluded from header totals
+
+### Requirement: Picker dismissal is separate from label selection
+
+Outside pointer interaction, keyboard focus leaving the picker, Escape or toggling Labels SHALL
+dismiss the picker. Interaction within it, including its condition menu, label choices and chips,
+SHALL NOT dismiss it. Escape SHALL dismiss an open condition menu before the outer picker. Dismissal
+SHALL retain the applied condition and labels; the closed trigger SHALL indicate an active selection
+count or empty condition.
+
+#### Scenario: Select with pointer or keyboard
+
+- **WHEN** a user activates a label choice with a pointer, Enter or Space
+- **THEN** it is selected without dismissing the outer picker
+- **AND** removing the activated option from the choices does not count as an outside interaction
+
+#### Scenario: Dismiss without resetting
+
+- **WHEN** a user clicks elsewhere, tabs out of the picker, or presses Escape with no inner menu
+  open
+- **THEN** the dropdown closes and the applied filter remains
+- **AND** Escape returns focus to Labels, while an outside interaction keeps its destination focus
+
+### Requirement: Filter state lasts only within the mounted planning context
+
+Condition and selected labels SHALL survive Refresh and visits to Change or Project within the same
+context. Project/worktree, OpenSpec root or planning-target replacement and panel reopening SHALL
+reset them. Refresh SHALL retain selected values even if they disappear from loaded labels. Closing
+the picker SHALL clear its choice-search text, not its applied selection.
+
+#### Scenario: Refresh and return from detail
+
+- **WHEN** a user selects a label, opens Change, returns and refreshes the same planning context
+- **THEN** the condition and selected labels remain applied
+- **AND** a selected label absent from the refreshed choices remains removable rather than silently
+  broadening the filter
+
+#### Scenario: Replace context or reopen the panel
+
+- **WHEN** the project/worktree or planning context changes, or the panel is reopened
+- **THEN** the filter starts at Contains with no selected labels
+- **AND** no filter preference is read from or written to storage
+
+### Requirement: Filtering remains local and preserves existing failures
+
+Filtering SHALL use the Board's loaded summaries and archived metadata without new service calls,
+CLI invocations, document reads, polling, subscriptions or metadata writes. Stale cards SHALL use
+their retained labels; errors SHALL retain existing reporting. A failed read SHALL NOT be treated as
+an unlabelled change.
+
+#### Scenario: Change the filter without fetching or saving
+
+- **WHEN** a user opens the picker, searches choices, changes a condition or selects/removes labels
+- **THEN** only local presentation changes
+- **AND** no new reads, writes, sessions, prompts or preference operations are requested
+
+#### Scenario: Filter a retained stale card
+
+- **WHEN** a retained card's latest summary fails and its saved labels match the filter
+- **THEN** the card remains eligible with its stale indication
+- **AND** an unreadable change without a retained summary is not invented as an empty-label card
+
+### Requirement: The picker retains native interaction and responsive accessibility
+
+The trigger, condition, input, removal controls and choices SHALL have accessible names and be
+keyboard-operable. Ordinary Board/theme updates SHALL preserve picker state, input focus and caret.
+The dropdown SHALL stay within the panel at 320px width, with scrollable choices and wrapping chips.
+SDK theme and touch sizing SHALL be retained.
+
+#### Scenario: Use a narrow or touch panel
+
+- **WHEN** the picker opens at 320px width or on a coarse-pointer device
+- **THEN** its chips wrap and choices scroll without horizontal overflow
+- **AND** controls retain the existing 44px touch-target requirement where applicable
+
+#### Scenario: Update without losing editing position
+
+- **WHEN** an ordinary Board or theme update occurs while the user types in the selector
+- **THEN** its mounted input retains focus, text and caret without closing the picker
