@@ -3,12 +3,31 @@ import { workflowSkills, type Workflow, type ProjectAction } from "./workflow.js
 import type { Scope } from "./client.js";
 import { PANEL_ID } from "./panel-id.js";
 
+/**
+ * The link the manifest's `contributes.links` claims, so a click opens the change on the board.
+ * Outside OpenChamber it opens the extension's repository, which explains the link.
+ */
+export const changeLink = (change: string) =>
+  `https://github.com/jaythomasonprojects/openchamber-openspec?change=${encodeURIComponent(change)}`;
+
+// The host requires an http(s) url, copies it into the message as the inline mention, and matches
+// mentions to attachments by it, so it names the change. Without `text`, the host's model-facing
+// context would be only "Attached openspec-board <id>" and this url. Context sources draws the item
+// as `<id> · <title>` with no live status for extension items, so the title says what the id is
+// rather than repeating it or freezing progress that goes stale.
 export function changeItem(scope: Scope, change: string) {
+  const url = changeLink(change);
   return {
     providerId: PANEL_ID,
     id: change,
-    title: change,
-    url: "https://openspec.dev/docs/quickstart",
+    title: "OpenSpec change",
+    url,
+    text: [
+      `OpenSpec change \`${change}\`, attached from the OpenSpec board.`,
+      `Change folder: openspec/changes/${change}/ under the OpenSpec root ${scope.root}`,
+      `For its current stage, run \`openspec status --change ${change}\` from that root.`,
+      `The link ${url} in the message opens this change on the OpenSpec board in OpenChamber; it is not a page about the change.`,
+    ].join("\n"),
     data: {
       directory: scope.directory,
       root: scope.root,

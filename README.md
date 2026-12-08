@@ -61,6 +61,13 @@ skills. With no tools or skills configured, update cannot install missing skills
 that limitation and keeps the guidance, without initialising the existing root. Apply and Sync
 refresh skills without reloading the board; initial setup loads the new board.
 
+**Linking a chat.** Workflows link their chat to the change. To link a chat yourself, choose
+**OpenSpec** in the composer's attach menu, pick the change and send your message. The board then
+shows the chat's activity on that change. Remove the link from the chat's context sources. The
+message carries the change as a link to this repository with `?change=<name>`; clicking it, the chip
+or its context sources row opens the change on the board. The extension asks once for permission to
+claim these links.
+
 Having trouble?
 [Raise an issue](https://github.com/jaythomasonprojects/openchamber-openspec/issues).
 

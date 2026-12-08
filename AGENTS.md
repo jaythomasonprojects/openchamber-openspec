@@ -9,8 +9,10 @@
 - Focused tests read generated bundles: run `npm run build:panel` before
   `node --test test/panel.test.mjs`, `npm run build:service` before
   `node --test test/service.test.mjs`, or `npm run build` before integration or harness tests.
-- Work Status panel tests also need `npm run build:status`. `panel/status.js` is a tracked
-  installable bundle alongside `panel/main.js` and `service/main.js`.
+- Work Status panel tests also need `npm run build:status`, and attach picker tests need
+  `npm run build:attach`. `panel/status.js` and `panel/attach.js` are tracked installable bundles
+  alongside `panel/main.js` and `service/main.js`. Attach candidate test:
+  `npm run build:attach:test && node --test test/attach.test.mjs`.
 - Contracts and document tests bundle their own source: `node --test test/contracts.test.mjs` or
   `node --test test/document.test.mjs`. Document tests still require Chromium.
 - Filter with `node --test --test-name-pattern='pattern' test/panel.test.mjs`, after building the
@@ -68,8 +70,9 @@
   processes.
 - The extension manifest is `package.json`'s `openchamber` field. `service/package.json` only keeps
   the generated service CommonJS inside this ESM repository.
-- `panel/main.js` and `service/main.js` are tracked, generated installable bundles. Rebuild both
-  after private-protocol changes; installation does not build them. `npm run clean` removes these
+- `panel/main.js`, `panel/status.js`, `panel/attach.js` and `service/main.js` are tracked, generated
+  installable bundles. Rebuild them after private-protocol changes; installation does not build
+  them. `npm run clean` removes these
   bundles, not the ignored `build/` test outputs.
 
 ## Behaviour constraints
