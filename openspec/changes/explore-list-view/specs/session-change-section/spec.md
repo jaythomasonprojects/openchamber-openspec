@@ -4,9 +4,9 @@
 
 ### Requirement: Show non-expandable activity and progress rows
 
-Each tracked change SHALL have one compact, non-expandable row: the shared circular
-task-progress/activity indicator at the left, truncated change name, and one compact ghost icon
-button named `Open` at the right.
+Each tracked change SHALL have one compact, non-expandable, single-line row: the shared circular
+task-progress/activity indicator at the left, change name filling remaining space and truncating
+with ellipsis, and one compact ghost icon button named `Open` at the right.
 
 #### Scenario: Apply the show non-expandable activity and progress rows constraints
 
@@ -14,14 +14,16 @@ button named `Open` at the right.
 - **THEN** the following constraints apply:
 
 There SHALL be no row expansion, stage dot, stage workflow, goal, labels or hidden detail strip. The
-indicator SHALL use the shared static task arc, separate activity outline and non-colour glyph.
-There SHALL be no separate task-caption line, percentage line or linear progress bar.
+indicator SHALL use the shared static task arc and centre glyph, without a separate activity/status
+outline. Only the glyph SHALL carry activity colour: green play, yellow pause or red alert for
+running, waiting or failed activity; idle and unknown SHALL leave the centre empty. There SHALL be
+no separate task-caption line, percentage line or linear progress bar.
 
 Exact `C of T tasks complete` counts and activity state SHALL remain available accessibly and in
-enabled tooltips. With zero tasks, there SHALL be no task arc or invented task percentage; the
-activity marker, name and Open SHALL remain. Progress SHALL appear as soon as scoped counts show at
-least one task. Stale counts SHALL remain explicitly marked `Last known`, including without a
-separate progress caption, and SHALL NOT enable Open.
+enabled tooltips. With zero tasks, there SHALL be no task arc, track or invented task percentage;
+the indicator slot, accessible activity state, name and Open SHALL remain. Progress SHALL appear as
+soon as scoped counts show at least one task. Stale counts SHALL remain explicitly marked
+`Last known`, including without a separate progress caption, and SHALL NOT enable Open.
 
 #### Scenario: Complete change
 
@@ -32,15 +34,17 @@ separate progress caption, and SHALL NOT enable Open.
 #### Scenario: Tasks added to a taskless change
 
 - **WHEN** a tracked change has zero tasks
-- **THEN** only its activity marker, name and Open are shown, without a task arc, caption,
+- **THEN** only its activity slot, name and Open are shown, without a task arc, track, caption,
   percentage or linear bar
+- **AND** the slot shows only a coloured glyph for activity, or an empty centre when idle
 - **WHEN** a subsequent scoped read reports at least one task
 - **THEN** its task arc appears with accessible completed and total counts
 
 #### Scenario: Long name
 
 - **WHEN** a name exceeds the available width
-- **THEN** it truncates before Open wraps, while the indicator retains its place at the left
+- **THEN** it fills the remaining space and truncates with ellipsis before Open wraps
+- **AND** the indicator retains its place at the left with no separate activity/status outline
 
 #### Scenario: Refresh retains stale counts
 
