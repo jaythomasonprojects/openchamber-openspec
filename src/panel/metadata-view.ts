@@ -203,6 +203,7 @@ export function mountMetadata(root: HTMLElement, notify: Notify) {
       query: entry.draft,
       disabled: Boolean(current?.disabled || entry.pending),
       editing: entry.editing,
+      caseSensitive: true,
       create:
         query && !entry.labels.includes(query) && !current?.suggestions.includes(query)
           ? query

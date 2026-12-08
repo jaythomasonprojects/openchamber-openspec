@@ -24,6 +24,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
       if (dropdown.hidden) {
         dropdown.hidden = false;
         trigger.setAttribute("aria-expanded", "true");
+        place();
         (unary() ? conditionTrigger : selector.control).focus();
       } else close(true);
     },
@@ -112,9 +113,24 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
     paintSelector();
     if (restoreFocus) trigger.focus();
   }
+  function place() {
+    if (!dropdown.hidden)
+      dropdown.style.maxHeight = `${Math.max(0, innerHeight - boundary.getBoundingClientRect().bottom - 12)}px`;
+  }
   const onPointer = (event: PointerEvent) => {
     // A selected option can be removed during activation. Classify its original event path.
-    if (!event.composedPath().includes(boundary)) close();
+    const path = event.composedPath();
+    if (!path.includes(boundary)) close();
+    else if (
+      event.button === 0 &&
+      !path.some(
+        (node) =>
+          node instanceof HTMLElement &&
+          node.matches('button, input, textarea, a[href], [tabindex], [contenteditable="true"]'),
+      )
+    )
+      // Non-focusable inside surfaces must not move focus to the body and trigger dismissal.
+      event.preventDefault();
   };
   const onFocus = (event: FocusEvent) => {
     if (!event.composedPath().includes(boundary)) close();
@@ -149,6 +165,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
   });
   document.addEventListener("pointerdown", onPointer, true);
   document.addEventListener("focusin", onFocus, true);
+  window.addEventListener("resize", place);
   return {
     close,
     update(filter: LabelFilter, labels: string[], nextContext: string | null) {
@@ -164,6 +181,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
           ? ` (${current.selected.length})`
           : "";
       triggerHandle.update({ label: `Labels${suffix}` });
+      place();
       trigger.setAttribute(
         "aria-description",
         `${options.find((option) => option.id === current.condition)!.label}, ${current.selected.length} labels selected`,
@@ -173,6 +191,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
     dispose() {
       document.removeEventListener("pointerdown", onPointer, true);
       document.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("resize", place);
       boundary.removeEventListener("keydown", onKey);
       boundary.removeEventListener("focusout", onFocusOut);
       condition.dispose();

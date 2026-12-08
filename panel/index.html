@@ -96,6 +96,9 @@
       .board-search .oc-sdk-search {
         width: 100%;
       }
+      .toolbar:has(.label-filter) .board-search {
+        flex-basis: 12rem;
+      }
       .label-filter {
         position: relative;
       }
@@ -108,7 +111,8 @@
         flex-direction: column;
         gap: 8px;
         width: min(22rem, calc(100vw - 32px));
-        max-height: calc(100dvh - 180px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
         box-sizing: border-box;
         padding: 12px;
         color: var(--oc-fg);
@@ -125,8 +129,13 @@
         justify-content: space-between;
         gap: 8px;
       }
+      .label-filter-dropdown > *,
+      .label-filter-dropdown .label-selector > * {
+        flex: none;
+      }
       .label-filter-dropdown .metadata-editor,
       .label-filter-dropdown .label-selector {
+        flex: none;
         min-height: 0;
         display: flex;
         flex-direction: column;

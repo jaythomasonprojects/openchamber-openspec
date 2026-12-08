@@ -4436,7 +4436,7 @@ ${GUEST_UI_LOOK_CSS}`;
         }
         const query = state.query.trim().toLowerCase();
         const remaining = state.available.filter(
-          (label) => !state.selected.includes(label) && label.toLowerCase().includes(query)
+          (label) => !state.selected.includes(label) && (state.caseSensitive ? label : label.toLowerCase()).includes(query)
         );
         const nextChoices = JSON.stringify([
           remaining,
@@ -4513,6 +4513,7 @@ ${GUEST_UI_LOOK_CSS}`;
         if (dropdown.hidden) {
           dropdown.hidden = false;
           trigger.setAttribute("aria-expanded", "true");
+          place();
           (unary() ? conditionTrigger : selector.control).focus();
         } else close(true);
       }
@@ -4601,8 +4602,17 @@ ${GUEST_UI_LOOK_CSS}`;
       paintSelector();
       if (restoreFocus) trigger.focus();
     }
+    function place() {
+      if (!dropdown.hidden)
+        dropdown.style.maxHeight = `${Math.max(0, innerHeight - boundary.getBoundingClientRect().bottom - 12)}px`;
+    }
     const onPointer = (event) => {
-      if (!event.composedPath().includes(boundary)) close();
+      const path = event.composedPath();
+      if (!path.includes(boundary)) close();
+      else if (event.button === 0 && !path.some(
+        (node) => node instanceof HTMLElement && node.matches('button, input, textarea, a[href], [tabindex], [contenteditable="true"]')
+      ))
+        event.preventDefault();
     };
     const onFocus = (event) => {
       if (!event.composedPath().includes(boundary)) close();
@@ -4635,6 +4645,7 @@ ${GUEST_UI_LOOK_CSS}`;
     });
     document.addEventListener("pointerdown", onPointer, true);
     document.addEventListener("focusin", onFocus, true);
+    window.addEventListener("resize", place);
     return {
       close,
       update(filter, labels, nextContext) {
@@ -4646,6 +4657,7 @@ ${GUEST_UI_LOOK_CSS}`;
         if (conditionChanged) condition.update({ value: current.condition });
         const suffix = unary() ? `: ${options.find((option) => option.id === current.condition).label}` : current.selected.length ? ` (${current.selected.length})` : "";
         triggerHandle.update({ label: `Labels${suffix}` });
+        place();
         trigger.setAttribute(
           "aria-description",
           `${options.find((option) => option.id === current.condition).label}, ${current.selected.length} labels selected`
@@ -4655,6 +4667,7 @@ ${GUEST_UI_LOOK_CSS}`;
       dispose() {
         document.removeEventListener("pointerdown", onPointer, true);
         document.removeEventListener("focusin", onFocus, true);
+        window.removeEventListener("resize", place);
         boundary.removeEventListener("keydown", onKey);
         boundary.removeEventListener("focusout", onFocusOut);
         condition.dispose();
@@ -8820,6 +8833,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         query: entry.draft,
         disabled: Boolean(current?.disabled || entry.pending),
         editing: entry.editing,
+        caseSensitive: true,
         create: query && !entry.labels.includes(query) && !current?.suggestions.includes(query) ? query : void 0
       });
     }

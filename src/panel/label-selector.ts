@@ -8,6 +8,7 @@ type Selection = {
   editing: boolean;
   create?: string;
   emptyMessage?: string;
+  caseSensitive?: boolean;
 };
 
 export function mountLabelSelector(
@@ -72,7 +73,9 @@ export function mountLabelSelector(
       }
       const query = state.query.trim().toLowerCase();
       const remaining = state.available.filter(
-        (label) => !state.selected.includes(label) && label.toLowerCase().includes(query),
+        (label) =>
+          !state.selected.includes(label) &&
+          (state.caseSensitive ? label : label.toLowerCase()).includes(query),
       );
       const nextChoices = JSON.stringify([
         remaining,
