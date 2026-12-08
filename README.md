@@ -53,9 +53,10 @@ chat**; **Apply** also offers **New worktree**.
 the compact List from the heading's icon group. Desktop defaults to Board, phones and tablets to
 List; resizing does not switch views. An explicit choice stays across projects on this device when
 the host supports device storage, independently of other browser profiles. Search includes goals
-omitted from List. Narrow lists hide labels and More; open Change for labels and secondary
-workflows. The primary action and its destination arrow stay available. Collapse stages, or use
-**Archive all** for completed changes. Use **Refresh** after agent edits.
+omitted from List. The filter beside search offers label conditions and a selection-count badge.
+Narrow lists hide labels and More; open Change for labels and secondary workflows. The primary
+action and its destination arrow stay available. Collapse stages, or use **Archive all** for
+completed changes. Use **Refresh** after agent edits.
 
 **Change view.** Read planning documents and tasks. Edit **Goal** and **Labels**, or generate them
 with your Small Model.
@@ -78,8 +79,8 @@ Use Node 22.20+, npm and OpenSpec. Run `npm ci`, `npx playwright install chromiu
 ### Release features
 
 Maintainers select features in [src/release-features.json](src/release-features.json): true makes
-the UI available; false hides it. Board filtering, Project authoring and Work Status are all hidden
-for 1.3.0. These are source-controlled release choices, not runtime preferences or automatic
+the UI available; false hides it. Board filtering is available; Project authoring and Work Status
+remain hidden. These are source-controlled release choices, not runtime preferences or automatic
 activation at a target version. The board, linked session activity and read-only Project documents
 remain available.
 

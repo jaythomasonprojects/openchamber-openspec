@@ -190,7 +190,10 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
       if (conditionChanged) condition.update({ value: current.condition });
       countRoot.hidden = !unary() && !current.selected.length;
       count.update({ label: unary() ? "•" : String(current.selected.length) });
-      const description = `${options.find((option) => option.id === current.condition)!.label}, ${current.selected.length} labels selected`;
+      const conditionLabel = options.find((option) => option.id === current.condition)!.label;
+      const description = unary()
+        ? conditionLabel
+        : `${conditionLabel}, ${current.selected.length} ${current.selected.length === 1 ? "label" : "labels"} selected`;
       tooltip(trigger, `Labels: ${description}`);
       place();
       trigger.setAttribute("aria-description", description);

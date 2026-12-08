@@ -3079,6 +3079,66 @@ test("board filtering picker keeps repeated pointer and keyboard selections insi
   }, true);
 });
 
+test("board filtering descriptions report applied conditions and singular or plural label counts", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => __areas("first-change", ["bug", "feature"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    await trigger.click();
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    const condition = picker.getByRole("button", { name: "Label condition", exact: true });
+    await picker.getByRole("button", { name: "bug", exact: true }).click();
+    const requests = await page.evaluate(() => __requests.length);
+    const descriptions = [];
+    for (const count of [1, 2]) {
+      if (count === 2) await picker.getByRole("button", { name: "feature", exact: true }).click();
+      for (const label of ["Contains", "Does not contain", "Is empty", "Is not empty"]) {
+        await condition.click();
+        await panel.getByRole("option", { name: label, exact: true }).click();
+        const unary = label === "Is empty" || label === "Is not empty";
+        descriptions.push([
+          await trigger.getAttribute("aria-description"),
+          await trigger.getAttribute("title"),
+        ]);
+        assert.equal(await trigger.innerText(), unary ? "•" : String(count));
+        assert.equal(
+          await picker.getByRole("textbox", { name: "Search labels", exact: true }).isVisible(),
+          !unary,
+        );
+        assert.deepEqual(
+          await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+          [label === "Does not contain" || label === "Is empty" ? "second-change" : "first-change"],
+        );
+      }
+      await condition.click();
+      await panel.getByRole("option", { name: "Contains", exact: true }).click();
+      assert.deepEqual(
+        await picker.locator(".metadata-chips button").allTextContents(),
+        count === 1 ? ["bug ×"] : ["bug ×", "feature ×"],
+      );
+    }
+    assert.deepEqual(
+      descriptions,
+      [1, 2].flatMap((count) =>
+        ["Contains", "Does not contain", "Is empty", "Is not empty"].map((label) => {
+          const text =
+            label === "Is empty" || label === "Is not empty"
+              ? label
+              : `${label}, ${count} ${count === 1 ? "label" : "labels"} selected`;
+          return [text, `Labels: ${text}`];
+        }),
+      ),
+    );
+    assert.equal(await page.evaluate(() => __requests.length), requests);
+    await page.close();
+  }, true);
+});
+
 test("board filtering keeps non-focusable inside clicks open and preserves outside destination focus", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();

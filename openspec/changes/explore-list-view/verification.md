@@ -1,5 +1,40 @@
 # Verification
 
+## Review polish after 07766a0
+
+The accepted combined candidate's records below retain their original hashes and evidence paths.
+This bounded follow-up changes only README availability/tour wording and the filter's tooltip and
+accessible description. Empty conditions describe only the applied condition; membership conditions
+use `1 label` or `N labels`. Matching, retained selections, count/dot badges, layout, release flags,
+manifest, API and dependencies are unchanged.
+
+The new regression in `test/panel.test.mjs` first fails with the expected singular and unary
+description mismatches (`/tmp/opencode/filter-list-polish/descriptions-red.log`). It exercises all
+four conditions with one and two retained selections, checking tooltip/description text, unchanged
+badges, matching, restored chips and no extra operations.
+
+After rebuilding, the existing focused filter/combined/heading/reflow cases pass 12/12 without skips
+in Chromium, Firefox and locked Playwright 1.63.0 Docker WebKit. Logs are
+`/tmp/opencode/filter-list-polish/focused-{chromium,firefox,webkit}.log`; the pattern is
+`board filtering|list view heading icon|list view keyboard toggle|board title and toolbar`.
+Firefox/WebKit full matrices are not repeated for this string-only change; their earlier evidence
+below is retained rather than relabelled as a new matrix run.
+
+Final `npm run check` passes lint, formatting, type checking, all tests and builds: 402 passed, 52
+expected skips and zero failures among 454 tests (`/tmp/opencode/filter-list-polish/check.log`). All
+three installable bundles are then rebuilt with `-- --preserve-symlinks`. The canonical panel
+SHA-256 is `5900650ad2ee4303ec3eab4d3862544e4e66d728f2927b6dd3cd07768d68b6f0`; status and service
+remain byte-identical to the accepted candidate. Both changes remain strict-valid and `all_done`
+(7/7 filtering, 10/10 List).
+
+The normal loopback package is reinstalled, Disabled/Enabled and confirmed Enabled after that
+canonical rebuild. `/tmp/opencode/filter-list-polish/host-final-state.json` verifies the new served
+panel hash, Work Status false, absent status contribution/frame, the unchanged single empty fixture
+session and exact link, and zero messages, tokens and cost. `host-descriptions.json` in the same
+directory checks the actual host's four condition descriptions/tooltips with one retained label,
+including unchanged number/dot badges and restored selection. No new session, prompt or worktree is
+used. The host remains on the read-only integration mount; `dev` is not landed.
+
 ## Combined integration candidate
 
 Branch: `integration/filtering-list-view`, based on `33f02df9d3da5053c93360c54660d94ba0433cc4`. It
