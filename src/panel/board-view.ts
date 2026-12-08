@@ -12,6 +12,7 @@ import type { CollapseState } from "./collapse.js";
 import type { PrimaryIntent } from "./primary-action.js";
 import { mountActivity, type Activity } from "./activity.js";
 import { mountAlert, mountIconButton, mountRefreshTime } from "./presentation.js";
+import { mountChangeIndicator } from "./change-indicator.js";
 
 export type BoardCard = {
   change: DerivedChange;
@@ -25,6 +26,7 @@ export type BoardCard = {
   action: (intent: PrimaryIntent) => void;
 };
 export type BoardState = {
+  presentation: "board" | "list";
   directory: string | null;
   canCreate: boolean;
   canSetup?: boolean;
@@ -56,6 +58,7 @@ export function mountBoardView(
     settings?: () => void;
     collapse?: (section?: string, collapsed?: boolean) => void;
     project?: () => void;
+    presentation: (value: BoardState["presentation"]) => void;
   },
 ) {
   const layout = mountLayout(root, "board-shell");
@@ -95,6 +98,17 @@ export function mountBoardView(
   tooltip(archiveRoot.querySelector("button")!, "Archive all");
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
+  const presentations = document.createElement("span");
+  presentations.className = "presentation-choice";
+  presentations.setAttribute("role", "group");
+  presentations.setAttribute("aria-label", "Change presentation");
+  const presentationControls = (["board", "list"] as const).map((value) => {
+    const target = document.createElement("span");
+    presentations.append(target);
+    const label = value === "board" ? "Board" : "List";
+    const handle = mountIconButton(target, value, label, () => callbacks.presentation(value));
+    return { value, handle, button: target.querySelector("button")! };
+  });
   const tally = document.createElement("span");
   tally.className = "board-tally";
   const tallyGroup = document.createElement("span");
@@ -162,7 +176,7 @@ export function mountBoardView(
   });
   tallyGroup.append(tally);
   heading.append(project, tallyGroup);
-  toolbar.append(searchRoot, headingActions);
+  toolbar.append(searchRoot, presentations, headingActions);
   const notices = document.createElement("div");
   const setupNotice = mountAlert(notices);
   header.append(notices, heading, toolbar);
@@ -212,8 +226,27 @@ export function mountBoardView(
       status: HTMLElement;
       current: BoardCard;
       activity: ReturnType<typeof mountActivity>;
+      indicator: ReturnType<typeof mountChangeIndicator>;
+      indicatorRoot: HTMLElement;
+      sessionRoot: HTMLElement;
+      session: ReturnType<typeof mountButton>;
     }
   >();
+  let focusedControl: HTMLElement | null = null;
+  const rememberFocus = (event: FocusEvent) => {
+    focusedControl = event.target instanceof HTMLElement ? event.target : null;
+  };
+  const forgetFocus = (event: FocusEvent) => {
+    if (event.relatedTarget || focusedControl?.getClientRects().length) focusedControl = null;
+  };
+  const restoreVisibleFocus = (candidate = focusedControl) => {
+    if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
+    candidate.closest(".change-card")?.querySelector<HTMLButtonElement>(".card-main")?.focus();
+  };
+  const resized = () => restoreVisibleFocus();
+  main.addEventListener("focusin", rememberFocus);
+  main.addEventListener("focusout", forgetFocus);
+  window.addEventListener("resize", resized);
   function cardFor(item: BoardCard) {
     const cardKey = `${item.archived ? "archived:" : "active:"}${item.change.id}`;
     let entry = cards.get(cardKey);
@@ -226,6 +259,21 @@ export function mountBoardView(
       const titleText = document.createElement("span");
       titleText.className = "card-title-text";
       title.append(titleText);
+      const indicatorRoot = document.createElement("span");
+      indicatorRoot.className = "list-indicator";
+      const sessionRoot = document.createElement("span");
+      sessionRoot.className = "list-session";
+      const session = mountButton(sessionRoot, {
+        label: "",
+        variant: "ghost",
+        size: "sm",
+        onClick: () => {
+          const current = cards.get(cardKey)?.current;
+          if (current?.activity) current.openSession?.(current.activity.sessionId);
+        },
+      });
+      const indicator = mountChangeIndicator(indicatorRoot);
+      node.append(indicatorRoot, sessionRoot);
       const progressLabel = document.createElement("p");
       progressLabel.className = "progress-label oc-sdk-progress-label";
       const progressRoot = document.createElement("div");
@@ -268,12 +316,48 @@ export function mountBoardView(
         status,
         current: item,
         activity,
+        indicator,
+        indicatorRoot,
+        sessionRoot,
+        session,
       };
       cards.set(cardKey, entry);
     }
     entry.current = item;
     entry.activity.update(item.archived ? null : (item.activity ?? null));
     const change = item.change;
+    const activity = item.archived ? null : item.activity;
+    const activityLabel = activity
+      ? `${activity.state[0]!.toUpperCase() + activity.state.slice(1)}: ${activity.title}`
+      : "No current session activity";
+    entry.indicator.update({
+      completedTasks: change.completedTasks,
+      totalTasks: change.totalTasks,
+      activity: activity?.state ?? "idle",
+      activityLabel,
+    });
+    const sessionButton = entry.sessionRoot.querySelector("button")!;
+    sessionButton.setAttribute("aria-label", activityLabel);
+    sessionButton.setAttribute(
+      "aria-description",
+      change.totalTasks
+        ? `${change.completedTasks} of ${change.totalTasks} tasks complete`
+        : "No tasks",
+    );
+    tooltip(
+      sessionButton,
+      [
+        activityLabel,
+        change.totalTasks ? `${change.completedTasks} of ${change.totalTasks} tasks complete` : "",
+      ]
+        .filter(Boolean)
+        .join(". "),
+    );
+    const indicatorParent = activity ? sessionButton : entry.indicatorRoot;
+    if (entry.indicator.element.parentElement !== indicatorParent)
+      indicatorParent.append(entry.indicator.element);
+    entry.indicatorRoot.hidden = !!activity;
+    entry.sessionRoot.hidden = !activity;
     if (entry.titleText.textContent !== change.id) entry.titleText.textContent = change.id;
     entry.areas.update(change.affectedAreas);
     entry.goal.textContent = change.goal ?? "";
@@ -319,6 +403,10 @@ export function mountBoardView(
       main.hidden = !visible;
     },
     update(state: BoardState) {
+      const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      main.dataset.presentation = state.presentation;
+      for (const { value, button } of presentationControls)
+        button.setAttribute("aria-pressed", String(value === state.presentation));
       projectName.textContent =
         state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
       projectRoot.hidden = !state.canCreate;
@@ -352,6 +440,8 @@ export function mountBoardView(
         entry.progress.dispose();
         entry.areas.dispose();
         entry.activity.dispose();
+        entry.indicator.dispose();
+        entry.session.dispose();
         entry.node.remove();
         cards.delete(id);
       }
@@ -410,14 +500,20 @@ export function mountBoardView(
           if (before !== node) grid.insertBefore(node, before);
         });
       }
+      restoreVisibleFocus(focused);
     },
     dispose() {
+      main.removeEventListener("focusin", rememberFocus);
+      main.removeEventListener("focusout", forgetFocus);
+      window.removeEventListener("resize", resized);
       setupNotice.dispose();
       for (const entry of cards.values()) {
         entry.action.dispose();
         entry.progress.dispose();
         entry.areas.dispose();
         entry.activity.dispose();
+        entry.indicator.dispose();
+        entry.session.dispose();
       }
       cards.clear();
       newChange.dispose();
@@ -426,6 +522,7 @@ export function mountBoardView(
       help.dispose();
       search.dispose();
       settings.dispose();
+      presentationControls.forEach(({ handle }) => handle.dispose());
       controls.forEach((handle) => handle.dispose());
       projectButton.dispose();
       sections.forEach((section) => {

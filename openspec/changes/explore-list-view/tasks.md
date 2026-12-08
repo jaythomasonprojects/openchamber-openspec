@@ -11,14 +11,14 @@ checks until that round is approved. Exact indicator pixels are not acceptance c
 
 ## 1. Presentation choice
 
-- [ ] 1.1 Add Board/List toolbar controls and a presentation over the existing keyed board entries.
+- [x] 1.1 Add Board/List toolbar controls and a presentation over the existing keyed board entries.
       At the fake SDK host seam, pin desktop, phone, tablet and absent-report defaults, keyboard
       selection, a narrow desktop retaining Board, and resize/theme/keyboard updates not switching
       presentation. Pin unchanged search, collapse state, section counts and request counts when
       toggling. Implement the one-time default without another read path. Verify with
       `npm run build:panel` followed by
       `node --test --test-name-pattern='list view' test/panel.test.mjs`.
-- [ ] 1.2 Add the explicit device-local preference. At the same fake SDK host seam, extend existing
+- [x] 1.2 Add the explicit device-local preference. At the same fake SDK host seam, extend existing
       storage deferral in place and pin restoration, independent device profiles, cross-project
       retention, rapid selections, a late read not replacing a click, and unsupported/invalid/failed
       storage staying usable without an instance fallback. Implement the preference without blocking
@@ -28,21 +28,21 @@ checks until that round is approved. Exact indicator pixels are not acceptance c
 
 ## 2. Compact board rows and indicator
 
-- [ ] 2.1 Add the shared static progress/activity indicator and compact list content. At the fake
+- [x] 2.1 Add the shared static progress/activity indicator and compact list content. At the fake
       SDK host seam, pin accessible completed/total counts, independent task/activity updates, zero
       tasks without a percentage, running/waiting/failed/neutral states, existing urgency and
       representative-session navigation. Pin omitted goals and separate progress blocks, goal search
       still matching, exact archived identity and read-only navigation, and no extra reads.
       Implement using existing activity data and native controls. Verify after `npm run build:panel`
       with `node --test --test-name-pattern='list indicator|list view' test/panel.test.mjs`.
-- [ ] 2.2 Complete responsive labels and workflows. At the same fake SDK host seam, pin native
+- [x] 2.2 Complete responsive labels and workflows. At the same fake SDK host seam, pin native
       compact badges and passive overflow, narrow labels beneath names, More present wide and absent
       narrow, stage/profile-aware primary actions and their existing destination dispatch, including
       Apply's new-worktree destination. Pin stale/unavailable messages and disabled actions,
       archived rows without actions, and complete secondary workflows in Change. Keep cards
       unchanged and document the narrow-list More trade-off in the Board tour. Verify the focused
       `list view` cases after rebuilding, without submitting a real session or worktree.
-- [ ] 2.3 Preserve accessible layout and retained interaction. At the fake SDK host seam, pin full
+- [x] 2.3 Preserve accessible layout and retained interaction. At the fake SDK host seam, pin full
       accessible names, progress/state descriptions with tooltips disabled, retained applicable
       controls/focus on ordinary updates, and focus transfer when a presentation-specific control is
       hidden. Pin 320px and enlarged-text layouts without page overflow, native touch targets,

@@ -30,6 +30,7 @@ export function mountPrimaryAction(root: HTMLElement) {
   let state: State | null = null;
   let opened: State | null = null;
   const moreRoot = document.createElement("span");
+  moreRoot.className = "primary-more";
   const more = mountMenu(moreRoot, {
     label: "More",
     variant: "secondary",

@@ -3588,6 +3588,7 @@ ${GUEST_UI_LOOK_CSS}`;
     let state = null;
     let opened = null;
     const moreRoot = document.createElement("span");
+    moreRoot.className = "primary-more";
     const more = mountMenu(moreRoot, {
       label: "More",
       variant: "secondary",
@@ -3732,6 +3733,7 @@ ${GUEST_UI_LOOK_CSS}`;
     refresh: "M20 11a8 8 0 1 1-2.4-5.7M20 4v5h-5",
     create: "M12 5v14M5 12h14",
     board: "M3 4h18v16H3zM9 4v16M15 4v16",
+    list: "M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01",
     copy: "M9 9h11v11H9zM15 9V4H4v11h5",
     archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
     delete: "M4 7h16M10 4h4m4 3-1 13H7L6 7m4 4v5m4-5v5",
@@ -4224,6 +4226,86 @@ ${GUEST_UI_LOOK_CSS}`;
     return custom && !skills.includes(custom) ? `Missing custom skill: ${custom}. Custom config skills are not supplied by those core commands.` : "";
   }
 
+  // src/panel/change-indicator.ts
+  var styles;
+  function mountChangeIndicator(parent) {
+    if (!styles) {
+      styles = document.createElement("style");
+      styles.textContent = `
+      .change-indicator { display: inline-flex; position: relative; width: 2rem; height: 2rem; flex: none; align-items: center; justify-content: center; color: var(--oc-muted); }
+      .change-indicator > svg { width: 100%; height: 100%; overflow: visible; }
+      .indicator-outline { stroke: var(--oc-border); }
+      .change-indicator[data-state="running"] .indicator-outline { stroke: var(--oc-success-text); }
+      .change-indicator[data-state="waiting"] .indicator-outline { stroke: var(--oc-warning-text); }
+      .change-indicator[data-state="failed"] .indicator-outline { stroke: var(--oc-error-text); }
+      .indicator-track { stroke: var(--oc-border); }
+      .indicator-arc { stroke: var(--oc-fg); transform: rotate(-90deg); transform-origin: center; }
+      .indicator-glyph { position: absolute; width: .75rem; height: .75rem; }
+      .indicator-glyph > svg { width: 100%; height: 100%; }
+      .change-indicator[data-state="running"] .indicator-glyph { color: var(--oc-success-text); }
+      .change-indicator[data-state="waiting"] .indicator-glyph { color: var(--oc-warning-text); }
+      .change-indicator[data-state="failed"] .indicator-glyph { color: var(--oc-error-text); }
+      .indicator-progress { position: absolute; inset: 0; }
+    `;
+      document.head.append(styles);
+    }
+    const element = document.createElement("span");
+    element.className = "change-indicator";
+    const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg2.setAttribute("viewBox", "0 0 32 32");
+    svg2.setAttribute("aria-hidden", "true");
+    svg2.setAttribute("fill", "none");
+    const circle = (className, radius2) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      node.setAttribute("class", className);
+      node.setAttribute("cx", "16");
+      node.setAttribute("cy", "16");
+      node.setAttribute("r", String(radius2));
+      node.setAttribute("stroke-width", "2");
+      svg2.append(node);
+      return node;
+    };
+    circle("indicator-outline", 14);
+    const track = circle("indicator-track", 10);
+    const arc = circle("indicator-arc", 10);
+    arc.setAttribute("pathLength", "100");
+    const progress = document.createElement("span");
+    progress.className = "indicator-progress";
+    progress.setAttribute("role", "progressbar");
+    progress.setAttribute("aria-valuemin", "0");
+    const glyph = document.createElement("span");
+    glyph.className = "indicator-glyph";
+    glyph.setAttribute("role", "img");
+    element.append(svg2, progress, glyph);
+    parent.append(element);
+    return {
+      element,
+      update(state) {
+        const taskLabel = state.totalTasks ? `${state.completedTasks} of ${state.totalTasks} tasks complete` : "";
+        progress.hidden = !state.totalTasks;
+        track.style.display = arc.style.display = state.totalTasks ? "" : "none";
+        progress.setAttribute("aria-label", taskLabel);
+        progress.setAttribute("aria-valuenow", String(state.completedTasks));
+        progress.setAttribute("aria-valuemax", String(state.totalTasks));
+        arc.setAttribute(
+          "stroke-dasharray",
+          `${state.totalTasks ? 100 * state.completedTasks / state.totalTasks : 0} 100`
+        );
+        if (element.dataset.state !== state.activity) {
+          element.dataset.state = state.activity;
+          glyph.replaceChildren();
+          if (state.activity !== "idle" && state.activity !== "unknown")
+            glyph.append(createIcon(state.activity));
+        }
+        glyph.setAttribute("aria-label", state.activityLabel);
+        tooltip(element, [taskLabel, state.activityLabel].filter(Boolean).join(". "));
+      },
+      dispose() {
+        element.remove();
+      }
+    };
+  }
+
   // src/panel/board-view.ts
   function mountBoardView(root2, callbacks) {
     const layout = mountLayout(root2, "board-shell");
@@ -4266,6 +4348,17 @@ ${GUEST_UI_LOOK_CSS}`;
     tooltip(archiveRoot.querySelector("button"), "Archive all");
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
+    const presentations = document.createElement("span");
+    presentations.className = "presentation-choice";
+    presentations.setAttribute("role", "group");
+    presentations.setAttribute("aria-label", "Change presentation");
+    const presentationControls = ["board", "list"].map((value) => {
+      const target = document.createElement("span");
+      presentations.append(target);
+      const label = value === "board" ? "Board" : "List";
+      const handle = mountIconButton(target, value, label, () => callbacks.presentation(value));
+      return { value, handle, button: target.querySelector("button") };
+    });
     const tally = document.createElement("span");
     tally.className = "board-tally";
     const tallyGroup = document.createElement("span");
@@ -4333,7 +4426,7 @@ ${GUEST_UI_LOOK_CSS}`;
     });
     tallyGroup.append(tally);
     heading.append(project, tallyGroup);
-    toolbar.append(searchRoot, headingActions);
+    toolbar.append(searchRoot, presentations, headingActions);
     const notices = document.createElement("div");
     const setupNotice = mountAlert(notices);
     header.append(notices, heading, toolbar);
@@ -4366,6 +4459,21 @@ ${GUEST_UI_LOOK_CSS}`;
     });
     body.append(contextNotice, board);
     const cards = /* @__PURE__ */ new Map();
+    let focusedControl = null;
+    const rememberFocus = (event) => {
+      focusedControl = event.target instanceof HTMLElement ? event.target : null;
+    };
+    const forgetFocus = (event) => {
+      if (event.relatedTarget || focusedControl?.getClientRects().length) focusedControl = null;
+    };
+    const restoreVisibleFocus = (candidate = focusedControl) => {
+      if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
+      candidate.closest(".change-card")?.querySelector(".card-main")?.focus();
+    };
+    const resized = () => restoreVisibleFocus();
+    main.addEventListener("focusin", rememberFocus);
+    main.addEventListener("focusout", forgetFocus);
+    window.addEventListener("resize", resized);
     function cardFor(item) {
       const cardKey = `${item.archived ? "archived:" : "active:"}${item.change.id}`;
       let entry = cards.get(cardKey);
@@ -4378,6 +4486,21 @@ ${GUEST_UI_LOOK_CSS}`;
         const titleText = document.createElement("span");
         titleText.className = "card-title-text";
         title.append(titleText);
+        const indicatorRoot = document.createElement("span");
+        indicatorRoot.className = "list-indicator";
+        const sessionRoot = document.createElement("span");
+        sessionRoot.className = "list-session";
+        const session = mountButton(sessionRoot, {
+          label: "",
+          variant: "ghost",
+          size: "sm",
+          onClick: () => {
+            const current = cards.get(cardKey)?.current;
+            if (current?.activity) current.openSession?.(current.activity.sessionId);
+          }
+        });
+        const indicator = mountChangeIndicator(indicatorRoot);
+        node.append(indicatorRoot, sessionRoot);
         const progressLabel = document.createElement("p");
         progressLabel.className = "progress-label oc-sdk-progress-label";
         const progressRoot = document.createElement("div");
@@ -4391,7 +4514,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const titleRow = document.createElement("div");
         titleRow.className = "card-title-row title-name-row";
         titleRow.append(title);
-        const activity = mountActivity(
+        const activity2 = mountActivity(
           titleRow,
           (id) => cards.get(cardKey)?.current.openSession?.(id),
           { reserveSpace: !item.archived }
@@ -4419,13 +4542,43 @@ ${GUEST_UI_LOOK_CSS}`;
           action,
           status,
           current: item,
-          activity
+          activity: activity2,
+          indicator,
+          indicatorRoot,
+          sessionRoot,
+          session
         };
         cards.set(cardKey, entry);
       }
       entry.current = item;
       entry.activity.update(item.archived ? null : item.activity ?? null);
       const change = item.change;
+      const activity = item.archived ? null : item.activity;
+      const activityLabel = activity ? `${activity.state[0].toUpperCase() + activity.state.slice(1)}: ${activity.title}` : "No current session activity";
+      entry.indicator.update({
+        completedTasks: change.completedTasks,
+        totalTasks: change.totalTasks,
+        activity: activity?.state ?? "idle",
+        activityLabel
+      });
+      const sessionButton = entry.sessionRoot.querySelector("button");
+      sessionButton.setAttribute("aria-label", activityLabel);
+      sessionButton.setAttribute(
+        "aria-description",
+        change.totalTasks ? `${change.completedTasks} of ${change.totalTasks} tasks complete` : "No tasks"
+      );
+      tooltip(
+        sessionButton,
+        [
+          activityLabel,
+          change.totalTasks ? `${change.completedTasks} of ${change.totalTasks} tasks complete` : ""
+        ].filter(Boolean).join(". ")
+      );
+      const indicatorParent = activity ? sessionButton : entry.indicatorRoot;
+      if (entry.indicator.element.parentElement !== indicatorParent)
+        indicatorParent.append(entry.indicator.element);
+      entry.indicatorRoot.hidden = !!activity;
+      entry.sessionRoot.hidden = !activity;
       if (entry.titleText.textContent !== change.id) entry.titleText.textContent = change.id;
       entry.areas.update(change.affectedAreas);
       entry.goal.textContent = change.goal ?? "";
@@ -4468,6 +4621,10 @@ ${GUEST_UI_LOOK_CSS}`;
         main.hidden = !visible;
       },
       update(state) {
+        const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        main.dataset.presentation = state.presentation;
+        for (const { value, button: button2 } of presentationControls)
+          button2.setAttribute("aria-pressed", String(value === state.presentation));
         projectName.textContent = state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
         projectRoot.hidden = !state.canCreate;
         currentAvailable = state.available ?? null;
@@ -4498,6 +4655,8 @@ ${GUEST_UI_LOOK_CSS}`;
           entry.progress.dispose();
           entry.areas.dispose();
           entry.activity.dispose();
+          entry.indicator.dispose();
+          entry.session.dispose();
           entry.node.remove();
           cards.delete(id);
         }
@@ -4532,14 +4691,20 @@ ${GUEST_UI_LOOK_CSS}`;
             if (before !== node) grid.insertBefore(node, before);
           });
         }
+        restoreVisibleFocus(focused);
       },
       dispose() {
+        main.removeEventListener("focusin", rememberFocus);
+        main.removeEventListener("focusout", forgetFocus);
+        window.removeEventListener("resize", resized);
         setupNotice.dispose();
         for (const entry of cards.values()) {
           entry.action.dispose();
           entry.progress.dispose();
           entry.areas.dispose();
           entry.activity.dispose();
+          entry.indicator.dispose();
+          entry.session.dispose();
         }
         cards.clear();
         newChange.dispose();
@@ -4548,6 +4713,7 @@ ${GUEST_UI_LOOK_CSS}`;
         help.dispose();
         search.dispose();
         settings.dispose();
+        presentationControls.forEach(({ handle }) => handle.dispose());
         controls.forEach((handle) => handle.dispose());
         projectButton.dispose();
         sections.forEach((section) => {
@@ -10621,6 +10787,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let sessionId = null;
     let sessionGeneration = 0;
     let receivedReady = false;
+    let presentation = "board";
+    let deviceStorage = false;
+    let presentationSelection = 0;
+    let presentationWrites = Promise.resolve();
     let touch = false;
     let readyItemReplay = null;
     let epoch = 0;
@@ -11472,6 +11642,16 @@ Check archival prerequisites, including verification and spec synchronisation; d
       }
     });
     const boardView = mountBoardView(appRoot, {
+      presentation: (value) => {
+        presentation = value;
+        presentationSelection++;
+        if (deviceStorage)
+          presentationWrites = presentationWrites.then(
+            () => disposed ? void 0 : host2.storage.set("presentation:changes", value, { scope: "device" })
+          ).catch(() => {
+          });
+        render();
+      },
       archive: () => archiveView.open(),
       help: () => void openHelp(),
       settings: () => settingsView.open(),
@@ -11663,6 +11843,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       settingsView.update(directory, canSetup, scope);
       setupView.update();
       boardView.update({
+        presentation,
         directory,
         canCreate: !!scope,
         canSetup,
@@ -11778,6 +11959,20 @@ Check archival prerequisites, including verification and spec synchronisation; d
       );
     }
     const offReady = host2.onReady((ready2) => {
+      deviceStorage = ready2.features?.deviceStorage === true;
+      if (!receivedReady) {
+        presentation = ready2.device?.formFactor === "phone" || ready2.device?.formFactor === "tablet" ? "list" : "board";
+        if (deviceStorage) {
+          const selection3 = presentationSelection;
+          void host2.storage.get("presentation:changes", { scope: "device" }).then((value) => {
+            if (!disposed && selection3 === presentationSelection && (value === "board" || value === "list")) {
+              presentation = value;
+              render();
+            }
+          }).catch(() => {
+          });
+        }
+      }
       touch = ready2.device?.pointer === "coarse" || ready2.device?.formFactor === "phone";
       boardSurface = ready2.surface;
       const changed = directory !== ready2.directory;
