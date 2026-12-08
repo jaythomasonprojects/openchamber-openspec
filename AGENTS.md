@@ -11,6 +11,9 @@
   `node --test test/service.test.mjs`, or `npm run build` before integration or harness tests.
 - Work Status panel tests also need `npm run build:status`. `panel/status.js` is a tracked
   installable bundle alongside `panel/main.js` and `service/main.js`.
+- With linked `node_modules`, rebuild canonical bundles with
+  `npm run build:panel -- --preserve-symlinks` (likewise `build:status` and `build:service`) to
+  avoid dependency-path churn in the tracked bundles.
 - Contracts and document tests bundle their own source: `node --test test/contracts.test.mjs` or
   `node --test test/document.test.mjs`. Document tests still require Chromium.
 - Filter with `node --test --test-name-pattern='pattern' test/panel.test.mjs`, after building the
