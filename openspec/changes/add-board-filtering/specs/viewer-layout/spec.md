@@ -4,11 +4,11 @@
 
 ### Requirement: The board top bar shows identity, counts and the search row
 
-The board's top bar SHALL show the project name control at the left and the active change and task
-counts at the right. Below them, a search row SHALL hold the search field, filling the remaining
-width, followed by icon buttons with accessible names and tooltips `Collapse all` and `Expand all`.
-`Labels` SHALL follow only when Board filtering is available. The top bar SHALL contain no other
-controls. An absent-root setup alert MAY precede these rows and SHALL direct the user to Settings.
+The Board top bar SHALL show the project name control at left and active change/task counts at
+right. Below, search SHALL fill remaining width, followed by icon buttons with accessible names and
+tooltips `Collapse all` and `Expand all`, then `Labels` only when Board filtering is available. At
+narrow widths, controls MAY wrap intact below search. No other controls SHALL appear here. An
+absent-root setup alert MAY precede these rows and SHALL direct users to Settings.
 
 #### Scenario: Open the board
 

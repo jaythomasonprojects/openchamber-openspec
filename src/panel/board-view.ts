@@ -12,6 +12,7 @@ import type { CollapseState } from "./collapse.js";
 import type { PrimaryIntent } from "./primary-action.js";
 import { mountActivity, type Activity } from "./activity.js";
 import { mountAlert, mountIconButton, mountRefreshTime } from "./presentation.js";
+import { mountLabelFilter, type LabelFilter } from "./label-filter.js";
 
 export type BoardCard = {
   change: DerivedChange;
@@ -31,6 +32,8 @@ export type BoardState = {
   canArchive: boolean;
   archivePending: boolean;
   search: string;
+  labelFilter: LabelFilter;
+  filterContext: string | null;
   listedCount: number;
   completedTasks: number;
   totalTasks: number;
@@ -52,6 +55,7 @@ export function mountBoardView(
     archive: () => void;
     retry: () => void;
     search: (value: string) => void;
+    filter: (value: LabelFilter) => void;
     help: () => void;
     settings?: () => void;
     collapse?: (section?: string, collapsed?: boolean) => void;
@@ -122,29 +126,25 @@ export function mountBoardView(
   addButtonIcon(settingsRoot, "settings");
   settingsRoot.querySelector("button")!.setAttribute("aria-label", "Settings");
   tooltip(settingsRoot.querySelector("button")!, "Settings");
-  const controls = [
-    "Collapse all",
-    "Expand all",
-    ...(releaseFeatures.boardFiltering ? ["Filter"] : []),
-  ].map((label, index) => {
+  const controls = ["Collapse all", "Expand all"].map((label, index) => {
     const target = document.createElement("span");
     const handle = mountButton(target, {
       label: "",
       variant: "ghost",
       size: "sm",
       onClick: () => {
-        if (index !== 2) callbacks.collapse?.(undefined, index === 0);
+        callbacks.collapse?.(undefined, index === 0);
       },
     });
     addButtonIcon(target, (["collapse", "expand", "filter"] as const)[index]!);
     target.querySelector("button")!.setAttribute("aria-label", label);
-    tooltip(
-      target.querySelector("button")!,
-      label === "Filter" ? "Filter (coming in a later change)" : label,
-    );
+    tooltip(target.querySelector("button")!, label);
     headingActions.append(target);
     return handle;
   });
+  const labelFilter = releaseFeatures.boardFiltering
+    ? mountLabelFilter(headingActions, callbacks.filter)
+    : null;
   layout.utilities.append(settingsRoot, helpRoot, refreshRoot);
   const refreshTime = mountRefreshTime(layout.utilities);
   layout.actions.append(archiveRoot, newChangeRoot);
@@ -316,6 +316,7 @@ export function mountBoardView(
       body.scrollTop = value;
     },
     setVisible(visible: boolean) {
+      if (!visible) labelFilter?.close();
       main.hidden = !visible;
     },
     update(state: BoardState) {
@@ -343,6 +344,11 @@ export function mountBoardView(
           : null,
       );
       const allCards = [...state.cards, ...(state.archived ?? [])];
+      labelFilter?.update(
+        state.labelFilter,
+        [...new Set(allCards.flatMap(({ change }) => change.affectedAreas))].sort(),
+        state.filterContext,
+      );
       const ids = new Set(
         allCards.map((item) => `${item.archived ? "archived:" : "active:"}${item.change.id}`),
       );
@@ -356,29 +362,41 @@ export function mountBoardView(
         cards.delete(id);
       }
       const query = state.search.trim().toLocaleLowerCase();
-      for (const entry of cards.values()) {
-        const change = entry.current.change;
+      const filter = state.labelFilter;
+      const filtered = Boolean(
+        query ||
+        (labelFilter &&
+          (filter.condition === "empty" ||
+            filter.condition === "nonempty" ||
+            filter.selected.length)),
+      );
+      const matches = ({ change }: BoardCard) => {
         if (
           !`${change.id} ${change.goal ?? ""} ${change.affectedAreas.join(" ")}`
             .toLocaleLowerCase()
             .includes(query)
         )
-          entry.node.remove();
+          return false;
+        if (!labelFilter) return true;
+        if (filter.condition === "empty") return change.affectedAreas.length === 0;
+        if (filter.condition === "nonempty") return change.affectedAreas.length > 0;
+        if (!filter.selected.length) return true;
+        const includes = filter.selected.some((label) => change.affectedAreas.includes(label));
+        return filter.condition === "contains" ? includes : !includes;
+      };
+      for (const entry of cards.values()) {
+        if (!matches(entry.current)) entry.node.remove();
       }
       for (const { stage, disclosure, disclosureHandle, grid, empty } of sections) {
         const matching = (
           stage.id === "archived" ? (state.archiveError ? [] : (state.archived ?? [])) : state.cards
         )
           .filter(
-            ({ change }) =>
-              (stage.id === "archived" || change.stage === stage.id) &&
-              `${change.id} ${change.goal ?? ""} ${change.affectedAreas.join(" ")}`
-                .toLocaleLowerCase()
-                .includes(query),
+            (item) => (stage.id === "archived" || item.change.stage === stage.id) && matches(item),
           )
           .sort((a, b) => (a.change.id < b.change.id ? -1 : a.change.id > b.change.id ? 1 : 0));
         disclosureHandle.update({ label: `${stage.label} ${matching.length}` });
-        const collapsed = query
+        const collapsed = filtered
           ? matching.length === 0
           : (state.collapsed?.[stage.id] ?? stage.id === "archived");
         disclosure.setAttribute("aria-expanded", String(!collapsed));
@@ -397,7 +415,7 @@ export function mountBoardView(
         empty.textContent =
           state.loading && !state.settled && state.pendingSummaries
             ? "Loading…"
-            : query
+            : filtered
               ? "No matching changes"
               : "No changes here";
         const archiveError = stage.id === "archived" ? state.archiveError : null;
@@ -427,6 +445,7 @@ export function mountBoardView(
       search.dispose();
       settings.dispose();
       controls.forEach((handle) => handle.dispose());
+      labelFilter?.dispose();
       projectButton.dispose();
       sections.forEach((section) => {
         section.disclosureHandle.dispose();

@@ -1670,7 +1670,26 @@ async function keepTouchEmulation(page) {
   });
 }
 
-async function withPanel(run) {
+const filteringCandidate = await build({
+  entryPoints: ["src/panel.ts"],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  write: false,
+  plugins: [
+    {
+      name: "filtering-candidate",
+      setup(build) {
+        build.onLoad({ filter: /release-features\.json$/ }, () => ({
+          contents: JSON.stringify({ ...releaseFeatures, boardFiltering: true }),
+          loader: "json",
+        }));
+      },
+    },
+  ],
+});
+
+async function withPanel(run, filtering = false) {
   const [html, js] = await Promise.all([
     readFile(new URL("../panel/index.html", import.meta.url)),
     readFile(new URL("../panel/main.js", import.meta.url)),
@@ -1685,7 +1704,7 @@ async function withPanel(run) {
       response.end(html);
     } else if (path === "/panel/main.js") {
       response.setHeader("content-type", "text/javascript");
-      response.end(js);
+      response.end(filtering ? filteringCandidate.outputFiles[0].text : js);
     } else if (path === "/panel/status.html" || path === "/panel/status.js") {
       response.setHeader("content-type", path.endsWith(".html") ? "text/html" : "text/javascript");
       try {
@@ -1729,6 +1748,576 @@ async function withPanel(run) {
 }
 
 const manifestPath = fileURLToPath(new URL("../package.json", import.meta.url));
+
+test("board filtering picker keeps repeated pointer and keyboard selections inside its boundary", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __areas("first-change", ["bug", "1.5.0", "literal <img src=x>"]);
+      __areas("second-change", ["maintenance"]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    assert.equal(await trigger.count(), 1);
+    await trigger.click();
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    const input = picker.getByRole("textbox", { name: "Search labels", exact: true });
+    const reads = await page.evaluate(() => __requests.length);
+    await picker.getByRole("button", { name: "bug", exact: true }).click();
+    await picker.getByRole("button", { name: "1.5.0", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await picker.getByRole("button", { name: "maintenance", exact: true }).focus();
+    await page.keyboard.press("Space");
+    assert.equal(await picker.isVisible(), true);
+    assert.equal(await input.evaluate((n) => document.activeElement === n), true);
+    assert.deepEqual(await picker.locator(".metadata-chips button").allTextContents(), [
+      "bug ×",
+      "1.5.0 ×",
+      "maintenance ×",
+    ]);
+    await picker.getByRole("button", { name: "Remove bug", exact: true }).click();
+    assert.equal(await picker.isVisible(), true);
+    assert.equal(await input.evaluate((n) => document.activeElement === n), true);
+    await picker.getByRole("button", { name: "Remove maintenance", exact: true }).focus();
+    await page.keyboard.press("Space");
+    assert.equal(await picker.isVisible(), true);
+    assert.equal(await input.evaluate((n) => document.activeElement === n), true);
+    await picker.getByRole("button", { name: "maintenance", exact: true }).click();
+    await input.fill("LITERAL");
+    assert.equal(await picker.locator(".metadata-suggestions button").count(), 1);
+    await picker.getByRole("button", { name: "literal <img src=x>", exact: true }).click();
+    assert.equal(await picker.locator("img").count(), 0);
+    if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
+      await page.screenshot({
+        path: `/tmp/opencode/filtering-${browserName}-dark-wide.png`,
+        fullPage: true,
+      });
+    }
+    await input.fill("unknown");
+    await picker.getByText("No matching labels", { exact: true }).waitFor();
+    await input.press("Enter");
+    assert.equal(await picker.locator(".metadata-chips button").count(), 3);
+    const condition = picker.getByRole("button", { name: "Label condition", exact: true });
+    await condition.click();
+    await panel.getByRole("option", { name: "Is empty", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await picker.isVisible(), true, "inner Escape closes only the condition menu");
+    assert.equal(await condition.getAttribute("aria-expanded"), "false");
+    await condition.click();
+    await panel.getByRole("option", { name: "Is empty", exact: true }).click();
+    assert.equal(await input.isVisible(), false);
+    if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
+      await page.screenshot({
+        path: `/tmp/opencode/filtering-${browserName}-empty-wide.png`,
+        fullPage: true,
+      });
+    }
+    await condition.click();
+    await panel.getByRole("option", { name: "Contains", exact: true }).click();
+    assert.equal(await picker.locator(".metadata-chips button").count(), 3);
+    assert.equal(await input.inputValue(), "unknown");
+    assert.equal(await picker.locator('input[type="checkbox"], [role="checkbox"]').count(), 0);
+    assert.equal(
+      await picker.getByRole("button", { name: /Done|Any|All|Generate|Add “/ }).count(),
+      0,
+    );
+    await input.press("Escape");
+    assert.equal(await trigger.evaluate((n) => document.activeElement === n), true);
+    assert.equal(await picker.isVisible(), false);
+    assert.match(await trigger.innerText(), /3/);
+    await trigger.click();
+    assert.equal(await input.inputValue(), "");
+    await trigger.click();
+    assert.equal(await picker.isVisible(), false);
+    await trigger.click();
+    await picker.getByRole("button", { name: "Clear label filter", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(await trigger.evaluate((n) => document.activeElement === n), false);
+    await trigger.click();
+    await panel.getByRole("searchbox", { name: "Search changes", exact: true }).focus();
+    await picker.waitFor({ state: "hidden" });
+    await trigger.click();
+    await panel.getByRole("searchbox", { name: "Search changes", exact: true }).click();
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => __requests.length), reads);
+  }, true);
+});
+
+test("board filtering keeps non-focusable inside clicks open and preserves outside destination focus", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => __areas("first-change", ["bug", "feature"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    await trigger.click();
+    const input = picker.getByRole("textbox", { name: "Search labels", exact: true });
+    for (const target of [
+      () => picker.click({ position: { x: 3, y: 3 } }),
+      () => picker.locator(".label-filter-condition > span").first().click(),
+      async () => {
+        await picker.getByRole("button", { name: "bug", exact: true }).click();
+        await picker.locator(".label-selector").click({ position: { x: 3, y: 3 } });
+      },
+      async () => {
+        await input.fill("unknown");
+        await picker.getByText("No matching labels", { exact: true }).click();
+      },
+    ]) {
+      await target();
+      assert.equal(await picker.isVisible(), true);
+      assert.equal(await input.evaluate((n) => document.activeElement === n), true);
+    }
+    const search = panel.getByRole("searchbox", { name: "Search changes", exact: true });
+    await search.click();
+    assert.equal(await picker.isVisible(), false);
+    assert.equal(await search.evaluate((n) => document.activeElement === n), true);
+    await trigger.click();
+    await picker.getByRole("button", { name: "Clear label filter", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(await trigger.evaluate((n) => document.activeElement === n), false);
+  }, true);
+});
+
+test("board filtering contains twenty selections without overlap at narrow and short viewport sizes", async () => {
+  await withPanel(async (browser, url) => {
+    for (const height of [700, 480, 360]) {
+      const page = await browser.newPage({ viewport: { width: 320, height }, hasTouch: true });
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(() =>
+        __areas(
+          "first-change",
+          Array.from({ length: 35 }, (_, i) => `label-${i}-long`),
+        ),
+      );
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+      await trigger.click();
+      const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+      for (let i = 0; i < 20; i++)
+        await picker.getByRole("button", { name: `label-${i}-long`, exact: true }).click();
+      const geometry = await picker.evaluate((n) => {
+        const chips = n.querySelector(".metadata-chips");
+        const input = n.querySelector("input");
+        const choices = n.querySelector(".metadata-suggestions");
+        const clear = [...n.querySelectorAll("button")].find(
+          (n) => n.textContent === "Clear label filter",
+        );
+        const chipButtons = [...chips.querySelectorAll("button")];
+        return {
+          top: n.getBoundingClientRect().top,
+          bottom: n.getBoundingClientRect().bottom,
+          height: innerHeight,
+          overflowX: n.scrollWidth > n.clientWidth,
+          chipOverflow:
+            chips.scrollHeight > chips.clientHeight + 1 &&
+            !["auto", "scroll"].includes(getComputedStyle(chips).overflowY),
+          lastChipBottom: Math.max(...chipButtons.map((n) => n.getBoundingClientRect().bottom)),
+          inputTop: input.getBoundingClientRect().top,
+          inputBottom: input.getBoundingClientRect().bottom,
+          choicesTop: choices.getBoundingClientRect().top,
+          choicesBottom: choices.getBoundingClientRect().bottom,
+          clearTop: clear.getBoundingClientRect().top,
+        };
+      });
+      assert.equal(geometry.chipOverflow, false, JSON.stringify(geometry));
+      assert.ok(geometry.lastChipBottom <= geometry.inputTop + 1, JSON.stringify(geometry));
+      assert.ok(geometry.inputBottom <= geometry.choicesTop + 1, JSON.stringify(geometry));
+      assert.ok(geometry.choicesBottom <= geometry.clearTop + 1, JSON.stringify(geometry));
+      assert.ok(geometry.top >= 0 && geometry.bottom <= geometry.height, JSON.stringify(geometry));
+      assert.equal(geometry.overflowX, false);
+      assert.deepEqual(await picker.evaluate(smallTouchTargets), []);
+      assert.ok(
+        await panel
+          .getByRole("searchbox", { name: "Search changes", exact: true })
+          .evaluate((n) => n.clientWidth >= 160),
+      );
+      if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
+        await picker.evaluate((n) => {
+          n.scrollTop = 0;
+        });
+        await page.screenshot({
+          path: `/tmp/opencode/filtering-many-${browserName}-320x${height}.png`,
+        });
+      }
+      await picker.getByRole("button", { name: "Remove label-0-long", exact: true }).click();
+      assert.equal(await picker.isVisible(), true);
+      await picker.getByRole("textbox", { name: "Search labels", exact: true }).fill("unknown");
+      await picker.getByRole("button", { name: "Clear label filter", exact: true }).click();
+      assert.equal(await picker.locator(".metadata-chips button").count(), 0);
+      await page.close();
+    }
+  }, true);
+});
+
+test("board filtering matches exact loaded labels with search and preserves totals, archive scope and collapse preferences", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __areas("first-change", ["bug", "1.5.0"]);
+      __areas("second-change", ["bugfix", "Feature"]);
+      __addChanges([
+        {
+          id: "empty-change",
+          goal: "No labels",
+          affectedAreas: [],
+          completedTasks: 0,
+          totalTasks: 0,
+        },
+      ]);
+      __stage("first-change", "complete");
+      __archived([
+        {
+          id: "2026-01-01-old",
+          goal: "Old",
+          affectedAreas: ["archived-only", "bug"],
+          completedTasks: 1,
+          totalTasks: 1,
+        },
+      ]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 1", exact: true }).waitFor();
+    const tally = await panel.locator(".board-tally").innerText();
+    const saved = await page.evaluate(() => JSON.stringify(__stored()));
+    const search = panel.getByRole("searchbox", { name: "Search changes", exact: true });
+    await search.fill("second");
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    assert.equal(await trigger.count(), 1);
+    await trigger.click();
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    assert.deepEqual(await picker.locator(".metadata-suggestions button").allTextContents(), [
+      "1.5.0",
+      "Feature",
+      "archived-only",
+      "bug",
+      "bugfix",
+    ]);
+    const choiceSearch = picker.getByRole("textbox", { name: "Search labels", exact: true });
+    await choiceSearch.fill("ARCH");
+    assert.deepEqual(await picker.locator(".metadata-suggestions button").allTextContents(), [
+      "archived-only",
+    ]);
+    assert.equal(await search.inputValue(), "second");
+    await choiceSearch.fill("");
+    const before = await page.evaluate(() => __requests.length);
+    await picker.getByRole("button", { name: "bug", exact: true }).click();
+    assert.equal(await panel.locator(".change-card:visible").count(), 0);
+    assert.equal(
+      (await panel.locator(".stage h2 button").allTextContents()).every((text) =>
+        /\b0$/.test(text),
+      ),
+      true,
+    );
+    await search.fill("");
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["first-change", "2026-01-01-old"],
+    );
+    await trigger.click();
+    await picker.getByRole("button", { name: "Feature", exact: true }).click();
+    assert.equal(
+      await panel.locator(".change-card:visible").count(),
+      3,
+      "Contains uses any exact selected label",
+    );
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Does not contain", exact: true }).click();
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["empty-change"],
+    );
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Is empty", exact: true }).click();
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["empty-change"],
+    );
+    assert.equal(
+      await panel.getByRole("button", { name: "Archive all", exact: true }).isEnabled(),
+      true,
+    );
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Is not empty", exact: true }).click();
+    assert.equal(await panel.locator(".change-card:visible").count(), 3);
+    await search.fill("empty");
+    await trigger.click();
+    await picker.getByRole("button", { name: "Clear label filter", exact: true }).click();
+    assert.equal(await search.inputValue(), "empty", "clearing labels retains Board search");
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["empty-change"],
+    );
+    await search.fill("");
+    await trigger.click();
+    assert.equal(
+      await panel
+        .getByRole("button", { name: "Archived 1", exact: true })
+        .getAttribute("aria-expanded"),
+      "false",
+    );
+    assert.equal(await panel.locator(".change-card:visible").count(), 3);
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Does not contain", exact: true }).click();
+    assert.equal(
+      await panel.locator(".change-card:visible").count(),
+      3,
+      "empty membership selection is inactive",
+    );
+    await picker.getByRole("button", { name: "archived-only", exact: true }).click();
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Contains", exact: true }).click();
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["2026-01-01-old"],
+    );
+    assert.equal(await panel.locator(".board-tally").innerText(), tally);
+    assert.equal(await page.evaluate(() => JSON.stringify(__stored())), saved);
+    assert.equal(
+      await page.evaluate(() => __requests.length),
+      before,
+      "filtering performs no host/service/preference operations",
+    );
+    await panel.getByRole("button", { name: "Archive all", exact: true }).click();
+    await panel.getByRole("button", { name: "Start archiving", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
+    const request = await page.evaluate(
+      () => __requests.find((r) => r.path === "start-session").body,
+    );
+    assert.match(request.text, /openspec-archive-change/);
+    assert.doesNotMatch(request.text, /archived-only/);
+  }, true);
+});
+
+test("board filtering keeps stale labels and failure reporting without inventing unlabelled cards", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => __areas("first-change", ["retained"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    await page.evaluate(() => __failSummary());
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel
+      .getByText("first-change is stale; latest summary unavailable.", { exact: true })
+      .waitFor();
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    assert.equal(await trigger.count(), 1);
+    await trigger.click();
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    const before = await page.evaluate(() => __requests.length);
+    await picker.getByRole("button", { name: "retained", exact: true }).click();
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["first-change"],
+    );
+    assert.equal(
+      await panel
+        .getByText("first-change is stale; latest summary unavailable.", { exact: true })
+        .isVisible(),
+      true,
+    );
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Is empty", exact: true }).click();
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["second-change"],
+    );
+    assert.equal(await page.evaluate(() => __requests.length), before);
+    await page.goto(`${url}/?fail-summary`);
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    await panel.getByRole("button", { name: "second-change", exact: true }).waitFor();
+    await trigger.click();
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Is empty", exact: true }).click();
+    assert.deepEqual(
+      await panel.locator(".change-card:visible .card-title-text").allTextContents(),
+      ["second-change"],
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some(
+          (r) => r.path === "toast" && r.body.message.includes("first-change could not be read"),
+        ),
+      ),
+      true,
+    );
+  }, true);
+});
+
+test("board filtering retains same-context state but resets replaced contexts and reopening without storage", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => __areas("first-change", ["bug"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    assert.equal(await trigger.count(), 1);
+    await trigger.click();
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    await picker.getByRole("button", { name: "bug", exact: true }).click();
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    assert.equal(await picker.isVisible(), false);
+    assert.match(await trigger.innerText(), /1/);
+    await trigger.click();
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Does not contain", exact: true }).click();
+    await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    assert.equal(await picker.isVisible(), false);
+    assert.match(await trigger.innerText(), /1/);
+    await trigger.click();
+    assert.match(
+      await picker.getByRole("button", { name: "Label condition", exact: true }).innerText(),
+      /Does not contain/,
+    );
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Contains", exact: true }).click();
+    await page.evaluate(() => __areas("first-change", []));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    assert.equal(await panel.locator(".change-card:visible").count(), 0);
+    await trigger.click();
+    await picker.getByRole("button", { name: "Remove bug", exact: true }).click();
+    assert.equal(await panel.locator(".change-card:visible").count(), 2);
+    for (const replacement of ["planning", "root", "directory"]) {
+      await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+      await panel.getByRole("option", { name: "Is empty", exact: true }).click();
+      await page.evaluate((replacement) => {
+        if (replacement === "planning") __planning("replacement-planning");
+        else if (replacement === "root") __root("/replacement-root");
+        else __directory("/replacement-project");
+      }, replacement);
+      if (replacement !== "directory")
+        await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      await picker.waitFor({ state: "hidden" });
+      assert.equal(await trigger.innerText(), "Labels");
+      await trigger.click();
+    }
+    await picker.getByRole("button", { name: "Label condition", exact: true }).click();
+    await panel.getByRole("option", { name: "Is empty", exact: true }).click();
+    await page.reload();
+    await trigger.waitFor();
+    assert.equal(await trigger.innerText(), "Labels");
+    assert.equal(
+      await page.evaluate(() => Object.keys(__stored()).some((key) => /filter/i.test(key))),
+      false,
+    );
+  }, true);
+});
+
+test("board filtering retains focus and caret through themes and updates with bounded narrow touch layout", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 700 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() =>
+      __areas(
+        "first-change",
+        Array.from({ length: 35 }, (_, i) => `label-${i}-long`),
+      ),
+    );
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    await panel.locator("html").evaluate(() => new Promise(requestAnimationFrame));
+    const initialDocumentWidth = await panel.locator("html").evaluate((n) => n.scrollWidth);
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    assert.equal(await trigger.count(), 1);
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    const input = picker.getByRole("textbox", { name: "Search labels", exact: true });
+    await picker.getByRole("button", { name: "label-0-long", exact: true }).click();
+    await picker.getByRole("button", { name: "label-1-long", exact: true }).click();
+    await picker.getByRole("button", { name: "label-2-long", exact: true }).click();
+    await input.fill("label");
+    await input.evaluate((n) => n.setSelectionRange(1, 3));
+    const retained = await input.elementHandle();
+    const before = await page.evaluate(() => __requests.length);
+    for (const mode of ["light", "dark"]) {
+      await page.evaluate((mode) => __theme(mode), mode);
+      await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+      assert.deepEqual(
+        await retained.evaluate((n) => ({
+          connected: n.isConnected,
+          focus: n === document.activeElement,
+          value: n.value,
+          start: n.selectionStart,
+          end: n.selectionEnd,
+        })),
+        { connected: true, focus: true, value: "label", start: 1, end: 3 },
+      );
+      const geometry = await picker.evaluate((n) => {
+        const box = n.getBoundingClientRect();
+        const choices = n.querySelector(".metadata-suggestions");
+        const chips = [...n.querySelectorAll(".metadata-chips > span")].map(
+          (n) => n.getBoundingClientRect().top,
+        );
+        return {
+          left: box.left,
+          right: box.right,
+          width: innerWidth,
+          scroll: choices.scrollHeight > choices.clientHeight,
+          wraps: new Set(chips).size > 1,
+          overflow: n.scrollWidth > n.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+        };
+      });
+      assert.ok(geometry.left >= 0 && geometry.right <= geometry.width);
+      assert.equal(geometry.scroll, true);
+      assert.equal(geometry.wraps, true);
+      assert.equal(geometry.overflow, false, JSON.stringify(geometry));
+      assert.ok(
+        geometry.documentWidth <= initialDocumentWidth,
+        JSON.stringify({ initialDocumentWidth, geometry }),
+      );
+      assert.deepEqual(await picker.evaluate(smallTouchTargets), []);
+      if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
+        await page.screenshot({
+          path: `/tmp/opencode/filtering-${browserName}-${mode}-320.png`,
+          fullPage: true,
+        });
+      }
+    }
+    assert.equal(await page.evaluate(() => __requests.length), before);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).dispatchEvent("click");
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    assert.deepEqual(
+      await retained.evaluate((n) => [
+        n.isConnected,
+        n === document.activeElement,
+        n.selectionStart,
+        n.selectionEnd,
+      ]),
+      [true, true, 1, 3],
+    );
+    await page.keyboard.press("Escape");
+    assert.equal(await trigger.evaluate((n) => n === document.activeElement), true);
+  }, true);
+});
 
 test("a build under another manifest panel id references only that id", async () => {
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
@@ -4499,6 +5088,8 @@ test("release flags retain search, collapse controls and read-only Config and Sp
       async () => {
         assert.equal(await panel.getByRole("button", { name: /Filter/i }).count(), 0);
         assert.equal(await panel.locator('button[aria-label="Filter"]').count(), 0);
+        assert.equal(await panel.locator('button[aria-label="Labels"]').count(), 0);
+        assert.equal(await panel.locator(".label-filter-dropdown").count(), 0);
       },
     );
     for (const name of ["Collapse all", "Expand all"]) {
@@ -9358,7 +9949,7 @@ test("board actions and detail back/stage controls use the compact viewer layout
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change" }).waitFor();
-    assert.equal(await panel.locator(".toolbar .heading-actions button").count(), 2);
+    assert.equal(await panel.locator(".toolbar .heading-actions > span > button").count(), 2);
     await panel.getByRole("button", { name: "New change" }).waitFor();
     assert.equal(
       await panel.locator(".board-tally").innerText(),
@@ -10601,7 +11192,7 @@ test("board bottom bar keeps Settings, Help, Refresh, Archive all and New change
 
 test("board title and toolbar reflow as intact rows without moving the gutter", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage({ viewport: { width: 1076, height: 700 } });
+    const page = await browser.newPage({ viewport: { width: 1077, height: 700 } });
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     const search = panel.getByRole("searchbox", { name: "Search changes" });
@@ -10609,8 +11200,16 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
     await search.fill("first");
     const tally = panel.locator(".board-tally");
     assert.match(await tally.innerText(), /2 changes.*1 of 2 tasks complete/);
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [];
+      frame.addEventListener("resize", () =>
+        window.__panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
     for (const width of [1076, 561, 560, 559, 320]) {
       await page.setViewportSize({ width, height: 700 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x700`);
       const layout = await panel.locator(".board-shell").evaluate((shell) => {
         const rect = (selector) => shell.querySelector(selector).getBoundingClientRect();
         const project = rect("h1"),
@@ -10664,7 +11263,10 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
       assert.equal(layout.boardTop - layout.headerBottom, 0);
       if (width === 320) {
         assert.ok(layout.tallyTop > layout.titleTop);
-        assert.ok(Math.abs(layout.actionsCenter - layout.searchCenter) < 1);
+        if (releaseFeatures.boardFiltering) {
+          assert.ok(layout.actionsTop >= layout.searchBottom);
+          assert.ok(layout.searchWidth >= 240);
+        } else assert.ok(Math.abs(layout.actionsCenter - layout.searchCenter) < 1);
         assert.equal(layout.headingHeight, 56);
       } else if (width === 1076) {
         assert.ok(Math.abs(layout.tallyTop - layout.titleTop) < 10);
@@ -13351,9 +13953,11 @@ test("metadata edits, chips and generation save canonically without board reload
       await panel.getByRole("textbox", { name: "Goal", exact: true }).inputValue(),
       "A new goal",
     );
-    await panel.locator(".metadata-label-box").click({
+    await panel.locator(".detail .metadata-label-box").click({
       position: {
-        x: await panel.locator(".metadata-label-box").evaluate((node) => node.clientWidth - 4),
+        x: await panel
+          .locator(".detail .metadata-label-box")
+          .evaluate((node) => node.clientWidth - 4),
         y: 4,
       },
     });
@@ -13953,7 +14557,7 @@ for (const hasTouch of [false, true]) {
           );
           await panel.getByRole("button", { name: "Refresh", exact: true }).click();
           await panel.getByRole("button", { name: "first-change", exact: true }).click();
-          const box = panel.locator(".metadata-label-box");
+          const box = panel.locator(".detail .metadata-label-box");
           const input = panel.getByRole("textbox", { name: "Add label", exact: true });
           const background = await box.evaluate((node) => getComputedStyle(node).backgroundColor);
           if (hasTouch) {
@@ -14022,7 +14626,7 @@ for (const hasTouch of [false, true]) {
       await page.goto(url);
       const panel = page.frameLocator("iframe");
       await panel.getByRole("button", { name: "first-change", exact: true }).click();
-      const box = panel.locator(".metadata-label-box");
+      const box = panel.locator(".detail .metadata-label-box");
       const input = panel.getByRole("textbox", { name: "Add label", exact: true });
       if (hasTouch) {
         const position = { x: await box.evaluate((node) => node.clientWidth - 12), y: 12 };
@@ -14067,6 +14671,63 @@ for (const hasTouch of [false, true]) {
   });
 }
 
+test("metadata shared label selector preserves creation, removal, cancellation and failed blur saves", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => __areas("second-change", ["UI"]));
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "first-change", exact: true }).click();
+    const box = panel.locator(".detail .metadata-label-box");
+    await box.click();
+    const input = panel.getByRole("textbox", { name: "Add label", exact: true });
+    await input.fill("ui");
+    assert.equal(await box.getByRole("button", { name: "UI", exact: true }).count(), 0);
+    assert.equal(await box.getByRole("button", { name: "Add “ui”", exact: true }).count(), 1);
+    await input.press("Escape");
+    await box.click();
+    await input.fill("  New Label  ");
+    await input.press("Enter");
+    await panel.getByRole("button", { name: "Remove new label", exact: true }).waitFor();
+    await page.evaluate(() => __metadataFailure());
+    await panel.getByRole("textbox", { name: "Goal", exact: true }).focus();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && r.body.message.includes("Metadata rejected")),
+    );
+    assert.equal(
+      await panel.getByRole("button", { name: "Remove new label", exact: true }).count(),
+      0,
+    );
+    await box.click();
+    await input.fill("cancelled");
+    await input.press("Enter");
+    await input.press("Escape");
+    await panel.getByRole("textbox", { name: "Goal", exact: true }).focus();
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/metadata").length),
+      1,
+    );
+    await box.click();
+    await input.fill("saved");
+    await input.press("Enter");
+    await panel.getByRole("textbox", { name: "Goal", exact: true }).focus();
+    await panel.getByRole("button", { name: "Remove saved", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Remove saved", exact: true }).click();
+    await panel.getByRole("textbox", { name: "Goal", exact: true }).focus();
+    await panel
+      .getByRole("button", { name: "Remove saved", exact: true })
+      .waitFor({ state: "hidden" });
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __requests.filter((r) => r.path === "/metadata").map((r) => r.body.value),
+      ),
+      [["new label"], ["saved"], []],
+    );
+  });
+});
+
 test("metadata blur saves, label suggestions and cancellation preserve canonical values", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
@@ -14101,9 +14762,11 @@ test("metadata blur saves, label suggestions and cancellation preserve canonical
     const prior = await page.evaluate(
       () => __requests.filter((item) => item.path === "/metadata").length,
     );
-    await panel.locator(".metadata-label-box").click({
+    await panel.locator(".detail .metadata-label-box").click({
       position: {
-        x: await panel.locator(".metadata-label-box").evaluate((node) => node.clientWidth - 4),
+        x: await panel
+          .locator(".detail .metadata-label-box")
+          .evaluate((node) => node.clientWidth - 4),
         y: 4,
       },
     });
@@ -14118,14 +14781,16 @@ test("metadata blur saves, label suggestions and cancellation preserve canonical
       await page.evaluate(() => __requests.filter((item) => item.path === "/metadata").length),
       prior,
     );
-    await panel.locator(".metadata-label-box").click({
+    await panel.locator(".detail .metadata-label-box").click({
       position: {
-        x: await panel.locator(".metadata-label-box").evaluate((node) => node.clientWidth - 4),
+        x: await panel
+          .locator(".detail .metadata-label-box")
+          .evaluate((node) => node.clientWidth - 4),
         y: 4,
       },
     });
     assert.equal(
-      await panel.locator(".metadata-label-box").getAttribute("data-editing"),
+      await panel.locator(".detail .metadata-label-box").getAttribute("data-editing"),
       "true",
       "clicking the still-focused empty Labels input after Escape reopens suggestions",
     );
@@ -14438,9 +15103,11 @@ test("review unknown metadata saves reconcile without claiming a missing write s
       await page.evaluate(() => __metadataFailure("MUTATION_UNKNOWN", "unknown"));
       if (field === "goal") await panel.getByRole("textbox", { name: "Goal", exact: true }).click();
       else
-        await panel.locator(".metadata-label-box").click({
+        await panel.locator(".detail .metadata-label-box").click({
           position: {
-            x: await panel.locator(".metadata-label-box").evaluate((node) => node.clientWidth - 4),
+            x: await panel
+              .locator(".detail .metadata-label-box")
+              .evaluate((node) => node.clientWidth - 4),
             y: 4,
           },
         });
@@ -14709,9 +15376,11 @@ test("review-ui metadata no-op blur avoids writes and keyboard dismissal restore
     );
     await edit.locator(":scope:not(:disabled)").waitFor({ state: "visible" });
     assert.equal(await edit.evaluate((node) => node === document.activeElement), true);
-    await panel.locator(".metadata-label-box").click({
+    await panel.locator(".detail .metadata-label-box").click({
       position: {
-        x: await panel.locator(".metadata-label-box").evaluate((node) => node.clientWidth - 4),
+        x: await panel
+          .locator(".detail .metadata-label-box")
+          .evaluate((node) => node.clientWidth - 4),
         y: 4,
       },
     });
@@ -14734,9 +15403,11 @@ test("review-ui metadata label pointer actions survive non-focusing buttons and 
     await page.evaluate(() => __areas("second-change", ["frontend"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await panel.getByRole("button", { name: "first-change", exact: true }).click();
-    await panel.locator(".metadata-label-box").click({
+    await panel.locator(".detail .metadata-label-box").click({
       position: {
-        x: await panel.locator(".metadata-label-box").evaluate((node) => node.clientWidth - 4),
+        x: await panel
+          .locator(".detail .metadata-label-box")
+          .evaluate((node) => node.clientWidth - 4),
         y: 4,
       },
     });
@@ -14909,7 +15580,7 @@ test("approved stacked metadata keeps chip Remove focus and tap-to-add Labels wi
       await original.evaluate((n) => n.isConnected && n === document.activeElement),
       true,
     );
-    const box = panel.locator(".metadata-label-box");
+    const box = panel.locator(".detail .metadata-label-box");
     const input = panel.getByRole("textbox", {
       name: "Add label",
       exact: true,

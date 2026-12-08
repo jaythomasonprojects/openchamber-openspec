@@ -12,6 +12,7 @@ import {
 import { createClient, ServiceRequestError, type Scope } from "./client.js";
 import { createResources, type ReadState } from "./resources.js";
 import { mountBoardView } from "./board-view.js";
+import type { LabelFilter } from "./label-filter.js";
 import { mountDetailView, taskArtifact } from "./detail-view.js";
 import { mountCreateDialog } from "./create-dialog.js";
 import { mountDeleteDialog } from "./delete-dialog.js";
@@ -98,6 +99,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let settled = false;
   let errorMessage: string | null = null;
   let search = "";
+  let labelFilter: LabelFilter = { condition: "contains", selected: [] };
   let selectedChange: DerivedChange | null = null;
   let selectedArchived = false;
   let archivedUnavailable = new Set<string>();
@@ -182,6 +184,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     detailOpening++;
     readGeneration++;
     search = "";
+    labelFilter = { condition: "contains", selected: [] };
     errorMessage = null;
     render();
   }
@@ -236,6 +239,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         const contextChanged =
           !scope || scope.root !== listing.root || scope.planning !== listing.planning;
         if (contextChanged) {
+          labelFilter = { condition: "contains", selected: [] };
           refreshedAt.clear();
           boardRefreshedAt = null;
         }
@@ -1197,6 +1201,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       search = value;
       render();
     },
+    filter: (value) => {
+      labelFilter = value;
+      render();
+    },
     collapse: (section, value) => collapse.toggle(section, value),
     project: () => {
       if (!scope) return;
@@ -1397,6 +1405,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       canArchive: canArchive(),
       archivePending,
       search,
+      labelFilter,
+      filterContext: scope ? JSON.stringify([scope.directory, scope.root, scope.planning]) : null,
       listedCount,
       completedTasks,
       totalTasks,
