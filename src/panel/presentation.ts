@@ -23,7 +23,7 @@ export function mountAlert(root: HTMLElement) {
       const title = root.querySelector(".oc-sdk-banner-title")!;
       title.querySelector("svg")?.remove();
       if (value.tone === "warning" || value.tone === "error")
-        title.prepend(createIcon(value.tone === "warning" ? "failed" : "stop"));
+        title.prepend(createIcon(value.tone === "warning" ? "warning" : "stop"));
       const body = root.querySelector(".oc-sdk-banner-body")!;
       // The SDK accepts strings, so add safe code nodes after its paint rather than injecting HTML.
       body.replaceChildren();

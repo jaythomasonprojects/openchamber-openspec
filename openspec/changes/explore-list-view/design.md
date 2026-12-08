@@ -155,7 +155,9 @@ acceptance.
 The postlanding current-source spacing prototype based on `93789c2` is approved for implementation,
 with the user's requested square-stop substitution instead of the alert triangle. This supersedes
 the earlier taskless-hidden-track and 50px session-slot decisions. The shared icon mapping owns the
-filled square; Work Status inherits that glyph and track without changing its row layout.
+filled square; Work Status inherits that glyph and track without changing its row layout. Board
+cards also use the shared failed-session square, retaining their native muted button colour. Generic
+warning banners use a separate outlined warning triangle, not the failed-activity mapping.
 
 ### Restyle retained Work Status without taking on tracking
 

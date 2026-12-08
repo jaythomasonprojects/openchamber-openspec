@@ -25,7 +25,9 @@
   dependencies. Keep the default Chromium run in `npm run check`.
 - WebKit Docker: use a checkout copy in
   `mcr.microsoft.com/playwright:v<locked-playwright-version>-noble`, isolate `HOME`, install
-  dependencies/OpenSpec, build, then run the three suites with `OPENSPEC_TEST_BROWSER=webkit`. Set
+  dependencies/OpenSpec with network access, build, then run the test container with
+  `--network none` and `OPENSPEC_TEST_BROWSER=webkit`. Fixtures need only loopback; connected CLI
+  telemetry can stall the metadata integration cases. Set
   `GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas`: fixture home isolation redirects
   `XDG_DATA_DIRS`, but WebKit still needs the image's GLib schemas. Keep CLI home isolation intact.
 - Pure model test: `npm run build:model:test && node --test test/model.test.mjs`. Resource test:

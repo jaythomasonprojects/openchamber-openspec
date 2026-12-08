@@ -16044,7 +16044,20 @@ test("setup refuses a root that appears before confirmation without retrying ini
       __noRoot();
       __directory("/empty");
     });
-    await panel.getByRole("alert").filter({ hasText: "OpenSpec is not set up" }).waitFor();
+    const setupWarning = panel.getByRole("alert").filter({ hasText: "OpenSpec is not set up" });
+    await setupWarning.waitFor();
+    const setupGlyph = await setupWarning
+      .locator(".oc-sdk-banner-title svg path")
+      .evaluate((path) => {
+        const box = path.getBBox();
+        return {
+          fill: getComputedStyle(path).fill,
+          outlined: getComputedStyle(path).stroke !== "none",
+          width: box.width,
+          height: box.height,
+        };
+      });
+    assert.deepEqual(setupGlyph, { fill: "none", outlined: true, width: 20, height: 18 });
     await panel.getByRole("button", { name: "Settings", exact: true }).click();
     await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).click();
     await page.evaluate(() => __rootAppeared());
@@ -16625,6 +16638,18 @@ test("settings work without OpenSpec and disable only CLI controls without a sel
     await panel.getByRole("button", { name: "Settings", exact: true }).click();
     await panel.getByRole("button", { name: "Set up OpenSpec", exact: true }).waitFor();
     await panel.getByText("The update check failed.", { exact: true }).waitFor();
+    const updateGlyph = await panel
+      .locator(".about-alert .oc-sdk-banner-title svg path")
+      .evaluate((path) => {
+        const box = path.getBBox();
+        return {
+          fill: getComputedStyle(path).fill,
+          outlined: getComputedStyle(path).stroke !== "none",
+          width: box.width,
+          height: box.height,
+        };
+      });
+    assert.deepEqual(updateGlyph, { fill: "none", outlined: true, width: 20, height: 18 });
     assert.equal(
       await panel.getByRole("textbox", { name: "OpenSpec CLI", exact: true }).inputValue(),
       "2.0.0",
@@ -17659,6 +17684,19 @@ test("review-ui activity transitions retain the focused button and update its ic
       true,
     );
     assert.equal(await failed.locator("svg").count(), 1);
+    assert.equal(
+      await failed.locator("svg path").evaluate((path) => {
+        const box = path.getBBox();
+        return (
+          box.width > 0 &&
+          box.width === box.height &&
+          Math.abs(path.getTotalLength() - 4 * box.width) < 0.01 &&
+          getComputedStyle(path).fill === getComputedStyle(path.closest("button")).color &&
+          getComputedStyle(path).stroke === "none"
+        );
+      }),
+      true,
+    );
     await failed.press("Enter");
     await page.waitForFunction(() =>
       __requests.some((r) => r.path === "open-session" && r.body.sessionId === "failed-review"),

@@ -17,6 +17,7 @@ const paths = {
   running: "m8 4 12 8-12 8z",
   waiting: "M8 4v16M16 4v16",
   failed: "M4 4h16v16H4z",
+  warning: "m12 3 10 18H2zM12 9v5M12 17v1",
   idle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
   open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
   github:

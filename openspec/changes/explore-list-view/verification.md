@@ -1,5 +1,58 @@
 # Verification
 
+## Warning semantics and offline browser verification
+
+The shared icon mapping separates outlined warning triangles from filled failed-activity squares.
+All warning banners use `mountAlert`'s warning key, including absent-root setup, missing skills and
+CLI update/check warnings. List and Work Status retain the requested red centre square; Board card
+failed-session buttons retain the same filled square with their native button colour. The separate
+error-banner/cancellation icon is unchanged.
+
+Evidence is under `/tmp/opencode/row-spacing-refinement/warning-fix/`. The existing setup and
+offline-update cases fail against `25bec70` with the expected filled 16×16 warning square instead of
+the outlined 20×18 triangle (`red.log`). The existing List and Board card failed-activity cases pass
+in that red run, independently establishing the square treatment to preserve. The correction adds
+one icon key and changes only the shared warning-banner mapping. No dependency, widget, application
+network workaround, protocol, manifest or release-flag change is included.
+
+The focused existing List/filter/status/setup/settings/skills/Board-activity cases pass 38/38 in
+Chromium, Firefox and offline WebKit (`affected-{chromium,firefox,webkit}.log`). Assertions
+distinguish warning outline geometry and absent fill from the activity square's fill, equal sides
+and perimeter. They also retain Board card focus, native button colour and representative-session
+navigation.
+
+AGENTS.md records the Docker execution boundary: install dependencies/OpenSpec with network access,
+then run the fixture suites with `--network none`, isolated homes and the existing GLib schema
+setting. This avoids connected CLI telemetry stalls without changing app or test behaviour.
+
+`DO_NOT_TRACK=1 npm run check` passes lint, formatting, type checking, all tests and builds: 455
+tests, 403 passed, 52 expected skips and zero failures (`check.log`). Each installable bundle is
+then rebuilt with `-- --preserve-symlinks`. The panel SHA-256 is
+`6de336aca36cf6acd249684639e2a91ddc69f764384ae02a9f5bc09cbaa581c7`; status is
+`87663133d58c5a4fa68c8980cf26ae0223482f8d875f273aa680a6bb67aebfed`. Service retains the unchanged
+`b253efe6026d07e2013d136f351efb7f457bcc0dd539a95df8cfb46056e00ac4` hash. Earlier panel/status hashes
+and captures below identify the preceding candidate, not this warning correction.
+
+The complete Firefox panel/integration/document matrix also passes with `DO_NOT_TRACK=1`: 338 tests,
+286 passed, 52 expected skips and zero failures (`matrix-firefox.log`). The default Chromium suites
+run within the passing full check.
+
+The complete panel/integration/document matrix passes in locked Playwright 1.63.0 Docker WebKit with
+`--network none`: 338 tests, 286 passed, 52 expected skips and zero failures
+(`matrix-webkit-offline.log`). Both real-service integration cases complete, including their
+assertions after Goal editing. This final offline matrix supersedes the connected-run validation
+limitation below; those earlier failures remain historical evidence of the telemetry-dependent
+environment, not a passing run or a Goal-editor fix.
+
+The normal loopback installation is reinstalled from `/extension`, Disabled/Enabled and confirmed
+Enabled with the canonical served panel hash (`host-install.log`, `host-final.log`). Fresh
+`actual-{1400,390,360}-{light,dark}-{host,frame,taskless}.png` captures and
+`actual-host-evidence.json` identify this source revision and preserve the approved row geometry.
+Fresh fake-host crops retain the exact failed square, without real busy sessions
+(`visual-canonical-chromium.log`, `fake-current-source-taskless-*.png`). The normal Work Status
+contribution remains absent. The original single idle session, exact link, zero messages/tokens/cost
+and both fixture trees remain unchanged (`host-final-state.json`, `fixtures-preserved.json`).
+
 ## Approved postlanding row-spacing refinement
 
 Base: `93789c2a20eb76806212c1e7c56d98065182bd6d`, branch `feature/refine-list-row-spacing`. The user
@@ -13,8 +66,11 @@ width, the native 44px coarse minimum and a matching passive slot. Phone cards h
 horizontal padding and 4-unit gaps; desktop retains its 12px padding and 8px gaps. The shared
 indicator retains a neutral empty task track and accessible `No tasks` without an arc, visible
 progressbar or percentage when taskless. Its existing shared icon mapping draws a filled square for
-failed activity. Idle centres stay empty; waiting/running retain pause/play and native colours. Work
-Status inherits the shared visual without a row-layout change.
+failed activity in List, Work Status and Board card session controls. Board cards retain their
+native button colour rather than adopting the List centre's activity colouring. Generic warning
+banners retain their outlined triangle through a separate warning mapping. Idle centres stay empty;
+waiting/running retain pause/play and native colours. Work Status inherits the shared visual without
+a row-layout change.
 
 Evidence directory: `/tmp/opencode/row-spacing-refinement/`. The four selected existing cases fail
 against the exact current-base bundles for the expected hidden taskless tracks, triangle shape and
@@ -75,10 +131,13 @@ failures (`matrix-webkit.log`). Both failures are the existing local/shared inte
 out at `test/integration.test.mjs:372`, waiting for a Goal edit. An integration-only retry repeats
 the same two failures (`webkit-integration-retry.log`). An immutable archive of the exact `93789c2`
 base, rebuilt against the same locked dependencies and CLI in the same container, also fails both
-cases at the same line (`webkit-integration-base.log`). This establishes the failure in the base
-under this environment, not its root cause. No Goal editor, integration test or service fix is
-included in this refinement. The affected WebKit set and document cases pass; the full WebKit matrix
-is not passing. Assertions downstream of the two Goal-edit failures are not verified in WebKit.
+cases at the same line (`webkit-integration-base.log`). These are historical connected-Docker
+results, not a demonstrated Goal-editor defect. Independent controls complete both integration cases
+with `--network none` or `DO_NOT_TRACK=1`, while default connected execution times out: the failure
+depends on the CLI telemetry environment. No Goal editor, integration test or service fix is
+included in this refinement. The affected WebKit set and document cases pass in the connected run;
+that full matrix is not passing and does not verify assertions downstream of its two Goal-edit
+failures.
 
 The full Firefox panel/integration/document matrix passes: 338 tests, 286 passed, 52 expected skips
 and zero failures (`matrix-firefox.log`). The final canonical affected cases pass 34/34 in each
@@ -87,8 +146,8 @@ engine, including the latest retained status assertions.
 Task 4.2's execution and evidence requirements are complete: all three existing suites ran in each
 browser with the required isolation, focused List and non-skipped status cases executed, and
 failures, skips and unavailable coverage are recorded explicitly. Completion does not claim a green
-WebKit matrix or release acceptance. The reproduced base Goal-edit failures remain a validation
-limitation outside this bounded refinement.
+WebKit matrix or release acceptance. The connected-run telemetry limitation is separate from
+application correctness; the offline rerun uses the recipe in AGENTS.md without app workarounds.
 
 Physical devices, external-device access, real prompts/busy activity, session creation and SDK
 worktree launches are not covered or authorised. No push, tag, release, sync or archive occurs.

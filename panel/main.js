@@ -3905,6 +3905,7 @@ ${GUEST_UI_LOOK_CSS}`;
     running: "m8 4 12 8-12 8z",
     waiting: "M8 4v16M16 4v16",
     failed: "M4 4h16v16H4z",
+    warning: "m12 3 10 18H2zM12 9v5M12 17v1",
     idle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
     open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
     github: "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4"
@@ -4305,7 +4306,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const title = root2.querySelector(".oc-sdk-banner-title");
         title.querySelector("svg")?.remove();
         if (value.tone === "warning" || value.tone === "error")
-          title.prepend(createIcon(value.tone === "warning" ? "failed" : "stop"));
+          title.prepend(createIcon(value.tone === "warning" ? "warning" : "stop"));
         const body = root2.querySelector(".oc-sdk-banner-body");
         body.replaceChildren();
         for (const [index, part] of (value.body ?? "").split("`").entries()) {
