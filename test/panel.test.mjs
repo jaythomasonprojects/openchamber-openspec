@@ -1689,9 +1689,43 @@ test("list view visual evidence uses retained real controls in light and dark la
               .evaluate((node) => node.scrollWidth <= node.clientWidth),
             true,
           );
+          await panel.locator(".heading h1").hover();
+          await panel.locator(".presentation-choice").evaluate(async (node) => {
+            await Promise.all(
+              node.getAnimations({ subtree: true }).map((animation) => animation.finished),
+            );
+          });
+          const pressed = await panel.locator(".presentation-choice").evaluate((node) => {
+            const buttons = [...node.querySelectorAll("button")];
+            const selected = buttons.filter(
+              (button) => button.getAttribute("aria-pressed") === "true",
+            );
+            const probe = document.createElement("span");
+            probe.style.backgroundColor = "var(--oc-selection)";
+            node.append(probe);
+            const selectedBackground = getComputedStyle(probe).backgroundColor;
+            probe.style.backgroundColor = "transparent";
+            const unselectedBackground = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return {
+              selected: selected.map((button) => button.getAttribute("aria-label")),
+              selectedBackground: selected.map(
+                (button) => getComputedStyle(button).backgroundColor,
+              ),
+              unselectedBackground: buttons
+                .filter((button) => !selected.includes(button))
+                .map((button) => getComputedStyle(button).backgroundColor),
+              expectedSelected: selectedBackground,
+              expectedUnselected: unselectedBackground,
+            };
+          });
+          assert.deepEqual(pressed.selected, [view]);
+          assert.deepEqual(pressed.selectedBackground, [pressed.expectedSelected]);
+          assert.deepEqual(pressed.unselectedBackground, [pressed.expectedUnselected]);
           if (process.env.LIST_VIEW_SCREENSHOTS)
             await page.screenshot({
               path: `${process.env.LIST_VIEW_SCREENSHOTS === "1" ? "/tmp/opencode/list-view" : process.env.LIST_VIEW_SCREENSHOTS}-${view.toLowerCase()}-${width}-${mode}.png`,
+              animations: "disabled",
             });
         }
       }

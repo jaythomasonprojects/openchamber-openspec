@@ -66,6 +66,26 @@ Provisional fake-host review images are
 were preserved. These are for independent re-review only, not final revised visuals or user
 approval. No shared-host deployment was made during these fixes; filtering retains its allocation.
 
+## Screenshot timing
+
+Independent re-review accepted the runtime fixes but found a provisional image captured during the
+SDK's 150ms toggle transition. A settled-style assertion reproduced the evidence defect before the
+capture fix: the selected fill was still an interpolated colour rather than the theme selection.
+
+The fake-host capture case moves the pointer off the choices, waits for their native animation
+promises, and asserts one pressed choice with the settled selection fill and a transparent peer. All
+candidate screenshots request `animations: "disabled"`. The actual-host capture script at
+`/tmp/opencode/list-host-capture.mjs` applies the same checks to page, frame and task-row captures;
+its syntax check passes, but it has not been run against the allocated host.
+
+`OPENSPEC_TEST_BROWSER=<engine> node --test --test-name-pattern='list view visual evidence' test/panel.test.mjs`
+passes in Chromium, Firefox and locked WebKit Docker, with screenshot output disabled. Logs are
+`/tmp/opencode/list-capture-style-{red,chromium,firefox,webkit}.log`. The panel bundle hash remains
+`2817f8071991ac7538de6742320e96e645deab4fe233271e35e5b2303387327f`; no runtime behaviour changed.
+
+The provisional images must be recaptured after the user's busy-row details are incorporated. No new
+images or host changes were made for this evidence-only fix.
+
 ## Real development host evidence
 
 Board source commit: `622d8762fb11260e676b43623aae19d607d4352f`. The native Extensions UI installed
