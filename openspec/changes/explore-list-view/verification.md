@@ -214,18 +214,83 @@ affected heading/toolbar/status cases passed without skips in Chromium, Firefox 
 images are `/tmp/opencode/list-approved-status-{chromium,firefox}-{desktop,touch}.png`; these are
 presentation evidence, not actual-host linked-session coverage.
 
-Task 3.2 remains unchecked. A disposable package with only its status contribution enabled was
-installed and granted the same existing permissions for investigation. No usable linked row was
-available for actual-host Open comparison under the no-session-creation/no-Send constraint. Fresh
-read-only `/api/session` responses returned HTTP 200 with an empty `data` array
-(`/tmp/opencode/list-approved-session-read.json`), and no fixture session was created to bypass that
-constraint. Completing this gate requires an authorised existing linked fixture session or
-permission to create an empty one and link `first-change`, without a prompt, Send, busy activity or
-worktree. Enabling the contribution alone is not proof of the tracked-row presentation or Open
-handoff. The normal `/extension` installation was restored, permissions reapproved, Disabled/Enabled
-and confirmed Enabled (`/tmp/opencode/list-approved-host-final-enabled.png`); the final board
-captures and served hash check passed again after restoration. Both fixtures, isolated volumes and
-the historical container are preserved. No session or worktree was created.
+The initial task 3.2 investigation stopped at the permission gate. A disposable package with only
+its status contribution enabled was installed with the existing permissions, but fresh read-only
+`/api/session` responses contained an empty `data` array
+(`/tmp/opencode/list-approved-session-read.json`). No session was created during that attempt.
+Enabling the contribution alone was not treated as tracked-row or Open proof. The normal
+`/extension` installation was restored and confirmed Enabled before waiting for permission.
+
+## Authorised empty-session Work Status check
+
+The user selected **Allow the empty test session**, authorising exactly one empty session in
+`list-review` on loopback `openspec-list-acceptance`. The test session is
+`ses_da8b3d80effe6E6t4vKC5MDSSX`, titled **Work Status empty acceptance fixture**. It remains
+available for inspection. No additional session, prompt, Send, model turn, session tool execution or
+worktree launch was used.
+
+Creation used the host's native OpenCode session API with only a title and
+`location.directory: /workspace/list-review`. Before linkage, a fresh public SDK snapshot verified
+the current session, ready directory coverage, exact registered project, idle state, no worktree and
+no existing items. The fresh listing verified `first-change` in the active collection:
+
+- Project ID: `path_L3dvcmtzcGFjZS9saXN0LXJldmlldw`
+- Directory and root: `/workspace/list-review`
+- Planning: `["/workspace/list-review/openspec","48","286812"]`
+- Item: `first-change`, collection `active`
+
+The public `host.sessionLink(changeItem(...))` linked that existing current session. The persisted
+item was read back through `host.listSessions` after reload with all scope fields unchanged, rather
+than inferred from a composer chip. Creation and the first SDK snapshot are recorded in
+`/tmp/opencode/list-live-created-session.json` and
+`/tmp/opencode/list-live-created-sdk-snapshot.json`. Exact pre-link scope and persisted readback are
+`/tmp/opencode/list-live-link-attempt.json` and `/tmp/opencode/list-live-link-readback.json`. The
+diagnostic SDK client namespaces its request IDs separately from the mounted extension. This does
+not establish automatic tracking acceptance.
+
+The desktop light/dark check shows the real tracked row with `1 of 2 tasks complete`, a neutral arc,
+empty idle centre and no separate activity outline. Open's native 28px target and alignment with the
+header controls are retained, with zero guest root padding and a 58px auto-height frame. Activating
+Open shows the correct `first-change` Change view while fresh SDK snapshots retain the same session,
+directory, root, planning and active item.
+
+The phone check selects that existing session through the native session switcher and opens the
+workspace's Work status tab, not the header's metadata drawer. At the host's 16px text scale, native
+controls measure 41.14px and rows 50.28px, matching the 36px/44px reference sizes scaled from 14px.
+The guest adds 6.86px horizontal padding inside the retained host gutter; the transparent guest does
+not duplicate the host's tinted surface. Auto-height is 99px. Both light/dark layouts retain
+header/row alignment, exact counts and no horizontal overflow. Open selects the correct Change view
+without changing the intended session or work context.
+
+`uv run --with playwright python /tmp/opencode/list-live-proof.py` passes all four desktop/phone,
+light/dark combinations. `/tmp/opencode/list-live-proof.json` records fresh before/after SDK
+snapshots, native geometry, request paths and served hashes. Screenshots are
+`/tmp/opencode/list-live-{desktop,phone}-{light,dark}-status.png`, matching `-status-frame.png`
+crops, and `-open-change.png` handoff captures. These are Chromium emulation, not physical-device,
+scrollbar, busy-session or Small Model acceptance. The served panel and status hashes match the
+unchanged canonical hashes above. The completed presentation and Open checks required no product
+changes.
+
+A browser-local hold of the real `/changes` read after explicit Refresh retains the arc and exact
+counts, shows `Last known` and disables Open. Releasing the unchanged response restores fresh counts
+and enables Open. `/tmp/opencode/list-live-pending-last-known.png` records this pending-read state.
+No fixture or server data was changed to induce it; a live failed-read or busy state is not claimed.
+
+The normal `/extension` package was reinstalled, its unchanged permissions reapproved, then
+Disabled/Enabled and confirmed Enabled (`/tmp/opencode/list-live-normal-enabled.png`).
+`uv run --with playwright python /tmp/opencode/list-live-final-verify.py` passes: the normal Work
+Status flag is false, its manifest contribution is absent, no status iframe is mounted and the
+served panel hash matches the canonical hash. `/tmp/opencode/list-live-final-restored.json` also
+confirms exactly one idle `list-review` session, no `filtering-review` sessions, the retained exact
+item, zero messages, zero token usage and zero cost. Both fixtures, the historical container,
+standard volumes and `.env` are preserved. The host remains running and its allocation is released.
+No source, generated bundle, dependency or integration change accompanies this task/evidence update.
+With task 3.2 checked, isolated `openspec instructions apply --change explore-list-view --json`
+reports `all_done`, 10/10 complete and zero remaining
+(`/tmp/opencode/list-live-apply-complete.json`). Isolated strict validation, formatting checks on
+the two documentation files and `git diff --check` pass. The accepted product code and previous
+browser-matrix proof remain unchanged; the full suite was not repeated for this documentation-only
+completion.
 
 ## Board implementation
 
