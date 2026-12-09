@@ -1260,6 +1260,17 @@ test("list indicator separates exact task counts from activity and retains repre
       await panel.getByRole("textbox", { name: "Goal", exact: true }).isEditable(),
       false,
     );
+    await page.waitForFunction(
+      ({ directory, root }) =>
+        __requests.some(
+          (r) =>
+            r.path === "/archived/documents" &&
+            r.body.directory === directory &&
+            r.body.expectedRoot === root &&
+            r.body.expectedPlanning === "fixture-planning",
+        ),
+      { directory, root },
+    );
     const archivedRead = await page.evaluate(
       () => __requests.find((r) => r.path === "/archived/documents").body,
     );
@@ -7289,8 +7300,18 @@ test("status list rows share computed activity colours and retain long accessibl
         ]);
       }, longName);
       const status = page.frameLocator("#status");
-      await status.getByRole("button", { name: "Refresh", exact: true }).click();
       const row = status.locator("article");
+      await page.waitForFunction(() => __completed.includes("/changes"));
+      await status.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      const before = await page.evaluate(
+        () => __completed.filter((path) => path === "/changes").length,
+      );
+      await status.getByRole("button", { name: "Refresh", exact: true }).click();
+      await page.waitForFunction(
+        (n) => __completed.filter((path) => path === "/changes").length === n + 1,
+        before,
+      );
+      await status.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
       await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
       const open = row.getByRole("button", { name: "Open", exact: true });
       const retained = await open.elementHandle();
