@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-10
+affected_areas:
+  - improvement
+  - 1.5.0
+goal:
+  Use one search-row toolbar with a native compact overflow menu and consistent vertical-ellipsis
+  More triggers.

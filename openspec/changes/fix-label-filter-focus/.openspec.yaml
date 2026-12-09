@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-10
+goal:
+  Make label search opt-in without forced input focus, and fix condition-menu dismissal when moving
+  from the focused search field on mobile.
+affected_areas:
+  - bug
+  - 1.5.0

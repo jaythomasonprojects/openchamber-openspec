@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-10
+affected_areas:
+  - improvement
+  - 1.5.0
+goal:
+  Let Settings size to its content within a 520px ceiling and viewport gutters without changing
+  other dialogs.
