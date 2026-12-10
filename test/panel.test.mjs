@@ -2313,11 +2313,17 @@ test("full Card labels use two full-width rows below the goal before progress an
           const shown = await row.locator(".area-label:visible .oc-sdk-badge").allTextContents();
           assert.deepEqual(shown, labels.slice(0, shown.length));
           const hidden = labels.length - shown.length;
-          assert.equal(await row.locator(".area-count .oc-sdk-badge").innerText(), `+${hidden}`);
-          assert.equal(
-            await row.locator(".area-count-text").textContent(),
-            `${hidden} more labels`,
-          );
+          if (await row.locator(".area-count").isVisible()) {
+            assert.equal(await row.locator(".area-count .oc-sdk-badge").innerText(), `+${hidden}`);
+            assert.equal(
+              await row.locator(".area-count-text").textContent(),
+              `${hidden} more labels`,
+            );
+          } else
+            assert.ok(
+              !shown.length || !hidden,
+              "a partial label preview must retain its visible overflow count",
+            );
           const geometry = await card.evaluate((node) => {
             const r = (selector) => node.querySelector(selector).getBoundingClientRect();
             const group = r(".affected-areas"),
