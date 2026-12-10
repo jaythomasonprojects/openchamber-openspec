@@ -10050,7 +10050,7 @@ Report archived, skipped and blocked changes with reasons. If none qualify, make
   };
   var package_default = {
     name: "openchamber-openspec",
-    version: "1.5.0-rc.2",
+    version: "1.5.0-rc.3",
     private: true,
     type: "module",
     scripts: {
