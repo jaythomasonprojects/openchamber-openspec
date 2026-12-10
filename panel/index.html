@@ -599,7 +599,7 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
-        gap: 9px calc(12rem / 14);
+        row-gap: 9px;
         min-width: 0;
       }
       :is([data-presentation="board"], [data-presentation="compact"]) .archived .card-lower {
@@ -611,6 +611,9 @@
       :is([data-presentation="board"], [data-presentation="compact"]) .card-phase-progress {
         grid-column: 1 / -1;
         order: -1;
+      }
+      [data-presentation="compact"] .card-lower {
+        column-gap: calc(12rem / 14);
       }
       [data-presentation="compact"] .affected-areas-compact {
         grid-column: 1;
