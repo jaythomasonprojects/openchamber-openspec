@@ -1,6 +1,8 @@
 import { mountMenu, type MenuItem } from "@openchamber/sdk/ui";
 import type { Stage } from "../model.js";
 import { mountWorkflowButton } from "./workflow-button.js";
+import { addButtonIcon } from "./button-icon.js";
+import { tooltip } from "./tooltips.js";
 import {
   workflowDestinations,
   stageWorkflows,
@@ -32,7 +34,7 @@ export function mountPrimaryAction(root: HTMLElement) {
   const moreRoot = document.createElement("span");
   moreRoot.className = "primary-more";
   const more = mountMenu(moreRoot, {
-    label: "More",
+    label: "",
     variant: "secondary",
     size: "sm",
     items: [],
@@ -60,7 +62,10 @@ export function mountPrimaryAction(root: HTMLElement) {
     },
   });
   const trigger = moreRoot.querySelector("button")!;
+  trigger.classList.add("workflow-more");
+  addButtonIcon(moreRoot, "more");
   trigger.setAttribute("aria-label", "More");
+  tooltip(trigger, "More");
   const capture = (event: Event) => {
     if (!state || state.disabled || state.pending) {
       event.preventDefault();
@@ -70,8 +75,78 @@ export function mountPrimaryAction(root: HTMLElement) {
     if (trigger.getAttribute("aria-expanded") !== "true") opened = state;
   };
   trigger.addEventListener("click", capture, true);
+  let revealScrollPending = false;
+  let revealedLayout = "";
+  let deferred: { button: HTMLButtonElement; state: State; presentation: string } | null = null;
+  const presentation = () => root.closest<HTMLElement>(".board-shell")?.dataset.presentation ?? "";
+  const ownedTrigger = (target: EventTarget | null) =>
+    target instanceof Element
+      ? target.closest<HTMLButtonElement>(".workflow-more, .workflow-main, .workflow-destination")
+      : null;
+  const revealFocus = () => {
+    if (getComputedStyle(root).getPropertyValue("--constrained-actions").trim() !== "1") return;
+    const button = ownedTrigger(document.activeElement);
+    if (!button || !root.contains(button) || !root.clientWidth) return;
+    const viewport = root.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    const delta =
+      box.left < viewport.left ? box.left - viewport.left : Math.max(0, box.right - viewport.right);
+    const previous = root.scrollLeft;
+    root.scrollLeft += delta;
+    if (root.scrollLeft !== previous) revealScrollPending = true;
+  };
+  const deferMenu = (event: MouseEvent) => {
+    const button = ownedTrigger(event.target);
+    if (!revealScrollPending || !button || button.classList.contains("workflow-main")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (state && !state.disabled && !state.pending && !button.disabled)
+      deferred = { button, state, presentation: presentation() };
+  };
+  const scrolled = (event: Event) => {
+    if (event.target !== root) return;
+    revealScrollPending = false;
+    const activation = deferred;
+    deferred = null;
+    if (
+      activation &&
+      activation.state === state &&
+      activation.presentation === presentation() &&
+      root.isConnected &&
+      root.getClientRects().length &&
+      root.contains(activation.button) &&
+      document.activeElement === activation.button &&
+      !activation.button.disabled &&
+      !state?.disabled &&
+      !state?.pending
+    )
+      // The SDK's captured scroll dismissal has run before this strip-local listener.
+      activation.button.click();
+  };
+  const focusLeft = () => {
+    deferred = null;
+  };
+  root.addEventListener("focusin", revealFocus);
+  root.addEventListener("focusout", focusLeft);
+  root.addEventListener("click", deferMenu, true);
+  root.addEventListener("scroll", scrolled);
   return {
+    reconcileLayout() {
+      const style = getComputedStyle(root);
+      const size = style.getPropertyValue("--constrained-actions").trim() === "1" ? "xs" : "sm";
+      more.update({ size });
+      trigger.disabled = !!state?.disabled || !!state?.pending;
+      for (const control of controls.values()) control.handle.setSize(size);
+      if (deferred?.presentation !== presentation()) deferred = null;
+      const layout = JSON.stringify([presentation(), size, style.fontSize, root.clientWidth]);
+      // Activity renders must not take back a strip the user panned away from keyboard focus.
+      if (layout !== revealedLayout) {
+        revealedLayout = layout;
+        revealFocus();
+      }
+    },
     update(next: State) {
+      deferred = null;
       state = next;
       const offered = stageWorkflows(next.stage, next.available);
       const order = offered.slice(0, 1);
@@ -136,6 +211,12 @@ export function mountPrimaryAction(root: HTMLElement) {
       trigger.disabled = next.disabled || !!next.pending;
     },
     dispose() {
+      deferred = null;
+      revealScrollPending = false;
+      root.removeEventListener("focusin", revealFocus);
+      root.removeEventListener("focusout", focusLeft);
+      root.removeEventListener("click", deferMenu, true);
+      root.removeEventListener("scroll", scrolled);
       state = opened = null;
       trigger.removeEventListener("click", capture, true);
       more.dispose();

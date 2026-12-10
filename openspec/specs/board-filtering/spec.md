@@ -11,9 +11,9 @@ duplicate the Board's existing progress stages.
 
 The Board SHALL offer a `Labels` dropdown with a condition above a searchable selector. Selected
 labels SHALL appear as removable chips inside the selector, followed by its input and remaining
-choices. Selection and removal SHALL apply immediately and keep the picker open with input focus.
-There SHALL be no label creation, generation, metadata saving, checkbox list, Any/All switch,
-separate chip row or Done button.
+choices. Selection and removal SHALL apply immediately and keep the picker open without forcing
+input focus. There SHALL be no label creation, generation, metadata saving, checkbox list, Any/All
+switch, separate chip row or Done button.
 
 #### Scenario: Select several labels without reopening
 
@@ -21,12 +21,13 @@ separate chip row or Done button.
 - **THEN** both labels appear once as chips inside the selector and leave its remaining choices
 - **AND** each selection updates the Board without closing the dropdown
 - **AND** the input remains available for typing and selecting another label
+- **AND** an unfocused input does not receive focus as a result of selection
 
 #### Scenario: Remove a selected label
 
 - **WHEN** a user removes the `bug` chip
 - **THEN** the Board updates and `bug` returns to the available choices
-- **AND** the dropdown stays open with focus in its input
+- **AND** the dropdown stays open without moving focus into an unfocused input
 
 ### Requirement: Label conditions have explicit membership and empty semantics
 
@@ -113,6 +114,20 @@ count or empty condition.
 - **THEN** the dropdown closes and the applied filter remains
 - **AND** Escape returns focus to Labels, while an outside interaction keeps its destination focus
 
+#### Scenario: Open the condition menu while searching on mobile
+
+- **GIVEN** the user explicitly focused the label search input and the mobile keyboard is open
+- **WHEN** the user activates the condition control
+- **THEN** the condition menu remains open and usable through the resulting keyboard transition
+- **AND** the outer picker remains open
+- **AND** selecting Does not contain applies that condition without refocusing the search input
+
+#### Scenario: Dismiss the inner menu before the picker
+
+- **WHEN** the user presses Escape with the condition menu open
+- **THEN** only the condition menu closes and focus returns to its control
+- **AND** a subsequent Escape closes the outer picker and returns focus to Labels
+
 ### Requirement: Filter state lasts only within the mounted planning context
 
 Condition and selected labels SHALL survive Refresh and visits to Change or Project within the same
@@ -169,3 +184,73 @@ SDK theme and touch sizing SHALL be retained.
 
 - **WHEN** an ordinary Board or theme update occurs while the user types in the selector
 - **THEN** its mounted input retains focus, text and caret without closing the picker
+
+### Requirement: Filter state uses a primary-tone corner badge
+
+The Labels trigger's visible state badge SHALL use the native SDK primary tone, with its centre at
+the button's top-right corner. The badge SHALL remain outside normal layout and non-interactive.
+Showing it or changing its dimensions SHALL NOT add padding, margins or spacing, resize the trigger,
+or move neighbouring controls.
+
+#### Scenario: Single and multiple selected labels
+
+- **WHEN** an active membership condition has one or twelve selected labels
+- **THEN** the badge shows `1` or `12` using the native primary badge tone
+- **AND** its centre stays aligned with the same trigger corner despite its changed width
+- **AND** trigger and neighbouring control positions remain unchanged
+
+#### Scenario: Empty conditions and clear state
+
+- **WHEN** Is empty or Is not empty is active
+- **THEN** the existing dot uses the same primary corner treatment without inventing a selected
+  count
+- **WHEN** the membership condition is cleared with no selected labels
+- **THEN** the badge is hidden without changing toolbar layout
+
+### Requirement: Corner badge presentation preserves accessible filtering
+
+The decorative badge SHALL remain excluded from the accessibility tree and pointer hit testing. The
+trigger SHALL retain its accessible condition/count description, keyboard operation,
+preference-aware tooltip and native target size. Theme or typography changes SHALL retain a readable
+badge without clipping or obscuring adjacent control icons.
+
+#### Scenario: Use keyboard and pointer
+
+- **WHEN** the user focuses or activates Labels with a visible badge
+- **THEN** the existing accessible description identifies the applied condition and selected count
+- **AND** the badge is not a separate focus target or an obstruction to the trigger or its neighbour
+- **AND** no filter state or operation count changes merely from the new appearance
+
+#### Scenario: Narrow panel and theme changes
+
+- **WHEN** the toolbar is 311px wide, text is enlarged, or light/dark theme changes
+- **THEN** the native primary tone follows the host theme and the whole badge remains readable
+- **AND** badge placement adds no horizontal page overflow or custom colour literals
+
+### Requirement: Label search receives focus only through explicit user entry
+
+Opening the picker, selecting or removing labels, and clearing SHALL NOT move focus into an
+unfocused search input. Existing input focus SHALL be preserved while typing or selecting through
+the input. If an activated control disappears, focus SHALL remain usable within the picker on a
+stable non-text control instead of entering the input. This policy SHALL apply on desktop and
+mobile.
+
+#### Scenario: Browse and clear without entering search
+
+- **WHEN** a user opens Labels, selects and removes labels, then activates Clear label filter
+  without entering the search input
+- **THEN** these actions keep the picker open without focusing its input or summoning a keyboard
+- **AND** clearing restores Contains with no selected labels without clearing Board search
+
+#### Scenario: Explicitly search and select
+
+- **WHEN** a user enters the search input, types a query and presses Enter on a matching label
+- **THEN** that label is selected and the query clears with focus remaining in the input
+- **AND** moving to the condition control or another picker control does not pull focus back
+
+#### Scenario: Activate a disappearing control with the keyboard
+
+- **WHEN** a user activates a focused label choice or removal control with Enter or Space and that
+  control is removed
+- **THEN** focus moves to a stable non-text control inside the open picker
+- **AND** subsequent keyboard navigation and activation remain usable

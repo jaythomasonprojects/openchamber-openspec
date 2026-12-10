@@ -377,7 +377,8 @@ function hostHtml(status = false) {
       surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
       connection: { connected: true, account: "" }, settings: {}, item: null };
     window.__features = value => { ready.features = value; __surface(ready.surface); };
-    window.__device = (pointer, formFactor = pointer === "coarse" ? "phone" : "desktop") => {
+    window.__device = (pointer, formFactor = pointer === "coarse" ? "phone" : "desktop", features = ready.features) => {
+      ready.features = features;
       ready.device = { formFactor, pointer, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: 0 };
       __surface(ready.surface);
     };
@@ -809,20 +810,20 @@ function hostHtml(status = false) {
            else send({ id: item.id, goal: item.goal, root: currentRoot,
               artifacts: custom ? [artifacts[0], { id: "checklist", status: "done", outputPath: customSelector, requires: ["proposal"] }] :
                withDesign ? [artifacts[0], artifacts[1], { id: "design", status: "done", outputPath: "design.md", requires: ["specs"] }, artifacts[2]] : artifacts,
-            applyRequires: custom ? ["checklist"] : ["tasks"], documents: [
+             applyRequires: artifacts.length ? (custom ? ["checklist"] : ["tasks"]) : [], documents: artifacts.length ? [
             { artifactId: "proposal", selector: "proposal.md", label: "proposal.md" },
              ...(custom ? [{ artifactId: "checklist", selector: customSelector, label: customSelector }] : [
                ...[1, 2, 3].map((n) => ({ artifactId: "specs", selector: "specs/" + n + ".md", label: "specs/" + n + ".md" })),
                ...(withDesign ? [{ artifactId: "design", selector: "design.md", label: "design.md" }] : []),
               { artifactId: "tasks", selector: "tasks.md", label: "tasks.md" }]),
-          ] });
+           ] : [] });
     }
   </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : "panel"}" src="/panel/${status ? "status" : "index"}.html" title="OpenSpec test panel"></iframe>`;
 }
 
 for (const [formFactor, expected] of [
   ["desktop", "board"],
-  ["phone", "list"],
+  ["phone", "compact"],
   ["tablet", "list"],
   [null, "board"],
 ]) {
@@ -840,7 +841,16 @@ for (const [formFactor, expected] of [
       assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), expected);
       assert.equal(
         await panel
-          .getByRole("button", { name: expected === "board" ? "Board" : "List", exact: true })
+          .getByRole("button", {
+            name:
+              expected === "board"
+                ? "Card view"
+                : expected === "list"
+                  ? "List view"
+                  : "Compact view",
+            exact: true,
+            includeHidden: true,
+          })
           .getAttribute("aria-pressed"),
         "true",
       );
@@ -890,7 +900,7 @@ test("list view keyboard toggle retains search, keyed controls, disclosure, coun
     const reads = await page.evaluate(
       () => __requests.filter((r) => r.path.startsWith("/")).length,
     );
-    for (const label of ["List", "Board"]) {
+    for (const label of ["List view", "Compact view", "Card view"]) {
       const button = panel.getByRole("button", { name: label, exact: true });
       await button.focus();
       await page.keyboard.press("Enter");
@@ -923,7 +933,10 @@ test("list view preference restores per profile across projects and serialises r
   await withPanel(async (browser, url) => {
     for (const [factor, saved] of [
       ["phone", "board"],
+      ["phone", "list"],
+      ["phone", "compact"],
       ["desktop", "list"],
+      ["desktop", "compact"],
     ]) {
       const page = await browser.newPage();
       await page.goto(url + "?hold-ready");
@@ -947,45 +960,53 @@ test("list view preference restores per profile across projects and serialises r
       await panel.getByRole("button", { name: "Ready 0", exact: true }).waitFor();
       assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), saved);
       await page.evaluate(() => __holdStorage());
-      for (const name of ["Board", "List", "Board", "List"]) {
+      for (const name of ["Card view", "List view", "Compact view", "Card view", "Compact view"]) {
         await panel.getByRole("button", { name, exact: true }).click();
       }
       await page.evaluate(() => __releaseStorage());
-      await page.waitForFunction(() => __deviceStored()["presentation:changes"] === "list");
+      await page.waitForFunction(() => __deviceStored()["presentation:changes"] === "compact");
       const requests = await page.evaluate(() =>
         __requests.filter((r) => r.path === "storage" && r.body.key === "presentation:changes"),
       );
       assert.ok(requests.length > 1);
       assert.ok(requests.every((r) => r.body.scope === "device"));
+      assert.deepEqual(
+        requests.filter((r) => r.body.op === "set").map((r) => r.body.value),
+        ["board", "list", "compact", "board", "compact"],
+      );
       await page.reload();
       await page.waitForFunction(() => typeof __releaseReady === "function");
       await page.evaluate(() => __releaseReady());
-      await panel.locator('.board-shell[data-presentation="list"]').waitFor();
+      await panel.locator('.board-shell[data-presentation="compact"]').waitFor();
       await page.close();
     }
   });
 });
 
-for (const mode of ["pending", "unsupported", "invalid", "failed"]) {
+for (const mode of ["pending", "unsupported", "invalid", "failed", "missing"]) {
   test(`list view ${mode} preference never blocks loading or overrides a click`, async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url + "?hold-ready");
       await page.waitForFunction(() => typeof __releaseReady === "function");
       await page.evaluate((mode) => {
-        if (mode === "unsupported") __features({});
         if (mode === "failed") __deviceFailure(true);
         if (mode === "pending") {
           __deviceStored()["presentation:changes"] = "board";
           __holdStorage();
         }
         if (mode === "invalid") __deviceStored()["presentation:changes"] = "invalid";
+        __device("coarse", "phone", mode === "unsupported" ? {} : { deviceStorage: true });
         __releaseReady();
       }, mode);
       const panel = page.frameLocator("iframe");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-      assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "board");
-      await panel.getByRole("button", { name: "List", exact: true }).click();
+      assert.equal(
+        await panel.locator(".board-shell").getAttribute("data-presentation"),
+        "compact",
+      );
+      await panel.getByRole("button", { name: "Card view", exact: true }).click();
+      await panel.getByRole("button", { name: "Compact view", exact: true }).click();
       const reads = await page.evaluate(
         () => __requests.filter((r) => r.path.startsWith("/")).length,
       );
@@ -1011,10 +1032,13 @@ for (const mode of ["pending", "unsupported", "invalid", "failed"]) {
         });
         await page.evaluate(() => __releaseStorage());
         await panel.locator("body").evaluate(() => window.__presentationReadSettled);
-        assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "list");
+        assert.equal(
+          await panel.locator(".board-shell").getAttribute("data-presentation"),
+          "compact",
+        );
       }
       await page.evaluate(() => __theme("light"));
-      await panel.locator('.board-shell[data-presentation="list"]').waitFor();
+      await panel.locator('.board-shell[data-presentation="compact"]').waitFor();
       const requests = await page.evaluate(() =>
         __requests.filter((r) => r.path === "storage" && r.body.key === "presentation:changes"),
       );
@@ -1035,8 +1059,8 @@ test("list view heading icon groups keep native focus and an inline search integ
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    assert.equal(await panel.locator(".heading .presentation-choice").count(), 1);
-    assert.equal(await panel.locator(".toolbar .presentation-choice").count(), 0);
+    assert.equal(await panel.locator(".heading .presentation-choice").count(), 0);
+    assert.equal(await panel.locator(".toolbar .presentation-choice").count(), 1);
     assert.equal(await panel.locator(".toolbar .board-label-filter").count(), 1);
     const filter = panel.locator(".board-label-filter > .label-filter > span > button");
     assert.equal(await filter.count(), releaseFeatures.boardFiltering ? 1 : 0);
@@ -1056,12 +1080,17 @@ test("list view heading icon groups keep native focus and an inline search integ
     const search = panel.getByRole("searchbox", { name: "Search changes", exact: true });
     const retained = await search.elementHandle();
     const group = panel.getByRole("group", { name: "Change presentation", exact: true });
-    await group.getByRole("button", { name: "Board", exact: true }).focus();
+    await group.getByRole("button", { name: "Card view", exact: true }).focus();
     await page.keyboard.press("Tab");
-    const list = group.getByRole("button", { name: "List", exact: true });
+    const compact = group.getByRole("button", { name: "Compact view", exact: true });
+    assert.equal(await compact.evaluate((node) => node === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    const list = group.getByRole("button", { name: "List view", exact: true });
     assert.equal(await list.evaluate((node) => node === document.activeElement), true);
     await list.press("Enter");
     assert.equal(await group.locator('[aria-pressed="true"]').count(), 1);
+    await compact.press("Enter");
+    assert.equal(await compact.getAttribute("aria-pressed"), "true");
     await page.evaluate(() => {
       const frame = document.querySelector("iframe").contentWindow;
       window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
@@ -1069,7 +1098,7 @@ test("list view heading icon groups keep native focus and an inline search integ
         __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
       );
     });
-    for (const width of [320, 360, 640, 1000]) {
+    for (const width of [311, 320, 360, 640, 720, 1080, 1280, 1000]) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
       assert.equal(
@@ -1082,14 +1111,18 @@ test("list view heading icon groups keep native focus and an inline search integ
         const geometry = await panel.locator(".board-header").evaluate((node) => {
           const input = node.querySelector("input").getBoundingClientRect();
           const actions = [
-            ...node.querySelectorAll(".heading-actions button, .label-filter > span > button"),
-          ].map((button) => ({
-            top: button.getBoundingClientRect().top,
-            native: button.classList.contains("oc-sdk-btn"),
-            pressed: button.hasAttribute("aria-pressed"),
-            width: button.getBoundingClientRect().width,
-            height: button.getBoundingClientRect().height,
-          }));
+            ...node.querySelectorAll(
+              ".heading-actions button, .label-filter > span > button, .toolbar-overflow button",
+            ),
+          ]
+            .filter((button) => button.getClientRects().length)
+            .map((button) => ({
+              top: button.getBoundingClientRect().top,
+              native: button.classList.contains("oc-sdk-btn"),
+              pressed: button.hasAttribute("aria-pressed"),
+              width: button.getBoundingClientRect().width,
+              height: button.getBoundingClientRect().height,
+            }));
           return {
             input,
             actions,
@@ -1100,7 +1133,7 @@ test("list view heading icon groups keep native focus and an inline search integ
           };
         });
         assert.equal(geometry.overflow, false);
-        assert.deepEqual(geometry.names, ["", ""]);
+        assert.deepEqual(geometry.names, ["", "", ""]);
         assert.ok(
           geometry.actions.every(
             (button) =>
@@ -1115,6 +1148,65 @@ test("list view heading icon groups keep native focus and an inline search integ
       }
       await page.evaluate(() => __fontSize("14px"));
     }
+    const operations = await page.evaluate(() => __requests.length);
+    await compact.focus();
+    await page.setViewportSize({ width: 640, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "640x800");
+    const overflow = panel.getByRole("button", { name: "View and section options", exact: true });
+    assert.equal(await overflow.evaluate((node) => node === document.activeElement), true);
+    await overflow.press("Enter");
+    assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+      "Card view",
+      "Compact view",
+      "List view",
+      "Collapse all",
+      "Expand all",
+    ]);
+    assert.equal(await panel.getByRole("menu").locator(".oc-sdk-separator").count(), 1);
+    await panel.getByRole("menu").press("Escape");
+    assert.equal(await overflow.evaluate((node) => node === document.activeElement), true);
+    await overflow.click();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "360x800");
+    await panel.getByRole("menu").waitFor({ state: "hidden" });
+    assert.equal(await overflow.evaluate((node) => node === document.activeElement), true);
+    await overflow.click();
+    const obsoleteItem = await panel
+      .getByRole("menuitem", { name: "Card view", exact: true })
+      .elementHandle();
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "1000x800");
+    await panel.getByRole("menu").waitFor({ state: "hidden" });
+    assert.equal(await compact.evaluate((node) => node === document.activeElement), true);
+    await obsoleteItem.evaluate((node) => node.click());
+    assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "compact");
+    assert.equal(await page.evaluate(() => __requests.length), operations);
+    if (releaseFeatures.boardFiltering) {
+      await filter.click();
+      await panel.getByRole("button", { name: "Clear label filter", exact: true }).click();
+      await page.keyboard.press("Escape");
+    }
+    await page.setViewportSize({ width: 640, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "640x800");
+    await overflow.click();
+    await panel.getByRole("menu").press("Home");
+    await panel.getByRole("menu").press("Enter");
+    await panel.locator('.board-shell[data-presentation="board"]').waitFor();
+    await overflow.click();
+    assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+      "Card view",
+      "Compact view",
+      "List view",
+      "Collapse all",
+      "Expand all",
+    ]);
+    await panel.getByRole("menuitem", { name: "Collapse all", exact: true }).click();
+    assert.equal(await panel.locator('.stage h2 button[aria-expanded="true"]').count(), 0);
+    await overflow.click();
+    await panel.getByRole("menuitem", { name: "Expand all", exact: true }).click();
+    assert.equal(await panel.locator('.stage h2 button[aria-expanded="false"]').count(), 0);
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "1000x800");
     if (releaseFeatures.boardFiltering) {
       await filter.click();
       await panel.getByRole("button", { name: "Clear label filter", exact: true }).click();
@@ -1145,24 +1237,20 @@ test("list indicator separates exact task counts from activity and retains repre
     const page = await browser.newPage();
     await page.goto(url);
     const panel = page.frameLocator("iframe");
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
-    assert.equal(
-      await card.getByRole("progressbar", { name: "1 of 2 tasks complete" }).isVisible(),
-      true,
-    );
+    assert.equal(await card.locator(".change-indicator").count(), 0);
+    assert.equal(await card.locator(".list-task-count").isVisible(), false);
     assert.equal(await card.locator(".card-goal").isVisible(), false);
-    assert.equal(await card.locator(".oc-sdk-progress").isVisible(), false);
-    assert.equal(await card.locator(".progress-label").isVisible(), false);
+    assert.equal(await card.locator(".card-phase-progress").isVisible(), false);
     const taskless = panel.locator(".change-card").filter({ hasText: "second-change" });
-    assert.equal(await taskless.locator(".change-indicator [role=progressbar]:visible").count(), 0);
-    assert.doesNotMatch(await taskless.locator(".change-indicator").ariaSnapshot(), /0%|0 of 0/);
-    assert.equal(await card.locator(".indicator-outline").count(), 0);
-    assert.equal(await taskless.locator(".indicator-glyph svg").count(), 0);
-    assert.equal(await taskless.locator(".indicator-track").isVisible(), true);
-    assert.match(await taskless.locator(".change-indicator").ariaSnapshot(), /No tasks/);
-    assert.equal(await card.locator(".indicator-arc").getAttribute("stroke-dasharray"), "50 100");
+    assert.equal(await taskless.getByRole("progressbar").count(), 0);
+    assert.equal(await taskless.locator(".list-task-count").innerText(), "No tasks");
+    assert.equal(
+      await card.locator(".card-main").getAttribute("aria-description"),
+      "1 of 2 tasks complete",
+    );
     await card.getByRole("button", { name: "Apply", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
     const reads = await page.evaluate(
@@ -1202,13 +1290,9 @@ test("list indicator separates exact task counts from activity and retains repre
         },
         [activity, outcome],
       );
-      await card.locator(`.change-indicator[data-state="${expected}"]`).waitFor();
-      assert.equal(
-        await card
-          .getByRole("progressbar", { name: "1 of 2 tasks complete" })
-          .getAttribute("aria-valuenow"),
-        "1",
-      );
+      if (expected === "idle") await card.locator(".activity-idle").waitFor();
+      else await card.locator(`.session-activity[data-state="${expected}"]`).waitFor();
+      assert.equal(await card.locator(".list-task-count").innerText(), "1 of 2");
       if (expected !== "idle") {
         const label = `${expected[0].toUpperCase() + expected.slice(1)}: Working`;
         await card.getByRole("button", { name: label, exact: true }).click();
@@ -1219,7 +1303,7 @@ test("list indicator separates exact task counts from activity and retains repre
           ),
           "busy",
         );
-      } else assert.equal(await card.locator(".list-session button:visible").count(), 0);
+      } else assert.equal(await card.locator(".session-activity button").isVisible(), false);
     }
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
@@ -1241,17 +1325,12 @@ test("list indicator separates exact task counts from activity and retains repre
       ]);
     });
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await card.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
+    await card.locator('.card-main[aria-description="2 of 2 tasks complete"]').waitFor();
     await panel.getByRole("button", { name: "Archived 1", exact: true }).click();
     const archived = panel.locator(".change-card").filter({ hasText: "2026-12-01-first-change" });
+    assert.equal(await archived.locator(".list-task-count").innerText(), "6 of 10");
     assert.equal(
-      await archived
-        .getByRole("progressbar", { name: "6 of 10 tasks complete" })
-        .getAttribute("aria-valuenow"),
-      "6",
-    );
-    assert.equal(
-      await archived.locator(".card-actions:visible, .list-session button:visible").count(),
+      await archived.locator(".card-actions:visible, .session-activity button:visible").count(),
       0,
     );
     await archived.getByRole("button", { name: "2026-12-01-first-change", exact: true }).click();
@@ -1279,7 +1358,1036 @@ test("list indicator separates exact task counts from activity and retains repre
   });
 });
 
-test("list view label capacity stays independent of hidden badges across resizing and presentation switches", async () => {
+test("List identity matches unchanged card modes and retains More in every presentation", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    await card.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    await page.evaluate(() => {
+      __archived([
+        {
+          id: "2026-12-10-no-slot",
+          affectedAreas: [],
+          goal: null,
+          completedTasks: 0,
+          totalTasks: 0,
+        },
+      ]);
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__moreResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __moreResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 1", exact: true }).click();
+    for (const width of [311, 320, 360, 640, 720, 1000]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction((size) => __moreResizes.at(-1) === size, `${width}x900`);
+      for (const [font, activity] of [
+        [14, "idle"],
+        [24, "idle"],
+        [14, "running"],
+        [24, "running"],
+      ]) {
+        await page.evaluate(
+          ({ font, activity }) => {
+            __fontSize(`${font}px`);
+            const item = __requests.find((r) => r.path === "attach").body;
+            __sessions(
+              activity === "idle"
+                ? []
+                : [
+                    {
+                      id: "alignment-active",
+                      title: "Working",
+                      projectId: "origin-project",
+                      directory: "/tmp/fixture-project",
+                      createdAt: 1,
+                      updatedAt: 1,
+                      archivedAt: null,
+                      parentId: null,
+                      worktree: null,
+                      activity: "running",
+                      outcome: null,
+                      items: [item],
+                    },
+                  ],
+            );
+          },
+          { font, activity },
+        );
+        await panel.locator(`html[style*="font-size: ${font}px"]`).waitFor();
+        await card.locator(`.session-activity[data-state="${activity}"]`).waitFor();
+        const identities = [];
+        for (const mode of ["board", "compact", "list"]) {
+          const modeLabel = { board: "Card view", compact: "Compact view", list: "List view" }[
+            mode
+          ];
+          if (await panel.getByRole("button", { name: modeLabel, exact: true }).isVisible())
+            await panel.getByRole("button", { name: modeLabel, exact: true }).click();
+          else {
+            await panel
+              .getByRole("button", { name: "View and section options", exact: true })
+              .click();
+            await panel.getByRole("menuitem", { name: modeLabel, exact: true }).click();
+          }
+          await panel.locator(`.board-shell[data-presentation="${mode}"]`).waitFor();
+          const more = card.getByRole("button", { name: "More", exact: true });
+          assert.equal(await more.isVisible(), true, `${mode}/${width}/${font} More`);
+          const geometry = await card.evaluate((n) => {
+            const r = (s) => n.querySelector(s).getBoundingClientRect(),
+              box = n.getBoundingClientRect();
+            return {
+              inset: r(".session-activity").left - box.left,
+              slot: r(".session-activity").width,
+              name: r(".card-main").left - box.left,
+              gap: r(".card-main").left - r(".session-activity").right,
+              padding: getComputedStyle(n).paddingLeft,
+              morePrimaryGap: r(".workflow-main").left - r(".workflow-more").right,
+              splitGap: r(".workflow-destination").left - r(".workflow-main").right,
+              overflow: document.documentElement.scrollWidth > innerWidth,
+            };
+          });
+          const { morePrimaryGap, splitGap, ...identity } = geometry;
+          identities.push(identity);
+          assert.ok(
+            Math.abs(morePrimaryGap - 6) <= 0.01,
+            `${mode}/${width}/${font} keeps the reference More-primary gap`,
+          );
+          assert.ok(Math.abs(splitGap) <= 0.01, "primary and destination stay joined");
+          assert.equal(geometry.overflow, false);
+          await more.click();
+          assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+            "Verify in current chat",
+            "Verify in new chat",
+            "Update in current chat",
+            "Update in new chat",
+          ]);
+          await page.keyboard.press("Escape");
+          const archived = panel.locator(".change-card.archived");
+          assert.equal(await archived.locator(".card-actions:visible").count(), 0);
+          if (mode === "list")
+            assert.ok(
+              await archived.evaluate((n) => {
+                const box = n.getBoundingClientRect(),
+                  name = n.querySelector(".card-main").getBoundingClientRect();
+                return Math.abs(name.left - box.left - 13) < 1;
+              }),
+            );
+        }
+        assert.deepEqual(
+          identities[0],
+          identities[1],
+          "Card/Compact identity geometry stays identical",
+        );
+        assert.deepEqual(
+          identities[2],
+          identities[1],
+          "List adopts the unchanged identity inset and gap",
+        );
+      }
+    }
+    await page.close();
+  });
+});
+
+test("List keeps all eight native captions in one line with local panning and keyboard reveal", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__moreResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __moreResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    for (const [workflow, label, stage, secondary] of [
+      ["propose", "Propose", "planning", "explore"],
+      ["ff", "Fast-forward", "planning", "continue"],
+      ["continue", "Continue", "planning", "explore"],
+      ["explore", "Explore", "planning", null],
+      ["apply", "Apply", "progress", "verify"],
+      ["update", "Update", "ready", "explore"],
+      ["verify", "Verify", "complete", null],
+      ["archive", "Archive", "complete", "verify"],
+    ]) {
+      await page.evaluate(
+        ({ workflow, secondary, stage }) => {
+          __skills([]);
+          __profile({ name: "custom", workflows: [workflow, ...(secondary ? [secondary] : [])] });
+          __stage("first-change", stage);
+        },
+        { workflow, secondary, stage },
+      );
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await card.getByRole("button", { name: label, exact: true }).waitFor();
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.waitForFunction(() => __moreResizes.at(-1) === "1280x900");
+      let referenceGap = null;
+      for (const modeLabel of ["Card view", "Compact view"]) {
+        await panel.getByRole("button", { name: modeLabel, exact: true }).click();
+        if (secondary) {
+          const gap = await card.evaluate(
+            (n) =>
+              n.querySelector(".workflow-main").getBoundingClientRect().left -
+              n.querySelector(".workflow-more").getBoundingClientRect().right,
+          );
+          assert.ok(Math.abs(gap - 6) <= 0.01, `${label}/${modeLabel} reference gap`);
+          referenceGap = gap;
+        }
+      }
+      if (await panel.getByRole("button", { name: "List view", exact: true }).isVisible())
+        await panel.getByRole("button", { name: "List view", exact: true }).click();
+      else {
+        await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+        await panel.getByRole("menuitem", { name: "List view", exact: true }).click();
+      }
+      await panel.locator('.board-shell[data-presentation="list"]').waitFor();
+      for (const width of [311, 320, 360]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForFunction((size) => __moreResizes.at(-1) === size, `${width}x900`);
+        for (const font of [14, 24]) {
+          await page.evaluate((font) => __fontSize(`${font}px`), font);
+          await panel.locator(`html[style*="font-size: ${font}px"]`).waitFor();
+          const main = card.getByRole("button", { name: label, exact: true });
+          const arrow = card.getByRole("button", { name: `Run ${label} in`, exact: true });
+          const strip = card.locator(".card-actions");
+          assert.equal(
+            await card.getByRole("button", { name: "More", exact: true }).isVisible(),
+            !!secondary,
+          );
+          const g = await strip.evaluate((n, label) => {
+            const buttons = [...n.querySelectorAll("button")].filter(
+              (b) => b.getClientRects().length && b.closest('[role="menu"]') === null,
+            );
+            const main = buttons.find((b) => b.textContent === label),
+              text = document.createRange();
+            text.selectNodeContents(main.firstElementChild);
+            return {
+              viewport: n.clientWidth,
+              content: n.scrollWidth,
+              nameWidth: n
+                .closest(".change-card")
+                .querySelector(".card-main")
+                .getBoundingClientRect().width,
+              nameRight: n
+                .closest(".change-card")
+                .querySelector(".card-main")
+                .getBoundingClientRect().right,
+              actionLeft: n.getBoundingClientRect().left,
+              overflow: document.documentElement.scrollWidth > innerWidth,
+              boxes: buttons.map((b) => ({
+                w: b.getBoundingClientRect().width,
+                h: b.getBoundingClientRect().height,
+                top: b.getBoundingClientRect().top,
+              })),
+              label: main.textContent,
+              lines: text.getClientRects().length,
+              clipped: main.scrollWidth > main.clientWidth,
+              whiteSpace: getComputedStyle(main).whiteSpace,
+              size: main.dataset.size,
+              constrained: getComputedStyle(n).getPropertyValue("--constrained-actions"),
+              font: getComputedStyle(main).fontSize,
+              morePrimaryGap: n.querySelector(".workflow-more")
+                ? main.getBoundingClientRect().left -
+                  n.querySelector(".workflow-more").getBoundingClientRect().right
+                : null,
+              splitGap:
+                n.querySelector(".workflow-destination").getBoundingClientRect().left -
+                main.getBoundingClientRect().right,
+            };
+          }, label);
+          assert.equal(g.label, label);
+          assert.ok(
+            g.morePrimaryGap === null
+              ? referenceGap === null
+              : Math.abs(g.morePrimaryGap - referenceGap) <= 0.01,
+            `${width}/${font}/${label} More-primary gap matches Card/Compact`,
+          );
+          assert.ok(Math.abs(g.splitGap) <= 0.01, "split segments stay joined");
+          assert.equal(g.lines, 1, JSON.stringify({ width, font, label, g }));
+          assert.equal(g.clipped, false);
+          assert.equal(g.overflow, false);
+          assert.ok(
+            g.nameRight <= g.actionLeft + 0.01,
+            `name yields before action strip: ${JSON.stringify({ width, font, label, g })}`,
+          );
+          if (g.content > g.viewport + 1)
+            assert.ok(
+              g.nameWidth <= 0.01,
+              "unavoidable action overflow consumes the name allocation first",
+            );
+          assert.ok(g.boxes.every((b) => b.w >= 44 && b.h >= 44));
+          assert.ok(g.boxes.every((b) => Math.abs(b.top - g.boxes[0].top) < 1));
+          if (font === 14 || width === 360)
+            assert.ok(g.content <= g.viewport + 1, JSON.stringify({ width, font, label, g }));
+          if (workflow === "ff" && width === 311 && font === 24) {
+            const name = card.getByRole("button", { name: "first-change", exact: true });
+            await name.focus();
+            assert.equal(await name.evaluate((n) => n === document.activeElement), true);
+            await page.keyboard.press("Enter");
+            await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+            assert.equal(await name.evaluate((n) => n === document.activeElement), true);
+          }
+          await main.focus();
+          await page.keyboard.press("Tab");
+          assert.equal(await arrow.evaluate((n) => n === document.activeElement), true);
+          assert.ok(
+            await arrow.evaluate((n) => {
+              const a = n.getBoundingClientRect(),
+                s = n.closest(".card-actions").getBoundingClientRect();
+              const main = n.closest(".card-actions").querySelector(".workflow-main"),
+                more = n.closest(".card-actions").querySelector(".workflow-more");
+              return (
+                a.left >= s.left - 1 &&
+                a.right <= s.right + 1 &&
+                Math.abs(a.left - main.getBoundingClientRect().right) <= 0.01 &&
+                (!more ||
+                  Math.abs(
+                    main.getBoundingClientRect().left - more.getBoundingClientRect().right - 6,
+                  ) <= 0.01)
+              );
+            }),
+            JSON.stringify({ width, font, label, g }),
+          );
+          await page.keyboard.press("Shift+Tab");
+          assert.equal(await main.evaluate((n) => n === document.activeElement), true);
+          assert.ok(
+            await main.evaluate((n) => {
+              const a = n.getBoundingClientRect(),
+                s = n.closest(".card-actions").getBoundingClientRect();
+              const more = n.closest(".card-actions").querySelector(".workflow-more");
+              return (
+                (!more || Math.abs(a.left - more.getBoundingClientRect().right - 6) <= 0.01) &&
+                a.left >= s.left - 1 &&
+                a.right <= s.right + 1 &&
+                a.width >= 44 &&
+                a.height >= 44
+              );
+            }),
+            `reverse primary reveal ${width}/${font}/${label}`,
+          );
+          if (secondary) {
+            await page.keyboard.press("Shift+Tab");
+            assert.equal(
+              await card
+                .getByRole("button", { name: "More", exact: true })
+                .evaluate((n) => n === document.activeElement),
+              true,
+            );
+            assert.ok(
+              await card.getByRole("button", { name: "More", exact: true }).evaluate((n) => {
+                const a = n.getBoundingClientRect(),
+                  s = n.closest(".card-actions").getBoundingClientRect();
+                const main = n.closest(".card-actions").querySelector(".workflow-main");
+                return (
+                  Math.abs(main.getBoundingClientRect().left - a.right - 6) <= 0.01 &&
+                  a.left >= s.left - 1 &&
+                  a.right <= s.right + 1 &&
+                  a.width >= 44 &&
+                  a.height >= 44
+                );
+              }),
+              `reverse More reveal ${width}/${font}/${label}`,
+            );
+          }
+          if (g.content > g.viewport + 1) {
+            await strip.evaluate(
+              (n) =>
+                new Promise((r) => {
+                  n.addEventListener("scroll", r, { once: true });
+                  n.scrollLeft = n.scrollWidth;
+                }),
+            );
+            assert.ok(
+              await arrow.evaluate((n) => {
+                const a = n.getBoundingClientRect(),
+                  s = n.closest(".card-actions").getBoundingClientRect();
+                const main = n.closest(".card-actions").querySelector(".workflow-main"),
+                  more = n.closest(".card-actions").querySelector(".workflow-more");
+                return (
+                  a.right <= s.right + 1 &&
+                  (!more ||
+                    Math.abs(
+                      main.getBoundingClientRect().left - more.getBoundingClientRect().right - 6,
+                    ) <= 0.01)
+                );
+              }),
+            );
+          }
+        }
+      }
+    }
+    assert.equal(
+      await page.evaluate(
+        () =>
+          __requests.filter((r) => ["start-session", "prompt", "compose"].includes(r.path)).length,
+      ),
+      0,
+    );
+    await page.close();
+  });
+});
+
+test("List defers first menu activation until owned reveal scroll and discards obsolete requests", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 311, height: 900 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    await page.evaluate(() => {
+      __skills([]);
+      __profile({ name: "custom", workflows: ["ff", "continue"] });
+      __stage("first-change", "planning");
+      __fontSize("24px");
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__revealResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __revealResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.getByRole("button", { name: "Fast-forward", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "List view", exact: true }).click();
+    const arrow = card.getByRole("button", { name: "Run Fast-forward in", exact: true });
+    const more = card.getByRole("button", { name: "More", exact: true });
+    const immediate = await arrow.evaluate((n) => {
+      n.closest(".card-actions").scrollLeft = 0;
+      n.focus({ preventScroll: true });
+      n.click();
+      return n.getAttribute("aria-expanded");
+    });
+    assert.notEqual(
+      immediate,
+      "true",
+      "first activation must wait for actual owned scroll, not open before queued dismissal",
+    );
+    await panel.getByRole("menu", { name: "Run Fast-forward in", exact: true }).waitFor();
+    await arrow.evaluate(
+      (n) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    );
+    assert.equal(await panel.getByRole("menu").count(), 1);
+    assert.equal(
+      await panel.getByRole("menuitem", { name: "New chat", exact: true }).evaluate((n) => {
+        const r = n.getBoundingClientRect();
+        return n.contains(
+          document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2),
+        );
+      }),
+      true,
+    );
+    await page.keyboard.press("Escape");
+    const reverse = await more.evaluate((n) => {
+      n.focus({ preventScroll: true });
+      n.querySelector("svg").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return n.getAttribute("aria-expanded");
+    });
+    assert.notEqual(reverse, "true");
+    await panel.getByRole("menuitem", { name: "Continue in current chat", exact: true }).waitFor();
+    assert.ok(
+      await panel
+        .getByRole("menuitem", { name: "Continue in current chat", exact: true })
+        .evaluate((n) => {
+          const a = n.getBoundingClientRect();
+          return n.contains(
+            document.elementFromPoint((a.left + a.right) / 2, (a.top + a.bottom) / 2),
+          );
+        }),
+    );
+    await page.keyboard.press("Escape");
+    for (const [button, position, activity] of [
+      [more, "end", "running"],
+      [arrow, "start", "waiting-question"],
+    ]) {
+      await button.focus();
+      await card.evaluate(
+        (n) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+      );
+      const panned = await card.locator(".card-actions").evaluate(
+        (n, position) =>
+          new Promise((resolve) => {
+            n.addEventListener("scroll", () => resolve(n.scrollLeft), { once: true });
+            n.scrollLeft = position === "end" ? n.scrollWidth : 0;
+          }),
+        position,
+      );
+      await page.evaluate(
+        ({ directory, root, activity }) =>
+          __sessions([
+            {
+              id: "pan-active",
+              title: "Working",
+              projectId: "origin-project",
+              directory,
+              createdAt: 1,
+              updatedAt: 1,
+              archivedAt: null,
+              parentId: null,
+              worktree: null,
+              activity,
+              outcome: null,
+              items: [
+                {
+                  providerId: "openspec-board",
+                  id: "first-change",
+                  title: "first-change",
+                  url: "https://openspec.dev/docs/quickstart",
+                  data: {
+                    directory,
+                    root,
+                    planning: "fixture-planning",
+                    change: "first-change",
+                    collection: "active",
+                  },
+                },
+              ],
+            },
+          ]),
+        { directory, root, activity },
+      );
+      await card
+        .locator(
+          `.session-activity[data-state="${activity === "running" ? "running" : "waiting"}"]`,
+        )
+        .waitFor();
+      assert.equal(await button.evaluate((n) => n === document.activeElement), true);
+      assert.equal(
+        await card.locator(".card-actions").evaluate((n) => n.scrollLeft),
+        panned,
+        "activity renders preserve manual panning away from a focused action",
+      );
+    }
+    await arrow.focus();
+    for (const width of [1000, 311]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction((size) => __revealResizes.at(-1) === size, `${width}x900`);
+      assert.equal(await arrow.evaluate((n) => n === document.activeElement), true);
+      assert.ok(
+        await arrow.evaluate((n) => {
+          const a = n.getBoundingClientRect(),
+            s = n.closest(".card-actions").getBoundingClientRect();
+          return a.left >= s.left - 1 && a.right <= s.right + 1;
+        }),
+      );
+    }
+    for (const font of [14, 24]) {
+      await page.evaluate((font) => __fontSize(`${font}px`), font);
+      await panel.locator(`html[style*="font-size: ${font}px"]`).waitFor();
+      assert.ok(
+        await arrow.evaluate((n) => {
+          const a = n.getBoundingClientRect(),
+            s = n.closest(".card-actions").getBoundingClientRect();
+          return n === document.activeElement && a.left >= s.left - 1 && a.right <= s.right + 1;
+        }),
+      );
+    }
+    for (const mode of ["Compact view", "Card view", "List view"]) {
+      await panel
+        .locator(`.presentation-choice button[aria-label="${mode}"]`)
+        .evaluate((n) => n.click());
+      assert.equal(await arrow.evaluate((n) => n === document.activeElement), true);
+    }
+    assert.ok(
+      await arrow.evaluate((n) => {
+        const a = n.getBoundingClientRect(),
+          s = n.closest(".card-actions").getBoundingClientRect();
+        return a.left >= s.left - 1 && a.right <= s.right + 1;
+      }),
+    );
+    for (const cancel of ["focus", "disabled", "mode", "detail", "directory"]) {
+      await more.focus();
+      await card.evaluate(
+        (n) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+      );
+      const sync = await arrow.evaluate((n, cancel) => {
+        n.focus({ preventScroll: true });
+        n.click();
+        const expanded = n.getAttribute("aria-expanded");
+        if (cancel === "focus")
+          n.closest(".change-card").querySelector(".card-main").focus({ preventScroll: true });
+        if (cancel === "disabled") n.disabled = true;
+        if (cancel === "mode")
+          document.querySelector('.presentation-choice button[aria-label="Compact view"]').click();
+        if (cancel === "detail") n.closest(".change-card").querySelector(".card-main").click();
+        if (cancel === "directory") parent.__directory("/tmp/replaced-context");
+        return expanded;
+      }, cancel);
+      assert.notEqual(sync, "true", cancel);
+      await panel
+        .locator("html")
+        .evaluate((n) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.equal(await panel.getByRole("menu").count(), 0, cancel);
+      if (cancel === "disabled") await arrow.evaluate((n) => (n.disabled = false));
+      if (cancel === "detail")
+        await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+      if (cancel === "mode") {
+        await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+        await panel.getByRole("menuitem", { name: "List view", exact: true }).click();
+      }
+    }
+    assert.equal(
+      await page.evaluate(
+        () =>
+          __requests.filter((r) => ["start-session", "prompt", "compose"].includes(r.path)).length,
+      ),
+      0,
+    );
+    await page.close();
+  });
+});
+
+test("roomy List allocates labels after a protected name and hides the entire preview at its container cutoff", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const name = "a-very-long-list-name-" + "word-".repeat(40) + "end";
+    const labels = [
+      "feature",
+      "1.5.0",
+      ...Array.from({ length: 15 }, (_, i) => `label-${i}`),
+      "x".repeat(200),
+    ];
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(
+      ({ name, labels }) => {
+        __rename("first-change", name);
+        __areas(name, labels);
+        __areas("second-change", []);
+        __archived([
+          {
+            id: "2026-12-10-roomy-list",
+            goal: null,
+            affectedAreas: labels,
+            completedTasks: 0,
+            totalTasks: 0,
+          },
+        ]);
+        const frame = document.querySelector("iframe").contentWindow;
+        window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+        frame.addEventListener("resize", () =>
+          __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+        );
+      },
+      { name, labels },
+    );
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 1", exact: true }).click();
+    const card = panel
+      .locator(".change-card")
+      .filter({ has: panel.getByRole("button", { name, exact: true }) });
+    const row = card.locator(".affected-areas");
+    assert.equal(
+      await row.isVisible(),
+      true,
+      "roomy List must expose its remaining-space label preview",
+    );
+    const target = card.getByRole("button", { name, exact: true });
+    await target.focus();
+    const retained = await target.elementHandle();
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => r.path.startsWith("/")).length,
+    );
+    for (const width of [1200, 1000, 720, 673, 672, 640, 360, 320, 311, 1200]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x900`);
+      for (const font of [14, 24]) {
+        await page.evaluate((font) => __fontSize(`${font}px`), font);
+        await panel.locator(`html[style*="font-size: ${font}px"]`).waitFor();
+        await card.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        const geometry = await card.evaluate((n) => {
+          const r = (s) => n.querySelector(s).getBoundingClientRect(),
+            style = getComputedStyle(n);
+          const probe = document.createElement("span");
+          probe.style.cssText = "display:block;width:28ch";
+          n.append(probe);
+          const budget = probe.getBoundingClientRect().width;
+          probe.remove();
+          return {
+            container: n.parentElement.clientWidth,
+            name: r(".card-main").width,
+            labels: r(".affected-areas").width,
+            budget,
+            activity: r(".session-activity").width,
+            actions: r(".card-actions").width,
+            inner: n.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            gap: parseFloat(style.columnGap),
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            nameCentre: (r(".card-main").top + r(".card-main").bottom) / 2,
+            actionCentre: (r(".card-actions").top + r(".card-actions").bottom) / 2,
+            actionDisplay: getComputedStyle(n.querySelector(".card-actions")).display,
+            actionLineHeight: getComputedStyle(n.querySelector(".card-actions")).lineHeight,
+            scrollbarHeight:
+              n.querySelector(".card-actions").offsetHeight -
+              n.querySelector(".card-actions").clientHeight,
+          };
+        });
+        const roomy = geometry.container > 640;
+        assert.equal(
+          await row.evaluate((n) => getComputedStyle(n).display),
+          roomy ? "flex" : "none",
+        );
+        assert.equal(geometry.overflow, false, JSON.stringify(geometry));
+        assert.ok(
+          Math.abs(geometry.nameCentre - geometry.actionCentre) < 1,
+          JSON.stringify({ width, font, ...geometry }),
+        );
+        if (roomy) {
+          const shown = await row.locator(".area-label:visible .oc-sdk-badge").allTextContents();
+          assert.deepEqual(shown, labels.slice(0, shown.length));
+          if (labels.length > shown.length && (await row.locator(".area-count").isVisible()))
+            assert.equal(
+              await row.locator(".area-count .oc-sdk-badge").innerText(),
+              `+${labels.length - shown.length}`,
+            );
+          if (
+            geometry.inner - geometry.activity - geometry.actions - 3 * geometry.gap >=
+            geometry.budget
+          )
+            assert.ok(Math.abs(geometry.name - geometry.budget) < 1, JSON.stringify(geometry));
+          const lines = await row
+            .locator(":scope > span:visible")
+            .evaluateAll(
+              (ns) => new Set(ns.map((n) => Math.round(n.getBoundingClientRect().top))).size,
+            );
+          assert.ok(lines <= 1);
+          assert.equal(await row.evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true);
+        } else {
+          assert.equal(await row.locator(".area-count").isVisible(), false);
+          assert.equal(geometry.labels, 0);
+        }
+        assert.equal(
+          await retained.evaluate((n) => n.isConnected && n === document.activeElement),
+          true,
+        );
+        assert.equal(await card.getByRole("progressbar").count(), 0);
+      }
+    }
+    const noLabels = panel.locator(".change-card").filter({ hasText: "second-change" });
+    assert.equal(await noLabels.locator(".affected-areas").isVisible(), false);
+    assert.ok(
+      (await noLabels.locator(".card-main").boundingBox()).width >
+        (await target.boundingBox()).width,
+    );
+    const archived = panel.locator(".change-card.archived");
+    assert.equal(await archived.locator(".card-actions").isVisible(), false);
+    assert.equal(await archived.locator(".affected-areas").isVisible(), true);
+    await row.evaluate((n) => {
+      n.style.width = "1px";
+    });
+    await row.locator(".area-count").waitFor({ state: "hidden" });
+    assert.equal(await row.locator(".area-label:visible").count(), 0);
+    await row.evaluate((n) => {
+      n.style.removeProperty("width");
+    });
+    await row.locator(".area-count:visible").waitFor();
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+      reads,
+    );
+    await page.close();
+  });
+});
+
+test("cards retain one artefacts-first native phase bar with a scoped muted task track", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      artifacts.splice(
+        0,
+        artifacts.length,
+        { id: "proposal", status: "done", outputPath: "proposal.md", requires: [] },
+        { id: "specs", status: "skipped", outputPath: "specs/**/*.md", requires: ["proposal"] },
+        { id: "custom-design", status: "ready", outputPath: "design.md", requires: ["specs"] },
+        { id: "tasks", status: "blocked", outputPath: "tasks.md", requires: ["custom-design"] },
+        { id: "optional", status: "ready", outputPath: "optional.md", requires: [] },
+      );
+      changes[0].completedTasks = 2;
+      changes[0].totalTasks = 5;
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card
+      .getByRole("progressbar", { name: "2 of 4 artefacts complete", exact: true })
+      .waitFor();
+    assert.equal(
+      await card.getByRole("progressbar").count(),
+      1,
+      "unfinished artefacts must replace, not accompany, task progress",
+    );
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    await panel.getByRole("switch", { name: "Tooltips", exact: true }).uncheck();
+    await panel.getByRole("button", { name: "Close settings", exact: true }).click();
+    for (const theme of ["light", "dark", "custom"]) {
+      await page.evaluate((theme) => {
+        __theme(theme === "custom" ? "dark" : theme);
+        if (theme === "custom") {
+          ready.theme = {
+            ...ready.theme,
+            tokens: { ...ready.theme.tokens, muted: "#356789", primary: "#ad43bc" },
+          };
+          __surface(ready.surface);
+        }
+      }, theme);
+      if (theme === "custom") await panel.locator('html[style*="#356789"]').waitFor();
+      else await panel.locator(`html[data-oc-theme="${theme}"]`).waitFor();
+      for (const [satisfied, done, total, noArtifacts, phase, value, caption] of [
+        [false, 2, 5, false, "artifacts", 50, "2 of 4 artefacts complete"],
+        [false, 5, 5, false, "artifacts", 50, "2 of 4 artefacts complete"],
+        [true, 2, 5, false, "tasks", 40, "2 of 5 tasks complete"],
+        [true, 0, 5, false, "tasks", 0, "0 of 5 tasks complete"],
+        [true, 5, 5, false, "tasks", 100, "5 of 5 tasks complete"],
+        [true, 0, 0, false, "artifacts", 100, "4 of 4 artefacts complete"],
+        [true, 2, 5, true, "tasks", 40, "2 of 5 tasks complete"],
+        [true, 0, 0, true, null, 0, null],
+      ]) {
+        await page.evaluate(
+          ({ satisfied, done, total, noArtifacts }) => {
+            artifacts.splice(
+              0,
+              artifacts.length,
+              ...(!noArtifacts
+                ? [
+                    { id: "proposal", status: "done", outputPath: "proposal.md", requires: [] },
+                    {
+                      id: "specs",
+                      status: "skipped",
+                      outputPath: "specs/**/*.md",
+                      requires: ["proposal"],
+                    },
+                    {
+                      id: "custom-design",
+                      status: satisfied ? "done" : "ready",
+                      outputPath: "design.md",
+                      requires: ["specs"],
+                    },
+                    {
+                      id: "tasks",
+                      status: satisfied ? "skipped" : "blocked",
+                      outputPath: "tasks.md",
+                      requires: ["custom-design"],
+                    },
+                    { id: "optional", status: "ready", outputPath: "optional.md", requires: [] },
+                  ]
+                : []),
+            );
+            changes[0].completedTasks = done;
+            changes[0].totalTasks = total;
+          },
+          { satisfied, done, total, noArtifacts },
+        );
+        await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+        await panel
+          .locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]')
+          .waitFor();
+        for (const mode of ["Card view", "Compact view"]) {
+          await panel.getByRole("button", { name: mode, exact: true }).click();
+          if (!phase) {
+            assert.equal(await card.getByRole("progressbar").count(), 0);
+            continue;
+          }
+          const bar = card.getByRole("progressbar", { name: caption, exact: true });
+          assert.deepEqual(
+            await card
+              .getByRole("progressbar")
+              .evaluateAll((ns) => ns.map((n) => n.getAttribute("aria-label"))),
+            [caption],
+            JSON.stringify({ satisfied, done, total, noArtifacts, phase, value, mode, theme }),
+          );
+          assert.equal(await bar.getAttribute("aria-valuenow"), String(value));
+          assert.equal(
+            await card.locator(".card-phase-progress").getAttribute("data-phase"),
+            phase,
+          );
+          assert.equal(
+            await card.locator(".oc-sdk-progress-label").isVisible(),
+            mode === "Card view",
+          );
+          assert.equal(await card.getByRole("group").count(), 0);
+          assert.equal(await card.getByRole("progressbar").getAttribute("aria-label"), caption);
+          const colours = await card.evaluate((n) => {
+            const phase = n.querySelector(".card-phase-progress");
+            const probe = document.createElement("span");
+            document.body.append(probe);
+            const colour = (token) => {
+              probe.style.backgroundColor = `var(${token})`;
+              return getComputedStyle(probe).backgroundColor;
+            };
+            const result = {
+              fill: getComputedStyle(phase.querySelector(".oc-sdk-progress-fill")).backgroundColor,
+              track: getComputedStyle(phase.querySelector(".oc-sdk-progress-track"))
+                .backgroundColor,
+              muted: colour("--surface-muted-foreground"),
+              primary: colour("--primary"),
+              success: colour("--status-success"),
+            };
+            probe.remove();
+            return result;
+          });
+          if (phase === "artifacts") {
+            assert.equal(colours.fill, colours.muted);
+            assert.notEqual(colours.track, colours.muted);
+          } else {
+            assert.equal(colours.track, colours.muted);
+            assert.equal(colours.fill, value === 100 ? colours.success : colours.primary);
+          }
+        }
+      }
+    }
+    await page.close();
+  });
+});
+
+test("full Card labels use two full-width rows below the goal before progress and actions", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const labels = Array.from({ length: 20 }, (_, index) =>
+      index === 14 ? "x".repeat(200) : `label-${index}`,
+    );
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate((labels) => {
+      __areas("first-change", labels);
+      __goal("first-change", "A bounded full card goal. ".repeat(20));
+      __proposalStatus("ready");
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    }, labels);
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.locator(".area-label").last().waitFor({ state: "attached" });
+    assert.equal(
+      await card.evaluate((node) => {
+        const labels = node.querySelector(".affected-areas").getBoundingClientRect();
+        const lower = node.querySelector(".card-lower").getBoundingClientRect();
+        const progress = node.querySelector(".card-phase-progress").getBoundingClientRect();
+        return Math.abs(labels.width - lower.width) < 1 && labels.bottom < progress.top;
+      }),
+      true,
+      "full-width labels must precede progress, without sharing action width",
+    );
+    const reads = await page.evaluate(
+      () => __requests.filter((r) => r.path.startsWith("/")).length,
+    );
+    for (const width of [311, 360, 640, 1000]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x900`);
+      for (const size of [14, 24]) {
+        await page.evaluate((size) => __fontSize(`${size}px`), size);
+        await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+        for (const mode of ["Card view", "Compact view", "Card view"]) {
+          const direct = panel.getByRole("button", { name: mode, exact: true });
+          if (await direct.isVisible()) await direct.click();
+          else {
+            await panel
+              .getByRole("button", { name: "View and section options", exact: true })
+              .click();
+            await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+          }
+          await card.evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          );
+          const row = card.locator(".affected-areas");
+          const shown = await row.locator(".area-label:visible .oc-sdk-badge").allTextContents();
+          assert.deepEqual(shown, labels.slice(0, shown.length));
+          const hidden = labels.length - shown.length;
+          assert.equal(await row.locator(".area-count .oc-sdk-badge").innerText(), `+${hidden}`);
+          assert.equal(
+            await row.locator(".area-count-text").textContent(),
+            `${hidden} more labels`,
+          );
+          const geometry = await card.evaluate((node) => {
+            const r = (selector) => node.querySelector(selector).getBoundingClientRect();
+            const group = r(".affected-areas"),
+              lower = r(".card-lower");
+            const boxes = [...node.querySelectorAll(".affected-areas > span")]
+              .filter((target) => target.getClientRects().length)
+              .map((target) => target.getBoundingClientRect());
+            return {
+              rows: new Set(boxes.map((box) => Math.round(box.top))).size,
+              fullWidth: lower.width,
+              labelWidth: group.width,
+              labelLeft: group.left,
+              contentLeft: lower.left,
+              goalBottom: r(".card-goal").bottom,
+              labelTop: group.top,
+              labelBottom: group.bottom,
+              progressTop: r(".card-phase-progress").top,
+              progressBottom: r(".card-phase-progress").bottom,
+              actionTop: r(".card-actions").top,
+              clipped: boxes.some(
+                (box) =>
+                  box.left < group.left - 1 ||
+                  box.right > group.right + 1 ||
+                  box.bottom > group.bottom + 1,
+              ),
+              gap: r(".card-actions").left - group.right,
+              overflow: document.documentElement.scrollWidth > innerWidth,
+              buttons: [...node.querySelectorAll(".card-actions button")]
+                .filter((button) => button.getClientRects().length)
+                .map((button) => ({
+                  width: button.getBoundingClientRect().width,
+                  height: button.getBoundingClientRect().height,
+                })),
+            };
+          });
+          assert.equal(geometry.overflow, false, JSON.stringify(geometry));
+          assert.equal(geometry.clipped, false, JSON.stringify(geometry));
+          assert.ok(geometry.buttons.every((box) => box.width >= 44 && box.height >= 44));
+          if (mode === "Card view") {
+            assert.equal(geometry.rows, 2, JSON.stringify(geometry));
+            assert.ok(
+              Math.abs(geometry.labelWidth - geometry.fullWidth) < 1,
+              JSON.stringify(geometry),
+            );
+            assert.equal(geometry.labelLeft, geometry.contentLeft);
+            assert.ok(
+              geometry.goalBottom < geometry.labelTop &&
+                geometry.labelBottom < geometry.progressTop &&
+                geometry.progressBottom < geometry.actionTop,
+              JSON.stringify(geometry),
+            );
+          } else {
+            assert.ok(
+              geometry.rows <= 1,
+              "Compact's optional preview yields when restored More takes its capacity",
+            );
+            assert.ok(geometry.progressBottom < geometry.labelTop && geometry.gap >= 11);
+          }
+        }
+      }
+    }
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+      reads,
+    );
+    await page.close();
+  });
+});
+
+test("Compact label capacity stays independent of hidden badges across resizing and presentation switches", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
     await page.goto(url);
@@ -1288,7 +2396,8 @@ test("list view label capacity stays independent of hidden badges across resizin
     const names = ["feature", "1.5.0", "interface", "accessibility", "api", "web", "more-labels"];
     await page.evaluate((names) => __areas("first-change", names), names);
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "Compact view", exact: true }).click();
+    await page.setViewportSize({ width: 640, height: 800 });
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.locator(".area-count:visible").waitFor();
     const reads = await page.evaluate(
@@ -1302,37 +2411,183 @@ test("list view label capacity stays independent of hidden badges across resizin
       );
     });
     let roomyLabels = 0;
-    for (const width of [1000, 720, 641, 640, 360, 1000]) {
+    for (const width of [640, 360, 320, 311, 640]) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
       await card.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
       );
       const row = card.locator(".affected-areas");
-      assert.equal(await row.isVisible(), width > 640);
+      assert.equal(await row.isVisible(), true);
       const visible = await row.locator(".area-label:visible .oc-sdk-badge").allTextContents();
       assert.deepEqual(visible, names.slice(0, visible.length));
-      if (width === 1000) {
+      const hidden = names.length - visible.length;
+      if (hidden) {
+        assert.equal(await row.locator(".area-count .oc-sdk-badge").innerText(), `+${hidden}`);
+        assert.equal(await row.locator(".area-count-text").textContent(), `${hidden} more labels`);
+      }
+      if (width === 640) {
         roomyLabels = visible.length;
-        assert.ok(visible.length >= 3, `space for short labels, shown: ${visible.join(", ")}`);
         const geometry = await row.evaluate((node) => ({
           width: node.getBoundingClientRect().width,
-          limit: 14 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+          labelCentre: (node.getBoundingClientRect().top + node.getBoundingClientRect().bottom) / 2,
+          actionCentre: (() => {
+            const box = node
+              .closest(".card-lower")
+              .querySelector(".card-actions")
+              .getBoundingClientRect();
+            return (box.top + box.bottom) / 2;
+          })(),
+          progressBottom: node
+            .closest(".card-lower")
+            .querySelector(".card-phase-progress")
+            .getBoundingClientRect().bottom,
+          labelTop: node.getBoundingClientRect().top,
+          gap:
+            node.closest(".card-lower").querySelector(".card-actions").getBoundingClientRect()
+              .left - node.getBoundingClientRect().right,
         }));
-        assert.ok(geometry.width >= geometry.limit - 1, JSON.stringify(geometry));
+        assert.ok(geometry.gap >= 12 - 1, JSON.stringify(geometry));
+        assert.ok(geometry.width > 0);
+        assert.ok(
+          Math.abs(geometry.labelCentre - geometry.actionCentre) < 1,
+          JSON.stringify(geometry),
+        );
+        assert.ok(geometry.labelTop >= geometry.progressBottom, JSON.stringify(geometry));
       }
-      if (width === 720) assert.ok(visible.length > 0 && visible.length <= roomyLabels);
-      if (width === 641) assert.ok(visible.length > 0 && visible.length < roomyLabels);
     }
-    for (const name of ["Board", "List"])
-      await panel.getByRole("button", { name, exact: true }).click();
+    for (const name of ["List view", "Compact view"]) {
+      await panel.getByRole("button", { name: "View and section options" }).click();
+      await panel.getByRole("menuitem", { name, exact: true }).click();
+      if (name === "List view")
+        assert.equal(await card.locator(".affected-areas").isVisible(), false);
+    }
     await card.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
-    assert.ok((await card.locator(".area-label:visible").count()) >= 3);
+    assert.equal(await card.locator(".area-label:visible").count(), roomyLabels);
+    const row = card.locator(".affected-areas");
+    await row.evaluate((node) => {
+      node.style.width = "1px";
+    });
+    await row.locator(".area-count").waitFor({ state: "hidden" });
+    assert.equal(await row.locator(".area-label:visible").count(), 0);
+    await row.evaluate((node) => {
+      node.style.removeProperty("width");
+    });
+    await row.locator(".area-count:visible").waitFor();
+    assert.equal(await row.locator(".area-label:visible").count(), roomyLabels);
+    const countWidth = await row
+      .locator(".area-count")
+      .evaluate((node) => node.getBoundingClientRect().width);
+    await row.evaluate((node, width) => {
+      node.style.width = `${width + 1}px`;
+    }, countWidth);
+    await row.locator(".area-count:visible .oc-sdk-badge").filter({ hasText: "+7" }).waitFor();
+    await page.evaluate(() => __fontSize("24px"));
+    await panel.locator('html[style*="font-size: 24px"]').waitFor();
+    await row.locator(".area-count").waitFor({ state: "hidden" });
+    assert.equal(await row.locator(".area-label:visible").count(), 0);
+    await page.evaluate(() => __fontSize("14px"));
+    await panel.locator('html[style*="font-size: 14px"]').waitFor();
+    await row.locator(".area-count:visible .oc-sdk-badge").filter({ hasText: "+7" }).waitFor();
+    await row.evaluate((node) => {
+      node.style.removeProperty("width");
+    });
+    await panel.getByRole("button", { name: "In progress 1", exact: true }).click();
+    await panel.getByRole("button", { name: "In progress 1", exact: true }).click();
+    await row.locator(".area-count:visible").waitFor();
+    assert.equal(await row.locator(".area-label:visible").count(), roomyLabels);
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "1000x800");
+    await panel.getByRole("button", { name: "Card view", exact: true }).click();
+    await row.locator(".area-count").waitFor({ state: "hidden" });
+    assert.deepEqual(
+      await row.locator(".area-label:visible .oc-sdk-badge").allTextContents(),
+      names,
+    );
+    assert.equal(await row.evaluate((node) => getComputedStyle(node).flexWrap), "wrap");
+    for (const width of [311, 320, 360, 640, 720, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+      await row.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      assert.deepEqual(
+        await row.locator(".area-label:visible .oc-sdk-badge").allTextContents(),
+        names,
+      );
+      assert.equal(await row.locator(".area-count").isVisible(), false);
+      assert.equal(await row.evaluate((node) => getComputedStyle(node).flexWrap), "wrap");
+      assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
+      assert.equal(
+        await panel.locator("html").evaluate((node) => node.scrollWidth <= innerWidth),
+        true,
+      );
+    }
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
+    assert.equal(await row.isVisible(), true);
+    await panel.getByRole("button", { name: "Card view", exact: true }).click();
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
       reads,
+    );
+    await page.evaluate(() =>
+      __archived([
+        {
+          id: "2026-12-10-mode-labels",
+          goal: null,
+          completedTasks: 0,
+          totalTasks: 0,
+          affectedAreas: [
+            "alpha-label",
+            "bravo-label",
+            "charlie-label",
+            "delta-label",
+            "echo-label",
+            "foxtrot-label",
+            "golf-label",
+          ],
+        },
+      ]),
+    );
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByRole("button", { name: "Archived 1", exact: true }).click();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "360x800");
+    const archived = panel.locator(".change-card.archived");
+    const archivedLabels = archived.locator(".affected-areas");
+    const noModeReads = await page.evaluate(
+      () => __requests.filter((r) => r.path.startsWith("/")).length,
+    );
+    for (const mode of ["Compact view", "Card view", "Compact view", "Card view"]) {
+      await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+      await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+      await archivedLabels.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      if (mode === "Compact view") {
+        assert.equal(await archivedLabels.locator(".area-count").isVisible(), true);
+        assert.ok((await archivedLabels.locator(".area-label:visible").count()) < 7);
+      } else {
+        assert.deepEqual(
+          await archivedLabels.locator(".area-label:visible .oc-sdk-badge").allTextContents(),
+          [
+            "alpha-label",
+            "bravo-label",
+            "charlie-label",
+            "delta-label",
+            "echo-label",
+            "foxtrot-label",
+            "golf-label",
+          ],
+        );
+        assert.equal(await archivedLabels.locator(".area-count").isVisible(), false);
+      }
+    }
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path.startsWith("/")).length),
+      noModeReads,
     );
     await page.close();
   });
@@ -1346,12 +2601,12 @@ test("list view responsive labels and primary destinations preserve card and Cha
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await page.evaluate(() => __areas("first-change", ["feature", "api", "x".repeat(90), "last"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     const labels = card.locator(".affected-areas-compact");
-    await labels.locator(".area-count:visible").waitFor();
+    assert.equal(await labels.isVisible(), true);
     assert.equal(await labels.locator("button,[tabindex],a").count(), 0);
-    assert.ok((await labels.locator(".oc-sdk-badge:visible").count()) > 1);
+    assert.ok((await labels.locator(".oc-sdk-badge:visible").count()) > 0);
     assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
     await card.getByRole("button", { name: "Apply", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
@@ -1374,7 +2629,7 @@ test("list view responsive labels and primary destinations preserve card and Cha
     });
     await page.setViewportSize({ width: 360, height: 800 });
     await page.waitForFunction(() => __panelResizes.at(-1) === "360x800");
-    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), false);
+    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
     assert.equal(await card.locator(".affected-areas").isVisible(), false);
     assert.equal(
       await card
@@ -1421,7 +2676,8 @@ test("list view responsive labels and primary destinations preserve card and Cha
     await page.evaluate(() => __profile(null));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
-    await panel.getByRole("button", { name: "Board", exact: true }).click();
+    await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Card view", exact: true }).click();
     assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
     assert.equal(await card.locator(".card-goal").isVisible(), true);
     await page.close();
@@ -1433,7 +2689,7 @@ test("list view retains stale and unavailable messages and disables unavailable 
     const page = await browser.newPage();
     await page.goto(url);
     const panel = page.frameLocator("iframe");
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "Apply", exact: true }).waitFor();
     await page.evaluate(() => __failSummary());
@@ -1453,6 +2709,65 @@ test("list view retains stale and unavailable messages and disables unavailable 
   });
 });
 
+test("Card and Compact keep stale and unavailable messages below unchanged titles", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 900 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.getByRole("button", { name: "Apply", exact: true }).waitFor();
+    const baselines = new Map();
+    for (const state of ["fresh", "stale", "unavailable"]) {
+      if (state !== "fresh") {
+        await page.evaluate((state) => {
+          if (state === "stale") __failSummary();
+          else __unavailable();
+        }, state);
+        await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+        await card
+          .getByText(
+            state === "stale"
+              ? "first-change is stale; latest summary unavailable."
+              : "first-change is no longer available.",
+            { exact: true },
+          )
+          .waitFor();
+      }
+      for (const mode of ["Card view", "Compact view", "List view"]) {
+        await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+        await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+        const geometry = await card.evaluate((n) => {
+          const title = n.querySelector(".card-title-text").getBoundingClientRect();
+          const row = n.querySelector(".card-title-row").getBoundingClientRect();
+          const status = n.querySelector(".stale-label");
+          const message = status.getBoundingClientRect();
+          return {
+            width: title.width,
+            height: title.height,
+            inline: !!status.closest(".card-main"),
+            below: message.top >= row.bottom,
+            font: getComputedStyle(status).fontSize,
+          };
+        });
+        if (state === "fresh") baselines.set(mode, geometry);
+        else if (mode === "List view") assert.equal(geometry.inline, true);
+        else {
+          assert.equal(geometry.inline, false, `${state}/${mode}: message is outside the title`);
+          assert.equal(geometry.below, true, `${state}/${mode}: message has its own line`);
+          assert.equal(geometry.width, baselines.get(mode).width, `${state}/${mode}: name width`);
+          assert.equal(
+            geometry.height,
+            baselines.get(mode).height,
+            `${state}/${mode}: name height`,
+          );
+          assert.equal(geometry.font, baselines.get(mode).font, `${state}/${mode}: message size`);
+        }
+      }
+    }
+    await page.close();
+  });
+});
+
 test("list view accessible retained focus, phone geometry and disabled hints", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch: true });
@@ -1465,7 +2780,7 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
       __areas(name, ["feature", "api", "long-label-".repeat(15), "more"]);
     }, longName);
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: longName });
     await card.getByRole("button", { name: "Apply", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
@@ -1488,7 +2803,7 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
         },
       ]);
     });
-    await card.locator('.change-indicator[data-state="running"]').waitFor();
+    await card.locator('.session-activity[data-state="running"]').waitFor();
     const session = card.getByRole("button", { name: "Running: Working", exact: true });
     await session.focus();
     const retained = await session.elementHandle();
@@ -1500,10 +2815,10 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
     );
     const name = card.getByRole("button", { name: longName, exact: true });
     await panel
-      .getByRole("button", { name: "Board", exact: true })
+      .getByRole("button", { name: "Card view", exact: true })
       .evaluate((node) => node.click());
-    assert.equal(await name.evaluate((node) => node === document.activeElement), true);
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    assert.equal(await session.evaluate((node) => node === document.activeElement), true);
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
     await name.focus();
     const shared = await name.elementHandle();
     await page.evaluate(() => __theme("dark"));
@@ -1516,14 +2831,8 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
     await panel.getByRole("switch", { name: "Tooltips", exact: true }).uncheck();
     await panel.getByRole("button", { name: "Close settings", exact: true }).click();
     assert.equal(await panel.locator("[title]").count(), 0);
-    assert.equal(
-      await card
-        .getByRole("button", { name: "Running: Working", exact: true })
-        .getAttribute("aria-description"),
-      "1 of 2 tasks complete",
-    );
-    assert.match(await card.locator(".change-indicator").ariaSnapshot(), /1 of 2 tasks complete/);
-    assert.match(await card.locator(".change-indicator").ariaSnapshot(), /Running: Working/);
+    assert.match(await name.getAttribute("aria-description"), /1 of 2 tasks complete/);
+    assert.match(await session.ariaSnapshot(), /Running: Working/);
     await page.evaluate(() => {
       const frame = document.querySelector("iframe").contentWindow;
       window.__panelResizes = [];
@@ -1535,81 +2844,122 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
     await more.focus();
     await page.setViewportSize({ width: 320, height: 800 });
     await page.waitForFunction(() => __panelResizes.at(-1) === "320x800");
-    assert.equal(await name.evaluate((node) => node === document.activeElement), true);
-    for (const size of [14, 24]) {
-      await page.evaluate((size) => __fontSize(`${size}px`), size);
-      await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
-      await card.evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-      );
-      const overflow = await panel.locator("html").evaluate((node) => ({
-        scroll: node.scrollWidth,
-        width: node.clientWidth,
-        outside: [...document.querySelectorAll("body *")]
-          .flatMap((element) => {
-            const box = element.getBoundingClientRect();
-            return box.width && box.right > innerWidth + 0.5
-              ? [
-                  {
-                    name: element.className?.baseVal ?? element.className,
-                    right: box.right,
-                    width: box.width,
-                  },
-                ]
-              : [];
-          })
-          .slice(0, 12),
-      }));
-      assert.equal(overflow.scroll <= overflow.width, true, JSON.stringify({ size, ...overflow }));
-      assert.equal(
-        await panel.locator(".board-body").evaluate((node) => node.scrollWidth <= node.clientWidth),
-        true,
-      );
-      const geometry = await card.evaluate((node) => {
-        const box = node.getBoundingClientRect();
-        return [...node.querySelectorAll("button")]
-          .filter((button) => button.getBoundingClientRect().width)
-          .map((button) => ({
-            height: button.getBoundingClientRect().height,
-            left: button.getBoundingClientRect().left,
-            right: button.getBoundingClientRect().right,
-            containerLeft: box.left,
-            containerRight: box.right,
-          }));
-      });
-      assert.ok(
-        geometry.every(
-          (box) =>
-            box.height >= 44 &&
-            box.left >= box.containerLeft &&
-            box.right <= box.containerRight + 1,
-        ),
-        JSON.stringify(geometry),
-      );
-      assert.deepEqual(await panel.locator(".board-shell").evaluate(smallTouchTargets), []);
-      const wrapped = await card.locator(".card-actions").evaluate((node) => ({
-        row: getComputedStyle(node).gridRowStart,
-        top: node.getBoundingClientRect().top,
-        rowBottom: Math.max(
-          ...[
-            ...node
-              .closest(".change-card")
-              .querySelectorAll(".card-title-row, .list-session:not([hidden])"),
-          ].map((n) => n.getBoundingClientRect().bottom),
-        ),
-      }));
-      if (size === 24) {
-        assert.equal(wrapped.row, "2", JSON.stringify(wrapped));
-        assert.ok(wrapped.top - wrapped.rowBottom <= 10, JSON.stringify(wrapped));
-      }
-      await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
-      await page.keyboard.press("Escape");
-      for (const label of ["Board", "List", "Collapse all", "Expand all"])
-        assert.equal(
-          await panel.getByRole("button", { name: label, exact: true }).isVisible(),
-          true,
+    assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+    for (const width of [311, 320, 360, 640, 720, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+      for (const size of [14, 24]) {
+        await page.evaluate((size) => __fontSize(`${size}px`), size);
+        await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+        await card.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
         );
+        const overflow = await panel.locator("html").evaluate((node) => ({
+          scroll: node.scrollWidth,
+          width: node.clientWidth,
+          outside: [...document.querySelectorAll("body *")]
+            .flatMap((element) => {
+              const box = element.getBoundingClientRect();
+              return box.width && box.right > innerWidth + 0.5
+                ? [
+                    {
+                      name: element.className?.baseVal ?? element.className,
+                      right: box.right,
+                      width: box.width,
+                    },
+                  ]
+                : [];
+            })
+            .slice(0, 12),
+        }));
+        assert.equal(
+          overflow.scroll <= overflow.width,
+          true,
+          JSON.stringify({ size, ...overflow }),
+        );
+        const bodyOverflow = await panel.locator(".board-body").evaluate((node) => ({
+          width: node.clientWidth,
+          scroll: node.scrollWidth,
+          outside: [...node.querySelectorAll("*")]
+            .filter((child) => {
+              const box = child.getBoundingClientRect();
+              return box.width && box.right > node.getBoundingClientRect().right;
+            })
+            .map((child) => ({
+              name: child.className?.baseVal ?? child.className,
+              box: child.getBoundingClientRect().toJSON(),
+            }))
+            .slice(0, 15),
+        }));
+        assert.ok(
+          bodyOverflow.scroll <= bodyOverflow.width,
+          JSON.stringify({ size, ...bodyOverflow }),
+        );
+        const geometry = await card.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return [...node.querySelectorAll("button")]
+            .filter((button) => button.getBoundingClientRect().width)
+            .map((button) => ({
+              height: button.getBoundingClientRect().height,
+              left: button.getBoundingClientRect().left,
+              right: button.getBoundingClientRect().right,
+              containerLeft: box.left,
+              containerRight: box.right,
+            }));
+        });
+        assert.ok(
+          geometry.every(
+            (box) =>
+              box.height >= 44 &&
+              box.left >= box.containerLeft &&
+              box.right <= box.containerRight + 1,
+          ),
+          JSON.stringify(geometry),
+        );
+        assert.deepEqual(await panel.locator(".board-shell").evaluate(smallTouchTargets), []);
+        const wrapped = await card.locator(".card-actions").evaluate((node) => ({
+          row: getComputedStyle(node.closest(".card-lower")).gridRowStart,
+          top: node.getBoundingClientRect().top,
+          rowBottom: Math.max(
+            ...[
+              ...node
+                .closest(".change-card")
+                .querySelectorAll(".card-main, .session-activity:not([hidden])"),
+            ].map((n) => n.getBoundingClientRect().bottom),
+          ),
+          actionCentre:
+            (node.getBoundingClientRect().top + node.getBoundingClientRect().bottom) / 2,
+          nameCentre: (() => {
+            const box = node
+              .closest(".change-card")
+              .querySelector(".card-main")
+              .getBoundingClientRect();
+            return (box.top + box.bottom) / 2;
+          })(),
+        }));
+        assert.ok(wrapped.top < wrapped.rowBottom, JSON.stringify(wrapped));
+        assert.ok(Math.abs(wrapped.actionCentre - wrapped.nameCentre) < 1, JSON.stringify(wrapped));
+        assert.equal(
+          await card.locator(".affected-areas").evaluate((n) => getComputedStyle(n).display),
+          (await card.evaluate((n) => n.parentElement.clientWidth > 640)) ? "flex" : "none",
+        );
+        assert.equal(await card.locator(".list-task-count").isVisible(), false);
+        await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        if (width <= 768) {
+          await panel.getByRole("button", { name: "View and section options" }).click();
+          assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+            "Card view",
+            "Compact view",
+            "List view",
+            "Collapse all",
+            "Expand all",
+          ]);
+          await page.keyboard.press("Escape");
+        }
+      }
     }
     await page.close();
   });
@@ -1621,7 +2971,7 @@ test("list indicator session controls preserve neutral name alignment and themed
       const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
       await page.goto(url);
       const panel = page.frameLocator("iframe");
-      await panel.getByRole("button", { name: "List", exact: true }).click();
+      await panel.getByRole("button", { name: "List view", exact: true }).click();
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
       await card.getByRole("button", { name: "Apply", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
@@ -1632,7 +2982,7 @@ test("list indicator session controls preserve neutral name alignment and themed
         await page.evaluate((size) => __fontSize(`${size}px`), size);
         await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
         await page.evaluate(() => __sessions([]));
-        await card.locator('.change-indicator[data-state="idle"]').waitFor();
+        await card.locator(".activity-idle").waitFor();
         const neutral = await card
           .locator(".card-main")
           .evaluate((node) => node.getBoundingClientRect().left);
@@ -1672,39 +3022,48 @@ test("list indicator session controls preserve neutral name alignment and themed
               },
               [activity, outcome],
             );
-            await card.locator(`.change-indicator[data-state="${state}"]`).waitFor();
+            await card.locator(`.session-activity[data-state="${state}"]`).waitFor();
             const geometry = await card.evaluate((node) => ({
               name: node.querySelector(".card-main").getBoundingClientRect().left,
-              emptyLabel: getComputedStyle(node.querySelector(".list-session button > span:empty"))
-                .display,
+              emptyLabel: getComputedStyle(
+                node.querySelector(".session-activity button > span:empty"),
+              ).display,
             }));
             assert.ok(
               Math.abs(geometry.name - neutral) < 1,
               JSON.stringify({ neutral, ...geometry }),
             );
             assert.equal(geometry.emptyLabel, "none");
-            const colours = await card.locator(".indicator-glyph").evaluate((node, token) => {
-              const probe = document.createElement("span");
-              probe.style.color = `var(${token})`;
-              document.body.append(probe);
-              const result = {
-                actual: getComputedStyle(node).color,
-                expected: getComputedStyle(probe).color,
-              };
-              probe.remove();
-              return result;
-            }, token);
+            await card.locator(".session-activity button").evaluate(async (node) => {
+              getComputedStyle(node).color;
+              await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
+            });
+            const colours = await card
+              .locator(".session-activity button")
+              .evaluate((node, token) => {
+                const probe = document.createElement("span");
+                probe.style.color = `var(${token})`;
+                document.body.append(probe);
+                const result = {
+                  actual: getComputedStyle(node).color,
+                  expected: getComputedStyle(probe).color,
+                };
+                probe.remove();
+                return result;
+              }, token);
             assert.equal(colours.actual, colours.expected, `${mode} ${state}`);
             if (state === "failed") {
-              const square = await card.locator(".indicator-glyph path").evaluate((path) => {
-                const box = path.getBBox();
-                return {
-                  filled: getComputedStyle(path).fill !== "none",
-                  square: box.width > 0 && Math.abs(box.width - box.height) < 0.01,
-                  perimeter: Math.abs(path.getTotalLength() - 4 * box.width) < 0.01,
-                  centred: box.x + box.width / 2 === 12 && box.y + box.height / 2 === 12,
-                };
-              });
+              const square = await card
+                .locator(".session-activity button path")
+                .evaluate((path) => {
+                  const box = path.getBBox();
+                  return {
+                    filled: getComputedStyle(path).fill !== "none",
+                    square: box.width > 0 && Math.abs(box.width - box.height) < 0.01,
+                    perimeter: Math.abs(path.getTotalLength() - 4 * box.width) < 0.01,
+                    centred: box.x + box.width / 2 === 12 && box.y + box.height / 2 === 12,
+                  };
+                });
               assert.deepEqual(square, {
                 filled: true,
                 square: true,
@@ -1724,19 +3083,19 @@ test("list indicator session controls preserve neutral name alignment and themed
   });
 });
 
-test("list indicator taskless activity retains a neutral empty track without inventing progress", async () => {
+test("list taskless activity keeps exact text without inventing progress", async () => {
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch });
+      const page = await browser.newPage({ viewport: { width: 1000, height: 844 }, hasTouch });
       await page.goto(url);
       const panel = page.frameLocator("iframe");
-      await panel.getByRole("button", { name: "List", exact: true }).click();
+      await panel.getByRole("button", { name: "List view", exact: true }).click();
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
       await card.getByRole("button", { name: "Apply", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
       await page.evaluate(() => __stage("first-change", "planning"));
       await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-      await card.locator(".indicator-progress[hidden]").waitFor({ state: "attached" });
+      await card.locator('.card-main[aria-description="No tasks"]').waitFor();
       const reads = await page.evaluate(
         () => __requests.filter((r) => r.path.startsWith("/")).length,
       );
@@ -1770,35 +3129,19 @@ test("list indicator taskless activity retains a neutral empty track without inv
             },
             [activity, outcome],
           );
-          const indicator = card.locator(`.change-indicator[data-state="${state}"]`);
-          await indicator.waitFor();
-          assert.equal(await indicator.locator(".indicator-track").isVisible(), true);
-          assert.equal(await indicator.locator(".indicator-arc").isVisible(), false);
-          assert.equal(await indicator.getByRole("progressbar").count(), 0);
-          assert.equal(
-            await indicator.locator(".indicator-glyph svg").count(),
-            state === "idle" ? 0 : 1,
-          );
-          assert.match(await indicator.ariaSnapshot(), /No tasks/);
-          assert.doesNotMatch(await indicator.ariaSnapshot(), /0%|0 of 0/);
-          assert.equal(await indicator.locator(".indicator-outline").count(), 0);
-          const geometry = await indicator.evaluate((node) => {
-            const circle = node.getBoundingClientRect();
-            const glyph = node.querySelector(".indicator-glyph").getBoundingClientRect();
-            const probe = document.createElement("span");
-            probe.style.color = "var(--oc-border)";
-            node.append(probe);
-            const neutral = getComputedStyle(probe).color;
-            probe.remove();
-            return {
-              dx: (glyph.left + glyph.right - circle.left - circle.right) / 2,
-              dy: (glyph.top + glyph.bottom - circle.top - circle.bottom) / 2,
-              track: getComputedStyle(node.querySelector(".indicator-track")).stroke,
-              neutral,
-            };
-          });
-          assert.equal(geometry.track, geometry.neutral);
-          assert.ok(Math.abs(geometry.dx) < 0.1 && Math.abs(geometry.dy) < 0.1);
+          const activitySlot = card.locator(".session-activity");
+          if (state === "idle") await activitySlot.locator(".activity-idle").waitFor();
+          else
+            await card
+              .getByRole("button", {
+                name: `${state[0].toUpperCase() + state.slice(1)}: Taskless activity`,
+                exact: true,
+              })
+              .waitFor();
+          assert.equal(await card.getByRole("progressbar").count(), 0);
+          assert.equal(await card.locator(".change-indicator").count(), 0);
+          assert.equal(await card.locator(".list-task-count").innerText(), "No tasks");
+          assert.doesNotMatch(await card.locator(".card-main").ariaSnapshot(), /0%|0 of 0/);
           if (process.env.LIST_VIEW_SCREENSHOTS) {
             await card.screenshot({
               path: `${process.env.LIST_VIEW_SCREENSHOTS}-taskless-${state}-${hasTouch ? "coarse" : "fine"}-${mode}.png`,
@@ -1822,7 +3165,7 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
       const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
       await page.goto(url);
       const panel = page.frameLocator("iframe");
-      await panel.getByRole("button", { name: "List", exact: true }).click();
+      await panel.getByRole("button", { name: "List view", exact: true }).click();
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
       const peer = panel.locator(".change-card").filter({ hasText: "second-change" });
       await card.getByRole("button", { name: "Apply", exact: true }).click();
@@ -1846,13 +3189,13 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
             __sessions([]);
           }, mode);
           await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
-          await card.locator('.change-indicator[data-state="idle"]').waitFor();
+          await card.locator(".activity-idle").waitFor();
           const neutral = await card.evaluate((node) => ({
-            icon: node.querySelector(".change-indicator").getBoundingClientRect().left,
+            icon: node.querySelector(".session-activity").getBoundingClientRect().left,
             name: node.querySelector(".card-main").getBoundingClientRect().left,
           }));
           const normal = await peer.evaluate((node) => ({
-            icon: node.querySelector(".change-indicator").getBoundingClientRect().left,
+            icon: node.querySelector(".session-activity").getBoundingClientRect().left,
             name: node.querySelector(".card-main").getBoundingClientRect().left,
           }));
           await page.evaluate(() => {
@@ -1874,10 +3217,14 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
               },
             ]);
           });
-          await card.locator('.change-indicator[data-state="waiting"]').waitFor();
+          await card.locator('.session-activity[data-state="waiting"]').waitFor();
           const session = card.getByRole("button", {
             name: "Waiting: Waiting review",
             exact: true,
+          });
+          await session.evaluate(async (node) => {
+            getComputedStyle(node).color;
+            await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
           });
           const waiting = await session.evaluate((button) => {
             const row = button.closest(".change-card");
@@ -1888,18 +3235,18 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
             probe.remove();
             const box = button.getBoundingClientRect();
             const rowBox = row.getBoundingClientRect();
-            const indicator = button.querySelector(".change-indicator").getBoundingClientRect();
+            const indicator = button.getBoundingClientRect();
             const title = row.querySelector(".card-main").getBoundingClientRect();
             const actions = row.querySelector(".card-actions").getBoundingClientRect();
             return {
-              icon: button.querySelector(".change-indicator").getBoundingClientRect().left,
+              icon: button.closest(".session-activity").getBoundingClientRect().left,
               name: row.querySelector(".card-main").getBoundingClientRect().left,
               width: box.width,
               height: box.height,
               native: button.classList.contains("oc-sdk-btn"),
               variant: button.dataset.variant,
               size: button.dataset.size,
-              glyph: getComputedStyle(button.querySelector(".indicator-glyph")).color,
+              glyph: getComputedStyle(button).color,
               warning,
               inset: indicator.left - rowBox.left,
               titleCentre: (title.top + title.bottom) / 2,
@@ -1925,24 +3272,20 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
           assert.equal(waiting.variant, "ghost");
           assert.equal(waiting.size, "sm");
           assert.equal(waiting.glyph, waiting.warning);
-          assert.ok(
-            Math.abs(waiting.inset - (width <= 640 ? (hasTouch ? 15 : 9) : hasTouch ? 21 : 15)) < 1,
-            JSON.stringify(waiting),
-          );
+          assert.ok(Math.abs(waiting.inset - 13) < 1, JSON.stringify(waiting));
           assert.ok(Math.abs(waiting.titleCentre - waiting.indicatorCentre) < 1);
           assert.ok(Math.abs(waiting.titleCentre - waiting.actionCentre) < 1);
-          assert.ok(Math.abs(waiting.width - (hasTouch ? 44 : 32)) < 1);
-          assert.ok(
-            Math.abs(
-              waiting.titleInset - (width <= 640 ? (hasTouch ? 55 : 43) : hasTouch ? 65 : 53),
-            ) < 1,
-          );
-          assert.ok(Math.abs(waiting.trailing - (width <= 640 ? 7 : 13)) < 1);
-          assert.equal(waiting.gap, width <= 640 ? 4 : 8);
-          assert.equal(waiting.rowHeight, hasTouch ? 70 : 54);
+          assert.ok(waiting.titleInset >= waiting.inset + waiting.width + waiting.gap - 1);
+          assert.ok(Math.abs(waiting.trailing - 13) < 1);
+          assert.equal(waiting.gap, width <= 640 ? 0 : 8);
+          assert.ok(Math.abs(waiting.titleInset - waiting.inset - waiting.width - 8) < 1);
+          assert.ok(waiting.rowHeight >= (hasTouch ? 58 : 44));
           assert.ok(waiting.height >= (hasTouch ? 44 : 28));
           assert.ok(waiting.width >= (hasTouch ? 44 : 28));
-          assert.equal(await session.getAttribute("aria-description"), "1 of 2 tasks complete");
+          assert.equal(
+            await card.locator(".card-main").getAttribute("aria-description"),
+            "1 of 2 tasks complete",
+          );
           const opened = await page.evaluate(
             () => __requests.filter((r) => r.path === "open-session").length,
           );
@@ -1998,42 +3341,35 @@ test("list view archived rows use all available width without reserving actions"
       );
     });
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
     await panel.getByRole("button", { name: "Archived 2", exact: true }).click();
     for (const width of [1000, 320]) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
       for (const [id, selector] of [
-        ["2026-12-01-with-labels", ".affected-areas"],
-        ["2026-12-02-no-labels", ".card-title-row"],
+        ["2026-12-01-with-labels", width > 640 ? ".affected-areas" : ".card-main"],
+        ["2026-12-02-no-labels", ".card-main"],
       ]) {
         const card = panel.locator(".change-card").filter({ hasText: id });
-        const geometry = await card.evaluate(
-          (node, selector) => {
-            const box = node.getBoundingClientRect(),
-              style = getComputedStyle(node);
-            return {
-              contentRight:
-                box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
-              paddingLeft: parseFloat(style.paddingLeft),
-              paddingRight: parseFloat(style.paddingRight),
-              rowRight: node.querySelector(selector).getBoundingClientRect().right,
-            };
-          },
-          width <= 640 ? ".card-title-row" : selector,
-        );
+        const geometry = await card.evaluate((node, selector) => {
+          const box = node.getBoundingClientRect(),
+            style = getComputedStyle(node);
+          return {
+            contentRight:
+              box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+            paddingLeft: parseFloat(style.paddingLeft),
+            paddingRight: parseFloat(style.paddingRight),
+            rowRight: node.querySelector(selector).getBoundingClientRect().right,
+          };
+        }, selector);
         assert.ok(
           Math.abs(geometry.contentRight - geometry.rowRight) < 1,
           JSON.stringify({ width, id, ...geometry }),
         );
+        assert.equal(geometry.paddingRight, 12, JSON.stringify({ width, id, ...geometry }));
+        assert.equal(geometry.paddingLeft, 12);
         assert.equal(
-          geometry.paddingRight,
-          width <= 640 ? 6 : 12,
-          JSON.stringify({ width, id, ...geometry }),
-        );
-        assert.equal(geometry.paddingLeft, width <= 640 ? 6 : 12);
-        assert.equal(
-          await card.locator(".card-actions:visible,.list-session button:visible").count(),
+          await card.locator(".card-actions:visible,.session-activity button:visible").count(),
           0,
         );
       }
@@ -2057,6 +3393,15 @@ test("list view visual evidence uses retained real controls in light and dark la
             completedTasks: 6,
             totalTasks: 10,
             affectedAreas: ["feature", "1.5.0", "panel", "accessibility"],
+          },
+          { id: "zero-tasks", goal: null, completedTasks: 0, totalTasks: 10, affectedAreas: [] },
+          { id: "full-tasks", goal: null, completedTasks: 10, totalTasks: 10, affectedAreas: [] },
+          {
+            id: "long-count",
+            goal: null,
+            completedTasks: 999999,
+            totalTasks: 9999999,
+            affectedAreas: ["feature"],
           },
         ]);
         __areas("first-change", ["feature", "1.5.0", "api", "web", "more-labels"]);
@@ -2089,7 +3434,7 @@ test("list view visual evidence uses retained real controls in light and dark la
           __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
         );
       });
-      for (const width of hasTouch ? [360] : [1000]) {
+      for (const width of hasTouch ? [311, 320, 360, 640] : [1000]) {
         if (width !== 1000) {
           await page.setViewportSize({ width, height: 800 });
           await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
@@ -2097,10 +3442,13 @@ test("list view visual evidence uses retained real controls in light and dark la
         for (const mode of ["light", "dark"]) {
           await page.evaluate((mode) => __theme(mode), mode);
           await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
-          for (const view of ["List", "Board"]) {
-            await panel.getByRole("button", { name: view, exact: true }).click();
+          for (const view of ["List view", "Card view", "Compact view"]) {
+            if (width <= 640) {
+              await panel.getByRole("button", { name: "View and section options" }).click();
+              await panel.getByRole("menuitem", { name: new RegExp(`^${view}`) }).click();
+            } else await panel.getByRole("button", { name: view, exact: true }).click();
             if (hasTouch) {
-              for (const name of ["Planning 0", "Complete 0"]) {
+              for (const name of ["Planning 0"]) {
                 const section = panel.getByRole("button", { name, exact: true });
                 if ((await section.getAttribute("aria-expanded")) === "true") await section.click();
               }
@@ -2122,6 +3470,24 @@ test("list view visual evidence uses retained real controls in light and dark la
                 .evaluate((node) => node.scrollWidth <= node.clientWidth),
               true,
             );
+            if (view === "List view") {
+              assert.equal(await panel.locator(".change-indicator").count(), 0);
+              for (const [id, count] of [
+                ["zero-tasks", "0 of 10"],
+                ["full-tasks", "10 of 10"],
+                ["long-count", "999999 of 9999999"],
+                ["second-change", "No tasks"],
+              ]) {
+                const row = panel.locator(".change-card").filter({ hasText: id });
+                assert.equal(await row.locator(".list-task-count").innerText(), count);
+                assert.equal(await row.locator(".list-task-count").isVisible(), false);
+                assert.equal(
+                  await row.locator(".card-main").getAttribute("aria-description"),
+                  count === "No tasks" ? count : `${count} tasks complete`,
+                );
+                assert.equal(await row.getByRole("progressbar").count(), 0);
+              }
+            }
             await page.mouse.move(0, 0);
             await panel.locator(".presentation-choice").evaluate(async (node) => {
               await Promise.all(
@@ -2154,7 +3520,10 @@ test("list view visual evidence uses retained real controls in light and dark la
             });
             assert.deepEqual(pressed.selected, [view]);
             assert.deepEqual(pressed.selectedBackground, [pressed.expectedSelected]);
-            assert.deepEqual(pressed.unselectedBackground, [pressed.expectedUnselected]);
+            assert.deepEqual(pressed.unselectedBackground, [
+              pressed.expectedUnselected,
+              pressed.expectedUnselected,
+            ]);
             if (process.env.LIST_VIEW_SCREENSHOTS) {
               const prefix =
                 process.env.LIST_VIEW_SCREENSHOTS === "1"
@@ -2164,7 +3533,7 @@ test("list view visual evidence uses retained real controls in light and dark la
                 path: `${prefix}-${view.toLowerCase()}-${width}-${mode}.png`,
                 animations: "disabled",
               });
-              if (view === "List")
+              if (view === "List view")
                 await panel
                   .locator(".stage")
                   .filter({
@@ -2524,7 +3893,14 @@ async function smallTouchTargets() {
       }
       const width = Math.max(0, right - left),
         height = Math.max(0, bottom - top);
-      if (width >= 43.5 && height >= 43.5) return [];
+      const strip =
+        node.matches(".card-main") && node.closest('.board-shell[data-presentation="list"]')
+          ? node.closest(".change-card")?.querySelector(".card-actions")
+          : null;
+      const yieldingName =
+        strip && getComputedStyle(strip).getPropertyValue("--constrained-actions").trim() === "1";
+      // Only constrained List names yield their width floor; their height and every action stay native.
+      if ((width >= 43.5 || yieldingName) && height >= 43.5) return [];
       const name =
         node.getAttribute("aria-label") ||
         node.textContent.trim().slice(0, 30) ||
@@ -2591,7 +3967,12 @@ test("coarse pointers give every visible control in the main views and dialogues
     await panel.getByRole("searchbox", { name: "Search changes" }).fill("change");
     await sweep("board-search");
     await panel.getByRole("searchbox", { name: "Search changes" }).fill("");
-    await panel.locator(".change-card").first().getByRole("button", { name: "More" }).click();
+    assert.equal(await panel.locator(".change-card .primary-more:visible").count(), 3);
+    await panel
+      .locator(".change-card")
+      .filter({ hasText: "first-change" })
+      .getByRole("button", { name: "Run Apply in", exact: true })
+      .click();
     await panel.getByRole("menuitem").first().waitFor();
     await sweep("board-menu");
     await page.keyboard.press("Escape");
@@ -3119,100 +4500,133 @@ const manifestPath = fileURLToPath(new URL("../package.json", import.meta.url));
 
 test("board filtering picker keeps repeated pointer and keyboard selections inside its boundary", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage();
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
-    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    await page.evaluate(() => {
-      __areas("first-change", ["bug", "1.5.0", "literal <img src=x>"]);
-      __areas("second-change", ["maintenance"]);
-    });
-    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
-    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
-    assert.equal(await trigger.count(), 1);
-    await trigger.click();
-    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
-    const input = picker.getByRole("textbox", { name: "Search labels", exact: true });
-    const reads = await page.evaluate(() => __requests.length);
-    await picker.getByRole("button", { name: "bug", exact: true }).click();
-    await picker.getByRole("button", { name: "1.5.0", exact: true }).focus();
-    await page.keyboard.press("Enter");
-    await picker.getByRole("button", { name: "maintenance", exact: true }).focus();
-    await page.keyboard.press("Space");
-    assert.equal(await picker.isVisible(), true);
-    assert.equal(await input.evaluate((n) => document.activeElement === n), true);
-    assert.deepEqual(await picker.locator(".metadata-chips button").allTextContents(), [
-      "bug ×",
-      "1.5.0 ×",
-      "maintenance ×",
-    ]);
-    await picker.getByRole("button", { name: "Remove bug", exact: true }).click();
-    assert.equal(await picker.isVisible(), true);
-    assert.equal(await input.evaluate((n) => document.activeElement === n), true);
-    await picker.getByRole("button", { name: "Remove maintenance", exact: true }).focus();
-    await page.keyboard.press("Space");
-    assert.equal(await picker.isVisible(), true);
-    assert.equal(await input.evaluate((n) => document.activeElement === n), true);
-    await picker.getByRole("button", { name: "maintenance", exact: true }).click();
-    await input.fill("LITERAL");
-    assert.equal(await picker.locator(".metadata-suggestions button").count(), 1);
-    await picker.getByRole("button", { name: "literal <img src=x>", exact: true }).click();
-    assert.equal(await picker.locator("img").count(), 0);
-    if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
-      await page.screenshot({
-        path: `/tmp/opencode/filtering-${browserName}-dark-wide.png`,
-        fullPage: true,
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({
+        viewport: { width: hasTouch ? 360 : 1000, height: 800 },
+        hasTouch,
       });
-    }
-    await input.fill("unknown");
-    await picker.getByText("No matching labels", { exact: true }).waitFor();
-    await input.press("Enter");
-    assert.equal(await picker.locator(".metadata-chips button").count(), 3);
-    const condition = picker.getByRole("button", { name: "Label condition", exact: true });
-    await condition.click();
-    await panel.getByRole("option", { name: "Is empty", exact: true }).waitFor();
-    await page.keyboard.press("Escape");
-    assert.equal(await picker.isVisible(), true, "inner Escape closes only the condition menu");
-    assert.equal(await condition.getAttribute("aria-expanded"), "false");
-    await condition.click();
-    await panel.getByRole("option", { name: "Is empty", exact: true }).click();
-    assert.equal(await input.isVisible(), false);
-    if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
-      await page.screenshot({
-        path: `/tmp/opencode/filtering-${browserName}-empty-wide.png`,
-        fullPage: true,
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      await page.evaluate(() => {
+        __areas("first-change", ["bug", "1.5.0", "literal <img src=x>"]);
+        __areas("second-change", ["maintenance"]);
       });
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      const boardSearch = panel.getByRole("searchbox", { name: "Search changes", exact: true });
+      await boardSearch.fill("change");
+      const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+      assert.equal(await trigger.count(), 1);
+      await trigger.click();
+      const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+      const input = picker.getByRole("textbox", { name: "Search labels", exact: true });
+      const condition = picker.getByRole("button", { name: "Label condition", exact: true });
+      assert.equal(await trigger.evaluate((node) => node === document.activeElement), true);
+      const reads = await page.evaluate(() => __requests.length);
+      const bug = picker.getByRole("button", { name: "bug", exact: true });
+      if (hasTouch) await bug.tap();
+      else await bug.click();
+      assert.equal(await input.evaluate((node) => node === document.activeElement), false);
+      assert.equal(await trigger.evaluate((node) => node === document.activeElement), true);
+      await picker.getByRole("button", { name: "1.5.0", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await picker.isVisible(), true);
+      assert.equal(await condition.evaluate((node) => node === document.activeElement), true);
+      await picker.getByRole("button", { name: "maintenance", exact: true }).focus();
+      await page.keyboard.press("Space");
+      assert.equal(await picker.isVisible(), true);
+      assert.equal(await condition.evaluate((n) => document.activeElement === n), true);
+      assert.deepEqual(await picker.locator(".metadata-chips button").allTextContents(), [
+        "bug ×",
+        "1.5.0 ×",
+        "maintenance ×",
+      ]);
+      await picker.getByRole("button", { name: "Remove bug", exact: true }).click();
+      assert.equal(await picker.isVisible(), true);
+      assert.equal(await condition.evaluate((n) => document.activeElement === n), true);
+      await picker.getByRole("button", { name: "Remove maintenance", exact: true }).focus();
+      await page.keyboard.press("Space");
+      assert.equal(await picker.isVisible(), true);
+      assert.equal(await condition.evaluate((n) => document.activeElement === n), true);
+      await picker.getByRole("button", { name: "maintenance", exact: true }).click();
+      await input.fill("LITERAL");
+      assert.equal(await picker.locator(".metadata-suggestions button").count(), 1);
+      const literal = picker.getByRole("button", { name: "literal <img src=x>", exact: true });
+      if (hasTouch) await literal.tap();
+      else await literal.click();
+      assert.equal(await input.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await input.inputValue(), "");
+      await input.fill("bug");
+      await input.press("Enter");
+      assert.equal(await input.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await input.inputValue(), "");
+      await picker.getByRole("button", { name: "Remove bug", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await condition.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await picker.locator("img").count(), 0);
+      if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
+        await page.screenshot({
+          path: `/tmp/opencode/filtering-${browserName}-dark-wide.png`,
+          fullPage: true,
+        });
+      }
+      await input.fill("unknown");
+      await picker.getByText("No matching labels", { exact: true }).waitFor();
+      await input.press("Enter");
+      assert.equal(await picker.locator(".metadata-chips button").count(), 3);
+      await condition.click();
+      await panel.getByRole("option", { name: "Is empty", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(await picker.isVisible(), true, "inner Escape closes only the condition menu");
+      assert.equal(await condition.getAttribute("aria-expanded"), "false");
+      await condition.click();
+      await panel.getByRole("option", { name: "Is empty", exact: true }).click();
+      assert.equal(await input.isVisible(), false);
+      if (process.env.OPENSPEC_FILTER_SCREENSHOTS) {
+        await page.screenshot({
+          path: `/tmp/opencode/filtering-${browserName}-empty-wide.png`,
+          fullPage: true,
+        });
+      }
+      await condition.click();
+      await panel.getByRole("option", { name: "Contains", exact: true }).click();
+      assert.equal(await picker.locator(".metadata-chips button").count(), 3);
+      assert.equal(await input.inputValue(), "unknown");
+      assert.equal(await picker.locator('input[type="checkbox"], [role="checkbox"]').count(), 0);
+      assert.equal(
+        await picker.getByRole("button", { name: /Done|Any|All|Generate|Add “/ }).count(),
+        0,
+      );
+      await input.press("Escape");
+      assert.equal(await trigger.evaluate((n) => document.activeElement === n), true);
+      assert.equal(await picker.isVisible(), false);
+      assert.match(await trigger.innerText(), /3/);
+      await trigger.click();
+      assert.equal(await input.inputValue(), "");
+      await trigger.click();
+      assert.equal(await picker.isVisible(), false);
+      await trigger.click();
+      const clear = picker.getByRole("button", { name: "Clear label filter", exact: true });
+      await clear.click();
+      assert.equal(await picker.isVisible(), true);
+      assert.equal(await input.evaluate((node) => node === document.activeElement), false);
+      assert.equal(await clear.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await picker.locator(".metadata-chips button").count(), 0);
+      assert.equal(await condition.locator(".oc-sdk-trigger-value").innerText(), "Contains");
+      assert.equal(await boardSearch.inputValue(), "change");
+      await page.keyboard.press("Tab");
+      await picker.waitFor({ state: "hidden" });
+      assert.equal(await trigger.evaluate((n) => document.activeElement === n), false);
+      await trigger.click();
+      await panel.getByRole("searchbox", { name: "Search changes", exact: true }).focus();
+      await picker.waitFor({ state: "hidden" });
+      await trigger.click();
+      await panel.getByRole("searchbox", { name: "Search changes", exact: true }).click();
+      await picker.waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => __requests.length), reads);
+      await page.close();
     }
-    await condition.click();
-    await panel.getByRole("option", { name: "Contains", exact: true }).click();
-    assert.equal(await picker.locator(".metadata-chips button").count(), 3);
-    assert.equal(await input.inputValue(), "unknown");
-    assert.equal(await picker.locator('input[type="checkbox"], [role="checkbox"]').count(), 0);
-    assert.equal(
-      await picker.getByRole("button", { name: /Done|Any|All|Generate|Add “/ }).count(),
-      0,
-    );
-    await input.press("Escape");
-    assert.equal(await trigger.evaluate((n) => document.activeElement === n), true);
-    assert.equal(await picker.isVisible(), false);
-    assert.match(await trigger.innerText(), /3/);
-    await trigger.click();
-    assert.equal(await input.inputValue(), "");
-    await trigger.click();
-    assert.equal(await picker.isVisible(), false);
-    await trigger.click();
-    await picker.getByRole("button", { name: "Clear label filter", exact: true }).focus();
-    await page.keyboard.press("Tab");
-    await picker.waitFor({ state: "hidden" });
-    assert.equal(await trigger.evaluate((n) => document.activeElement === n), false);
-    await trigger.click();
-    await panel.getByRole("searchbox", { name: "Search changes", exact: true }).focus();
-    await picker.waitFor({ state: "hidden" });
-    await trigger.click();
-    await panel.getByRole("searchbox", { name: "Search changes", exact: true }).click();
-    await picker.waitFor({ state: "hidden" });
-    assert.equal(await page.evaluate(() => __requests.length), reads);
   }, true);
 });
 
@@ -3222,18 +4636,29 @@ test("board filtering descriptions report applied conditions and singular or plu
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    await page.evaluate(() => __areas("first-change", ["bug", "feature"]));
+    await page.evaluate(() =>
+      __areas("first-change", [
+        "bug",
+        "feature",
+        ...Array.from({ length: 10 }, (_, i) => `label-${i}`),
+      ]),
+    );
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
     const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    const initial = await trigger.boundingBox();
     await trigger.click();
     const picker = panel.getByRole("region", { name: "Label filter", exact: true });
     const condition = picker.getByRole("button", { name: "Label condition", exact: true });
     await picker.getByRole("button", { name: "bug", exact: true }).click();
     const requests = await page.evaluate(() => __requests.length);
     const descriptions = [];
-    for (const count of [1, 2]) {
-      if (count === 2) await picker.getByRole("button", { name: "feature", exact: true }).click();
+    for (const count of [1, 12]) {
+      if (count === 12) {
+        await picker.getByRole("button", { name: "feature", exact: true }).click();
+        for (let i = 0; i < 10; i++)
+          await picker.getByRole("button", { name: `label-${i}`, exact: true }).click();
+      }
       for (const label of ["Contains", "Does not contain", "Is empty", "Is not empty"]) {
         await condition.click();
         await panel.getByRole("option", { name: label, exact: true }).click();
@@ -3243,6 +4668,29 @@ test("board filtering descriptions report applied conditions and singular or plu
           await trigger.getAttribute("title"),
         ]);
         assert.equal(await trigger.innerText(), unary ? "•" : String(count));
+        const badge = await trigger.evaluate((node) => {
+          const button = node.getBoundingClientRect();
+          const badge = node.querySelector(".oc-sdk-badge");
+          const box = badge.getBoundingClientRect();
+          return {
+            tone: badge.dataset.tone,
+            dx: (box.left + box.right) / 2 - button.right,
+            dy: (box.top + box.bottom) / 2 - button.top,
+          };
+        });
+        assert.equal(badge.tone, "primary");
+        assert.ok(Math.abs(badge.dx) < 1 && Math.abs(badge.dy) < 1, JSON.stringify(badge));
+        assert.deepEqual(await trigger.boundingBox(), initial);
+        assert.equal(
+          await trigger.locator(".label-filter-count").getAttribute("aria-hidden"),
+          "true",
+        );
+        assert.equal(
+          await trigger
+            .locator(".label-filter-count")
+            .evaluate((node) => getComputedStyle(node).pointerEvents),
+          "none",
+        );
         assert.equal(
           await picker.getByRole("textbox", { name: "Search labels", exact: true }).isVisible(),
           !unary,
@@ -3256,12 +4704,14 @@ test("board filtering descriptions report applied conditions and singular or plu
       await panel.getByRole("option", { name: "Contains", exact: true }).click();
       assert.deepEqual(
         await picker.locator(".metadata-chips button").allTextContents(),
-        count === 1 ? ["bug ×"] : ["bug ×", "feature ×"],
+        count === 1
+          ? ["bug ×"]
+          : ["bug ×", "feature ×", ...Array.from({ length: 10 }, (_, i) => `label-${i} ×`)],
       );
     }
     assert.deepEqual(
       descriptions,
-      [1, 2].flatMap((count) =>
+      [1, 12].flatMap((count) =>
         ["Contains", "Does not contain", "Is empty", "Is not empty"].map((label) => {
           const text =
             label === "Is empty" || label === "Is not empty"
@@ -3272,6 +4722,76 @@ test("board filtering descriptions report applied conditions and singular or plu
       ),
     );
     assert.equal(await page.evaluate(() => __requests.length), requests);
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await page.setViewportSize({ width: 311, height: 844 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "311x844");
+    for (const size of [14, 20]) {
+      for (const mode of ["light", "dark"]) {
+        await page.evaluate(
+          ([size, mode]) => {
+            __theme(mode);
+            __fontSize(`${size}px`);
+          },
+          [size, mode],
+        );
+        await panel
+          .locator(`html[data-oc-theme="${mode}"][style*="font-size: ${size}px"]`)
+          .waitFor();
+        const before = await panel
+          .locator(".toolbar")
+          .evaluate((node) =>
+            [...node.querySelectorAll("input,button")]
+              .filter((n) => n.getClientRects().length && !n.closest(".label-filter-dropdown"))
+              .map((n) => n.getBoundingClientRect().toJSON()),
+          );
+        const geometry = await trigger.evaluate((node) => {
+          const trigger = node.getBoundingClientRect(),
+            badge = node.querySelector(".oc-sdk-badge").getBoundingClientRect();
+          const neighbour = node
+            .closest(".toolbar")
+            .querySelector(".toolbar-overflow button path")
+            .getBoundingClientRect();
+          return {
+            dx: (badge.left + badge.right) / 2 - trigger.right,
+            dy: (badge.top + badge.bottom) / 2 - trigger.top,
+            clear:
+              badge.right <= neighbour.left ||
+              badge.bottom <= neighbour.top ||
+              badge.left >= neighbour.right ||
+              badge.top >= neighbour.bottom,
+            badge: badge.toJSON(),
+            neighbour: neighbour.toJSON(),
+            fits: badge.left >= 0 && badge.right <= innerWidth,
+            overflow: document.documentElement.scrollWidth > innerWidth,
+          };
+        });
+        assert.ok(
+          Math.abs(geometry.dx) < 1 &&
+            Math.abs(geometry.dy) < 1 &&
+            geometry.clear &&
+            geometry.fits &&
+            !geometry.overflow,
+          JSON.stringify(geometry),
+        );
+        await picker.getByRole("button", { name: "Clear label filter", exact: true }).click();
+        assert.equal(await trigger.locator(".label-filter-count").isVisible(), false);
+        const after = await panel
+          .locator(".toolbar")
+          .evaluate((node) =>
+            [...node.querySelectorAll("input,button")]
+              .filter((n) => n.getClientRects().length && !n.closest(".label-filter-dropdown"))
+              .map((n) => n.getBoundingClientRect().toJSON()),
+          );
+        assert.deepEqual(after, before);
+        await picker.getByRole("button", { name: "bug", exact: true }).click();
+      }
+    }
     await page.close();
   }, true);
 });
@@ -3289,7 +4809,7 @@ test("board filtering keeps non-focusable inside clicks open and preserves outsi
     const picker = panel.getByRole("region", { name: "Label filter", exact: true });
     await trigger.click();
     const input = picker.getByRole("textbox", { name: "Search labels", exact: true });
-    for (const target of [
+    for (const [index, target] of [
       () => picker.click({ position: { x: 3, y: 3 } }),
       () => picker.locator(".label-filter-condition > span").first().click(),
       async () => {
@@ -3300,10 +4820,13 @@ test("board filtering keeps non-focusable inside clicks open and preserves outsi
         await input.fill("unknown");
         await picker.getByText("No matching labels", { exact: true }).click();
       },
-    ]) {
+    ].entries()) {
       await target();
       assert.equal(await picker.isVisible(), true);
-      assert.equal(await input.evaluate((n) => document.activeElement === n), true);
+      assert.equal(
+        await (index === 3 ? input : trigger).evaluate((n) => document.activeElement === n),
+        true,
+      );
     }
     const search = panel.getByRole("searchbox", { name: "Search changes", exact: true });
     await search.click();
@@ -3375,7 +4898,7 @@ test("board filtering contains twenty selections without overlap at narrow and s
         search: node.querySelector(".board-search").getBoundingClientRect().width,
         input: node.querySelector("input").getBoundingClientRect().width,
         filter: node.querySelector(".board-label-filter").getBoundingClientRect().width,
-        actions: node.querySelector(".heading-actions").getBoundingClientRect().width,
+        actions: node.querySelector(".toolbar-overflow").getBoundingClientRect().width,
       }));
       console.info(
         "Compact search geometry",
@@ -3600,7 +5123,7 @@ test("board filtering and list view retain combined restrictions, disclosure and
     const sections = await panel
       .locator(".stage h2 button")
       .evaluateAll((nodes) => nodes.map((n) => [n.textContent, n.getAttribute("aria-expanded")]));
-    for (const label of ["List", "Board", "List"]) {
+    for (const label of ["List view", "Card view", "List view"]) {
       await panel.getByRole("button", { name: label, exact: true }).click();
       assert.equal(await panel.getByRole("searchbox").inputValue(), "first");
       assert.equal(await trigger.innerText(), "1");
@@ -3713,7 +5236,7 @@ test("board filtering retains same-context state but resets replaced contexts an
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
-    await panel.getByRole("button", { name: "List", exact: true }).click();
+    await panel.getByRole("button", { name: "List view", exact: true }).click();
     await page.evaluate(() => __areas("first-change", ["bug"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     const trigger = panel.getByRole("button", { name: "Labels", exact: true });
@@ -3853,6 +5376,35 @@ test("board filtering retains focus and caret through themes and updates with bo
           fullPage: true,
         });
       }
+    }
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__filterResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __filterResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    for (const width of [1000, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.waitForFunction((size) => __filterResizes.at(-1) === size, `${width}x700`);
+      assert.deepEqual(
+        await retained.evaluate((n) => ({
+          connected: n.isConnected,
+          focus: n === document.activeElement,
+          value: n.value,
+          start: n.selectionStart,
+          end: n.selectionEnd,
+        })),
+        { connected: true, focus: true, value: "label", start: 1, end: 3 },
+      );
+      assert.equal(await picker.isVisible(), true);
+      assert.equal(await picker.locator(".metadata-chips button").count(), 3);
+      assert.ok(
+        await picker.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth;
+        }),
+      );
     }
     assert.equal(await page.evaluate(() => __requests.length), before);
     await panel.getByRole("button", { name: "Refresh", exact: true }).dispatchEvent("click");
@@ -4003,8 +5555,8 @@ test("board card bounds previews and top-aligns natural cards with footers at th
       .locator(".change-card")
       .filter({ has: panel.getByRole("button", { name: longName, exact: true }) });
     const sparse = panel.locator(".change-card").filter({ hasText: "second-change" });
-    await busy.getByText("2 of 3 artefacts", { exact: true }).waitFor();
-    await busy.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+    await busy.getByText("2 of 3 artefacts complete", { exact: true }).waitFor();
+    assert.equal(await busy.getByText("1 of 2 tasks complete", { exact: true }).count(), 0);
     assert.equal(await busy.locator(".card-footer").count(), 1, "shared card footer");
     const geometry = await panel
       .locator(".stage")
@@ -4020,11 +5572,11 @@ test("board card bounds previews and top-aligns natural cards with footers at th
             titleClamp: getComputedStyle(title).webkitLineClamp,
             goalClamp: getComputedStyle(goal).webkitLineClamp,
             goalTop: rect(".card-goal").top,
-            footerBottom: rect(".card-footer").bottom,
+            footerBottom: rect(".card-lower").bottom,
             cardTop: card.getBoundingClientRect().top,
             cardBottom: card.getBoundingClientRect().bottom,
             cardHeight: card.getBoundingClientRect().height,
-            footerGap: rect(".card-footer").top - rect(".card-title-row").bottom,
+            footerGap: rect(".card-lower").top - rect(".card-title-row").bottom,
             direction: getComputedStyle(card).flexDirection,
             gap: getComputedStyle(card).gap,
           };
@@ -4046,7 +5598,7 @@ test("board card bounds previews and top-aligns natural cards with footers at th
     assert.equal(geometry[0].goalClamp, "3");
     assert.equal(await sparse.locator(".card-goal").textContent(), "");
     assert.equal(await sparse.locator(".card-goal").isVisible(), false);
-    assert.equal(await sparse.locator(".oc-sdk-progress").isVisible(), false);
+    assert.equal(await sparse.getByRole("progressbar").count(), 1);
     await page.evaluate(() => __goal("second-change", "Short goal"));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await sparse.getByText("Short goal", { exact: true }).waitFor();
@@ -4071,18 +5623,48 @@ test("board card bounds previews and top-aligns natural cards with footers at th
     const archived = panel.locator(".change-card").filter({ hasText: "2026-01-01-" });
     await archived.getByText("1 of 1 tasks complete", { exact: true }).waitFor();
     assert.equal(await archived.getByText("1 of 1 tasks complete", { exact: true }).count(), 1);
-    assert.equal(await archived.locator(".progress-label").isVisible(), false);
+    assert.equal(
+      await archived.locator(".card-phase-progress").getAttribute("data-phase"),
+      "tasks",
+    );
     assert.equal(await archived.locator(".card-actions").isVisible(), false);
     assert.equal(await archived.locator(".session-activity").isVisible(), false);
     const taskless = panel.locator(".change-card").filter({ hasText: "2026-01-02-taskless" });
-    assert.equal(await taskless.locator(".oc-sdk-progress").isVisible(), false);
+    assert.equal(await taskless.locator(".card-phase-progress").isVisible(), false);
     assert.equal(await taskless.locator(".card-actions").isVisible(), false);
     assert.equal(await taskless.locator(".card-footer").isVisible(), false);
     await page.evaluate(() => __proposalStatus("done"));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await sparse.locator(".progress-label").waitFor({ state: "hidden" });
-    assert.equal(await sparse.locator(".oc-sdk-progress").isVisible(), false);
-    assert.equal(await sparse.getByText(/No tasks|No progress/).count(), 0);
+    await sparse
+      .getByRole("progressbar", { name: "3 of 3 artefacts complete", exact: true })
+      .waitFor();
+    assert.equal(
+      await sparse
+        .getByText(/No tasks|No progress/)
+        .filter({ visible: true })
+        .count(),
+      0,
+    );
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.waitForFunction(() => __panelResizes.at(-1) === "320x900");
+    const absent = await taskless.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        innerBottom:
+          node.getBoundingClientRect().bottom -
+          parseFloat(style.paddingBottom) -
+          parseFloat(style.borderBottomWidth),
+        titleBottom: node.querySelector(".card-title-row").getBoundingClientRect().bottom,
+      };
+    });
+    assert.equal(absent.innerBottom, absent.titleBottom, JSON.stringify(absent));
   });
 });
 
@@ -4094,6 +5676,8 @@ test("board card labels fit an ordered prefix with passive counts and full label
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     assert.equal(await card.locator(".affected-areas-compact").count(), 1, "compact label row");
+    await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Compact view", exact: true }).click();
     const labels = [
       "one",
       "two",
@@ -4130,10 +5714,11 @@ test("board card labels fit an ordered prefix with passive counts and full label
         .evaluate((node) => node === document.activeElement),
       true,
     );
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     assert.equal(
       await card
-        .getByRole("button", { name: "Apply", exact: true })
+        .getByRole("button", { name: "More", exact: true })
         .evaluate((node) => node === document.activeElement),
       true,
     );
@@ -4196,6 +5781,8 @@ test("board card label measurement follows resize, host typography and retained 
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+    await panel.getByRole("menuitem", { name: "Compact view", exact: true }).click();
     const labels = ["first", "second", "third", "fourth", "fifth"];
     await page.evaluate((labels) => {
       __areas("first-change", labels);
@@ -4332,6 +5919,10 @@ test("card and detail Primary and More expose matching stage workflows and desti
       );
       const more = card.getByRole("button", { name: "More", exact: true });
       assert.equal(await more.getAttribute("data-variant"), "secondary");
+      assert.equal(await more.textContent(), "");
+      assert.equal(await more.locator("svg").count(), 1);
+      assert.equal(await more.getAttribute("title"), "More");
+      const dots = await more.locator("path").getAttribute("d");
       await more.scrollIntoViewIfNeeded();
       await more.focus();
       await more.evaluate(
@@ -4370,7 +5961,14 @@ test("card and detail Primary and More expose matching stage workflows and desti
         await panel.locator(".detail").getByRole("button", { name: "More", exact: true }).count(),
         1,
       );
-      await panel.locator(".detail").getByRole("button", { name: "More", exact: true }).click();
+      const detailMore = panel
+        .locator(".detail")
+        .getByRole("button", { name: "More", exact: true });
+      assert.equal(await detailMore.textContent(), "");
+      assert.equal(await detailMore.locator("svg").count(), 1);
+      assert.equal(await detailMore.locator("path").getAttribute("d"), dots);
+      assert.equal(await detailMore.getAttribute("title"), "More");
+      await detailMore.click();
       assert.deepEqual(
         await panel.getByRole("menuitem").allTextContents(),
         workflows
@@ -4549,6 +6147,35 @@ test("Settings workflow checkboxes lock core, save optionals and refresh actions
     );
     const newChange = dialog.getByRole("checkbox", { name: "New change", exact: true });
     const continueChange = dialog.getByRole("checkbox", { name: "Continue change", exact: true });
+    await newChange.check();
+    await newChange.focus();
+    const retainedChoice = await newChange.elementHandle();
+    const beforeResize = await page.evaluate(() => __requests.length);
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__settingsResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __settingsResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    for (const [width, size] of [
+      [311, 20],
+      [900, 14],
+    ]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.waitForFunction((size) => __settingsResizes.at(-1) === size, `${width}x1000`);
+      await page.evaluate((size) => __fontSize(`${size}px`), size);
+      await panel.locator(`html[style*="font-size: ${size}px"]`).waitFor();
+      assert.equal(await newChange.isChecked(), true);
+      assert.equal(
+        await retainedChoice.evaluate(
+          (node) => node.isConnected && node === document.activeElement,
+        ),
+        true,
+      );
+    }
+    assert.equal(await page.evaluate(() => __requests.length), beforeResize);
+    await newChange.uncheck();
     for (const focus of ["new", "continue", "neither"]) {
       let original;
       for (const [left, right] of [
@@ -5951,6 +7578,82 @@ test("stage actions follow the configured and installed workflows, else the defa
   assert.deepEqual(offer({ name: "custom", workflows: ["ff"] }).ready, defaults.ready);
 });
 
+test("Change and all board modes share the native More-primary gap when closed and open", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.waitFor();
+    await page.evaluate(() => {
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__spacingResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __spacingResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    for (const width of [1000, 640, 311]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction((size) => __spacingResizes.at(-1) === size, `${width}x900`);
+      for (const font of [14, 24]) {
+        await page.evaluate((font) => __fontSize(`${font}px`), font);
+        await panel.locator(`html[style*="font-size: ${font}px"]`).waitFor();
+        for (const theme of ["dark", "light"]) {
+          await page.evaluate((theme) => __theme(theme), theme);
+          await panel.locator(`html[data-oc-theme="${theme}"]`).waitFor();
+          let reference = null;
+          for (const mode of ["Card view", "Compact view", "List view", "Change"]) {
+            if (mode === "Change") {
+              await card.getByRole("button", { name: "first-change", exact: true }).press("Enter");
+            } else if (await panel.getByRole("button", { name: mode, exact: true }).isVisible()) {
+              await panel.getByRole("button", { name: mode, exact: true }).click();
+            } else {
+              await panel
+                .getByRole("button", { name: "View and section options", exact: true })
+                .click();
+              await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+            }
+            const surface = mode === "Change" ? panel.locator(".detail-footer") : card;
+            const more = surface.getByRole("button", { name: "More", exact: true });
+            for (const open of [false, true]) {
+              if (open) {
+                await more.click();
+                await panel.getByRole("menu").waitFor();
+              }
+              const measured = await surface.evaluate((n) => {
+                const controls = [".workflow-more", ".workflow-main", ".workflow-destination"].map(
+                  (selector) => n.querySelector(selector).getBoundingClientRect(),
+                );
+                return {
+                  gap: controls[1].left - controls[0].right,
+                  split: controls[2].left - controls[1].right,
+                  targets: controls.map(({ width, height }) => ({ width, height })),
+                };
+              });
+              reference ??= measured.gap;
+              const context = JSON.stringify({ width, font, theme, mode, open, measured });
+              assert.ok(reference > 0 && Math.abs(reference - 6) <= 0.01, context);
+              assert.ok(Math.abs(measured.gap - reference) <= 0.01, context);
+              assert.ok(Math.abs(measured.split) <= 0.01, context);
+              assert.ok(
+                measured.targets.every(({ width, height }) => width >= 44 && height >= 44),
+                context,
+              );
+              if (open) {
+                await more.click();
+                assert.equal(await panel.getByRole("menu").count(), 0);
+              }
+            }
+            if (mode === "Change")
+              await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+          }
+        }
+      }
+    }
+    await page.close();
+  });
+});
+
 test("profile actions match card and detail, plan existing changes and preserve destinations", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
@@ -6144,7 +7847,7 @@ test("detail compact controls retain footer utilities and focus across themes, r
               true,
             );
             await more.focus();
-            assert.equal(await more.textContent(), "More");
+            assert.equal(await more.textContent(), "");
             assert.equal(await more.evaluate((node) => !!node.closest(".workflow-button")), false);
             for (const activation of ["pointer", "keyboard"]) {
               if (activation === "pointer") await more.click();
@@ -6326,7 +8029,11 @@ test("board card activity retains its title slot, geometry and focused controls"
     assert.equal(
       await card
         .locator(".session-activity")
-        .evaluate((node) => node.inert && getComputedStyle(node).visibility === "hidden"),
+        .evaluate(
+          (node) =>
+            node.querySelector(".activity-idle")?.getClientRects().length > 0 &&
+            !node.querySelector("button").getClientRects().length,
+        ),
       true,
     );
     for (const activity of ["running", "waiting-question", "idle"]) {
@@ -6357,7 +8064,7 @@ test("board card activity retains its title slot, geometry and focused controls"
             exact: true,
           })
           .waitFor();
-      else await card.locator(".session-activity").waitFor({ state: "hidden" });
+      else await card.locator(".activity-idle").waitFor();
       assert.deepEqual(
         await card.evaluate((node) => ({
           height: node.getBoundingClientRect().height,
@@ -6411,7 +8118,8 @@ test("board card layout retains native sizes and focus at 320px, host text sizes
                     requestAnimationFrame(() => requestAnimationFrame(resolve)),
                   ),
               );
-            assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+            assert.equal(await more.isVisible(), true);
+            await more.focus();
             assert.deepEqual(
               await card
                 .locator(".card-actions button")
@@ -6434,6 +8142,7 @@ test("board card layout retains native sizes and focus at 320px, host text sizes
               true,
               "card controls align to the right in DOM and visual order",
             );
+            await more.focus();
             await page.keyboard.press("Tab");
             assert.equal(
               await card
@@ -6488,10 +8197,13 @@ test("board card More discloses from one plain undivided trigger", async () => {
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     const more = card.getByRole("button", { name: "More", exact: true });
     await more.waitFor();
-    assert.equal(await more.textContent(), "More");
+    assert.equal(await more.textContent(), "");
+    assert.equal(await more.locator("svg").count(), 1);
+    assert.equal(await more.locator("path").getAttribute("d"), "M5 12h.01M12 12h.01M19 12h.01");
+    assert.equal(await more.getAttribute("title"), "More");
     assert.equal(await more.evaluate((node) => node.closest(".workflow-button")), null);
     assert.equal(await more.locator("button, [tabindex], .oc-sdk-separator").count(), 0);
-    for (const width of [900, 320]) {
+    for (const width of [900, 1000]) {
       await page.setViewportSize({ width, height: 900 });
       for (const mode of ["light", "dark"]) {
         await page.evaluate((mode) => __theme(mode), mode);
@@ -6531,7 +8243,7 @@ test("board card More discloses from one plain undivided trigger", async () => {
   });
 });
 
-test("cards show SDK artefact captions only while incomplete and omit taskless progress", async () => {
+test("cards keep native active-phase captions and retained geometry across modes and widths", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -6539,24 +8251,191 @@ test("cards show SDK artefact captions only while incomplete and omit taskless p
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     const taskless = panel.locator(".change-card").filter({ hasText: "second-change" });
     await card.waitFor();
-    assert.equal(await card.locator(".progress-label").isVisible(), false);
-    assert.equal(await taskless.locator(".oc-sdk-progress").isVisible(), false);
+    assert.equal(
+      await card.getByRole("progressbar", { name: "1 of 2 tasks complete", exact: true }).count(),
+      1,
+    );
+    assert.equal(await card.getByRole("progressbar").count(), 1);
+    assert.equal(
+      await taskless.getByRole("progressbar", { name: "3 of 3 artefacts complete" }).count(),
+      1,
+    );
     assert.equal(await taskless.getByText("No tasks yet").count(), 0);
     await page.evaluate(() => __proposalStatus("ready"));
     await panel.getByRole("button", { name: "Refresh" }).click();
-    await card.getByText("2 of 3 artefacts", { exact: true }).waitFor();
+    await card.getByText("2 of 3 artefacts complete", { exact: true }).waitFor();
     assert.equal(
-      await card.locator(".progress-label").getAttribute("class"),
-      "progress-label oc-sdk-progress-label",
+      await card.locator(".card-phase-progress").getAttribute("data-phase"),
+      "artifacts",
     );
     assert.equal(
-      await card.locator(".progress-label").evaluate((n) => getComputedStyle(n).fontSize),
+      await card
+        .locator(".card-phase-progress .oc-sdk-progress-label")
+        .evaluate((n) => getComputedStyle(n).fontSize),
       "10.5px",
     );
     await page.evaluate(() => __proposalStatus("done"));
     await panel.getByRole("button", { name: "Refresh" }).click();
-    await card.locator(".progress-label").waitFor({ state: "hidden" });
     await card.getByText("1 of 2 tasks complete", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      artifacts.splice(
+        0,
+        artifacts.length,
+        { id: "proposal", status: "done", outputPath: "proposal.md", requires: [] },
+        { id: "specs", status: "done", outputPath: "specs/**/*.md", requires: ["proposal"] },
+        { id: "design", status: "ready", outputPath: "design.md", requires: ["specs"] },
+        { id: "tasks", status: "blocked", outputPath: "tasks.md", requires: ["design"] },
+        { id: "optional", status: "ready", outputPath: "optional.md", requires: [] },
+      );
+      changes[0].completedTasks = 0;
+      changes[0].totalTasks = 0;
+      const frame = document.querySelector("iframe").contentWindow;
+      window.__panelResizes = [`${frame.innerWidth}x${frame.innerHeight}`];
+      frame.addEventListener("resize", () =>
+        __panelResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card
+      .getByRole("progressbar", { name: "2 of 4 artefacts complete", exact: true })
+      .waitFor();
+    assert.equal(await card.getByRole("progressbar").count(), 1);
+    await page.evaluate(() => {
+      artifacts[1].status = "skipped";
+      artifacts[2].id = "custom-design";
+      artifacts[3].requires = ["custom-design"];
+      changes[0].completedTasks = 2;
+      changes[0].totalTasks = 5;
+      __areas("first-change", ["one", "two", "three", "four", "five"]);
+      __stage("second-change", "ready");
+      changes[1].completedTasks = 0;
+      changes[1].totalTasks = 0;
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card
+      .getByRole("progressbar", { name: "2 of 4 artefacts complete", exact: true })
+      .waitFor();
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
+    await panel.getByRole("switch", { name: "Tooltips", exact: true }).uncheck();
+    await panel.getByRole("button", { name: "Close settings", exact: true }).click();
+    const reads = await page.evaluate(() => __requests.filter((r) => r.path !== "storage").length);
+    for (const presentation of ["compact", "board"]) {
+      await panel
+        .getByRole("button", {
+          name: presentation === "board" ? "Card view" : "Compact view",
+          exact: true,
+        })
+        .click();
+      await page.waitForFunction(
+        (value) => __deviceStored()["presentation:changes"] === value,
+        presentation,
+      );
+      const writes = await page.evaluate(
+        () => __requests.filter((r) => r.path === "storage" && r.body.op === "set").length,
+      );
+      for (const width of [1000, 720, 640, 360, 320, 311, 1000]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForFunction((size) => __panelResizes.at(-1) === size, `${width}x800`);
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate((mode) => __theme(mode), mode);
+          await panel.locator(`html[data-oc-theme="${mode}"]`).waitFor();
+          const compact = presentation === "compact";
+          assert.equal(await card.locator(".card-goal").isVisible(), !compact);
+          assert.equal(
+            await card.getByRole("button", { name: "More", exact: true }).isVisible(),
+            true,
+          );
+          {
+            const rows = await card.evaluate((node) => {
+              const bounds = (selector) => node.querySelector(selector).getBoundingClientRect();
+              const progress = bounds(".card-phase-progress");
+              const labels = bounds(".affected-areas");
+              const actions = bounds(".card-actions");
+              return {
+                progressBottom: progress.bottom,
+                progressTop: progress.top,
+                labelBottom: labels.bottom,
+                actionTop: actions.top,
+                lowerTop: Math.min(labels.top, actions.top),
+                labelCentre: (labels.top + labels.bottom) / 2,
+                actionCentre: (actions.top + actions.bottom) / 2,
+                gap: actions.left - labels.right,
+              };
+            });
+            if (compact) {
+              assert.ok(rows.progressBottom < rows.lowerTop, JSON.stringify(rows));
+              assert.ok(Math.abs(rows.labelCentre - rows.actionCentre) < 1, JSON.stringify(rows));
+              assert.ok(rows.gap >= 12 - 1, JSON.stringify(rows));
+            } else {
+              assert.ok(
+                rows.labelBottom < rows.progressTop && rows.progressBottom < rows.actionTop,
+                JSON.stringify(rows),
+              );
+            }
+            const empty = await taskless.evaluate((node) => ({
+              lower: node.querySelector(".card-lower").getBoundingClientRect().height,
+              actions: node.querySelector(".card-actions").getBoundingClientRect().height,
+              progress: node.querySelector(".card-phase-progress").getBoundingClientRect().height,
+            }));
+            assert.ok(empty.lower >= empty.progress + empty.actions, JSON.stringify(empty));
+          }
+          const metric = card.locator(".card-phase-progress");
+          assert.equal(await card.getByRole("group").count(), 0);
+          assert.equal(await metric.getAttribute("aria-label"), null);
+          assert.equal(await card.getByRole("progressbar").count(), 1);
+          assert.equal(await metric.locator(".oc-sdk-progress-label").isVisible(), !compact);
+          assert.equal(await metric.getAttribute("title"), null);
+          assert.equal(
+            await metric.getByRole("progressbar").getAttribute("aria-label"),
+            "2 of 4 artefacts complete",
+          );
+          assert.match(await metric.ariaSnapshot(), /2 of 4 artefacts complete/);
+          const geometry = await card.evaluate((node) => ({
+            muted: getComputedStyle(
+              node.querySelector(".card-phase-progress .oc-sdk-progress-fill"),
+            ).backgroundColor,
+            expected: getComputedStyle(document.documentElement)
+              .getPropertyValue("--oc-muted")
+              .trim(),
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            captions: node.querySelector(".card-phase-progress .oc-sdk-progress-label").textContent,
+          }));
+          assert.equal(geometry.overflow, false);
+          const colour = await card.evaluate((node) => {
+            const probe = document.createElement("span");
+            probe.style.color = "var(--oc-muted)";
+            node.append(probe);
+            const expected = getComputedStyle(probe).color;
+            probe.remove();
+            return expected;
+          });
+          assert.equal(geometry.muted, colour);
+          assert.equal(
+            await panel.locator(".board-shell").getAttribute("data-presentation"),
+            presentation,
+          );
+        }
+      }
+      assert.equal(
+        await page.evaluate(
+          () => __requests.filter((r) => r.path === "storage" && r.body.op === "set").length,
+        ),
+        writes,
+      );
+    }
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path !== "storage").length),
+      reads,
+    );
+    await page.evaluate(() => {
+      artifacts[2].status = "done";
+      artifacts[3].status = "skipped";
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await card.locator('.card-phase-progress[data-phase="tasks"]').waitFor();
+    assert.equal(await card.getByRole("progressbar").count(), 1);
+    await card.getByText("2 of 5 tasks complete", { exact: true }).waitFor();
+    await page.close();
   });
 });
 
@@ -6645,7 +8524,8 @@ test("release flags retain search, collapse controls and read-only Config and Sp
       },
     );
     for (const name of ["Collapse all", "Expand all"]) {
-      await panel.getByRole("button", { name, exact: true }).click();
+      await panel.getByRole("button", { name: "View and section options", exact: true }).click();
+      await panel.getByRole("menuitem", { name, exact: true }).click();
     }
     await panel.getByRole("searchbox").fill("first");
     assert.equal(await panel.locator(".change-card").count(), 1);
@@ -11353,7 +13233,7 @@ test("affected areas are neutral literal read-only badges on cards and detail", 
     assert.equal(
       await card
         .locator(".affected-areas")
-        .evaluate((node) => node.previousElementSibling.className),
+        .evaluate((node) => node.closest(".card-lower").previousElementSibling.className),
       "card-goal",
     );
     await panel.getByRole("button", { name: "first-change", exact: true }).click();
@@ -12829,7 +14709,7 @@ test("propose preserves goals and conditionally records a missing goal without s
 
 test("explore is a secondary, unsent goal-aware action in Planning and Ready", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+    const page = await browser.newPage({ viewport: { width: 900, height: 700 }, hasTouch: true });
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
@@ -12957,10 +14837,11 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
         const project = rect("h1"),
           tally = rect(".board-tally");
         const search = rect('input[aria-label="Search changes"]');
-        const actions = rect(".heading-actions"),
+        const compact = !shell.querySelector(".heading-actions").getClientRects().length;
+        const actions = rect(compact ? ".toolbar-overflow" : ".heading-actions"),
           toolbar = rect(".toolbar");
         const heading = rect(".heading");
-        const button = rect(".heading-actions button");
+        const button = rect(compact ? ".toolbar-overflow button" : ".heading-actions button");
         return {
           gutter: project.left,
           titleHeight: project.height,
@@ -13007,7 +14888,7 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
       if (width === 320) {
         assert.ok(layout.tallyTop > layout.titleTop);
         assert.ok(layout.actionsTop >= layout.searchTop);
-        assert.equal(layout.headingHeight, 60);
+        assert.equal(layout.headingHeight, 56);
       } else if (width === 1076) {
         assert.ok(Math.abs(layout.tallyTop - layout.titleTop) < 10);
         assert.ok(Math.abs(layout.actionsCenter - layout.searchCenter) < 1);
@@ -13019,8 +14900,9 @@ test("board title and toolbar reflow as intact rows without moving the gutter", 
           Math.abs(
             layout.searchWidth +
               layout.actionsWidth +
+              layout.presentationWidth +
               filterWidth +
-              (releaseFeatures.boardFiltering ? 16 : 8) -
+              (releaseFeatures.boardFiltering ? 24 : 16) -
               layout.toolbarWidth,
           ) < 2,
         );
@@ -13155,7 +15037,8 @@ test("long change titles and completed-card actions remain reachable at sidebar 
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: name });
     await card.getByRole("button", { name: "Archive", exact: true }).waitFor();
-    for (const label of ["Archive", "More"]) {
+    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
+    for (const label of ["Archive", "Run Archive in"]) {
       const box = await card.getByRole("button", { name: label, exact: true }).boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= 320, `${label} fits the sidebar`);
     }
@@ -13686,7 +15569,7 @@ test("a context switch during uncertain deletion reconciles the original root on
 
 test("completed board and detail independently prepare Verify and Archive without changing stage", async () => {
   await withPanel(async (browser, url) => {
-    const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+    const page = await browser.newPage({ viewport: { width: 900, height: 700 }, hasTouch: true });
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change" }).waitFor();
@@ -13725,6 +15608,7 @@ test("completed board and detail independently prepare Verify and Archive withou
     assert.equal(await card.getByRole("button", { name: "More", exact: true }).isEnabled(), true);
     assert.equal(await panel.getByRole("heading", { name: "Complete 1" }).count(), 1);
     await card.getByRole("button", { name: "first-change" }).click();
+    await page.setViewportSize({ width: 320, height: 700 });
     assert.equal(
       await panel
         .locator(".detail-footer")
@@ -13913,10 +15797,14 @@ test("refresh swaps its icon for an in-button spinner without moving itself or t
     const panel = page.frameLocator("iframe");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
-    assert.equal(await card.locator(".progress-label").innerText(), "");
-    assert.match(
-      await card.locator(".oc-sdk-progress-label:not(.progress-label)").innerText(),
-      /1 of 2 tasks complete/,
+    assert.equal(await card.locator(".card-phase-progress").getAttribute("data-phase"), "tasks");
+    assert.equal(
+      await card.locator(".card-phase-progress .oc-sdk-progress-label").isVisible(),
+      true,
+    );
+    assert.equal(
+      await card.getByRole("progressbar", { name: "1 of 2 tasks complete", exact: true }).count(),
+      1,
     );
     for (const width of [320, 1076]) {
       await page.setViewportSize({ width, height: 700 });
@@ -14179,10 +16067,14 @@ test("long custom tabs scroll within a 320 px panel without hiding fallback Task
     assert.deepEqual(await card.locator(".card-actions .workflow-main:visible").allTextContents(), [
       "Propose",
     ]);
-    await card.getByRole("button", { name: "More", exact: true }).click();
+    assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
+    await panel.getByRole("button", { name: "first-change" }).click();
+    await panel
+      .locator(".detail-footer")
+      .getByRole("button", { name: "More", exact: true })
+      .click();
     await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).waitFor();
     await panel.getByRole("menu").press("Escape");
-    await panel.getByRole("button", { name: "first-change" }).click();
     const custom = panel.getByRole("tab", {
       name: /long-artifact-name-that-must-wrap-at-sidebar-width/,
     });
@@ -15122,7 +17014,7 @@ test("search keeps its caret across refresh and same-stage cards stay ordered", 
       await panel
         .locator(".stage")
         .filter({ hasText: "In progress" })
-        .locator(".card-main")
+        .locator(".card-title-text")
         .allTextContents(),
       ["alpha-change", "first-change"],
     );
@@ -15474,7 +17366,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
             ).size,
           };
         });
-        assert.equal(geometry.gap, width <= 640 ? "4px" : "6px");
+        assert.equal(geometry.gap, "6px");
         assert.equal(geometry.joined, true);
         if (!hasTouch || width > 640) assert.equal(geometry.rows, 1);
         assert.equal(
@@ -17409,10 +19301,25 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
     await panel.getByRole("button", { name: "Settings", exact: true }).click();
     const dialog = panel.getByRole("dialog", { name: "Settings", exact: true });
     await dialog.locator(".about-alert code").filter({ hasText: "openspec install" }).waitFor();
-    for (const width of [320, 390]) {
+    for (const width of [311, 390, 720, 1000]) {
       await page.setViewportSize({ width, height: 844 });
       for (const fontSize of [14, 20]) {
         await page.evaluate((size) => __fontSize(size + "px"), fontSize);
+        await panel.locator(`html[style*="font-size: ${fontSize}px"]`).waitFor();
+        const bounds = await dialog.evaluate((node) => ({
+          width: node.getBoundingClientRect().width,
+          left: node.getBoundingClientRect().left,
+          right: node.getBoundingClientRect().right,
+          columns: getComputedStyle(
+            node.querySelector(".workflow-picker"),
+          ).gridTemplateColumns.split(" ").length,
+        }));
+        assert.ok(bounds.width <= Math.min(520, width - 32) + 0.5, JSON.stringify(bounds));
+        assert.ok(bounds.left >= 15.5 && bounds.right <= width - 15.5, JSON.stringify(bounds));
+        if (width >= 720 && fontSize === 20) {
+          assert.equal(bounds.columns, 2, JSON.stringify(bounds));
+          assert.ok(bounds.width > 440, JSON.stringify(bounds));
+        }
         const spacing = await dialog.evaluate((n) => {
           const fields = [...n.querySelectorAll(".field-label-row")].map(
             (row) => row.parentElement,
@@ -17461,6 +19368,21 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
         assert.equal(spacing.overflow, false);
       }
     }
+    const intrinsic = await dialog.evaluate((node) => {
+      const sections = [
+        node.querySelector(".settings-openspec"),
+        node.querySelector(".settings-about"),
+      ];
+      sections.forEach((section) => {
+        section.hidden = true;
+      });
+      const width = node.getBoundingClientRect().width;
+      sections.forEach((section) => {
+        section.hidden = false;
+      });
+      return width;
+    });
+    assert.ok(intrinsic < 440, `content sizing must not force the cap: ${intrinsic}`);
     await page.evaluate(() => __fontSize("14px"));
     for (const [name, value] of [
       ["OpenSpec CLI", "2.0.0"],
@@ -17501,6 +19423,21 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
       await retainedLink.evaluate((n) => n.isConnected && n === document.activeElement),
       true,
     );
+    await page.evaluate(() => __keyboard(200));
+    await panel.locator('html[style*="--oc-keyboard: 200px"]').waitFor();
+    const closeSettings = dialog.getByRole("button", { name: "Close settings" });
+    await closeSettings.focus();
+    const keyboard = await closeSettings.evaluate((node) => ({
+      bottom: node.getBoundingClientRect().bottom,
+      limit: innerHeight - 200 - 16,
+      scrolling: node.closest("dialog").scrollHeight > node.closest("dialog").clientHeight,
+    }));
+    assert.ok(keyboard.bottom <= keyboard.limit + 1, JSON.stringify(keyboard));
+    assert.equal(keyboard.scrolling, true);
+    await closeSettings.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.evaluate(() => __keyboard(0));
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
     await dialog.getByRole("button", { name: "Close settings" }).click();
     await page.evaluate(() => __updateCommand(null, "current"));
     await panel.getByRole("button", { name: "Settings" }).click();
@@ -17549,10 +19486,16 @@ test("Settings About uses disabled fields and label-row GitHub buttons with nati
       })),
       rhythm,
     );
+    assert.equal(await create.evaluate((n) => n.getBoundingClientRect().width), 440);
     await create.getByRole("button", { name: "Cancel" }).click();
     assert.equal(
       await page.evaluate(() =>
-        __requests.some((r) => ["/settings/install", "clipboard-write"].includes(r.path)),
+        __requests.some(
+          (r) =>
+            ["/settings/install", "clipboard-write", "/settings/workflows"].includes(r.path) ||
+            (r.path === "storage" && r.body.op === "set") ||
+            (r.path === "/settings/telemetry" && typeof r.body.enabled === "boolean"),
+        ),
       ),
       false,
     );

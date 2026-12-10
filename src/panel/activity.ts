@@ -3,7 +3,7 @@ import { mountButton } from "@openchamber/sdk/ui";
 import type { Scope } from "./client.js";
 import { inspectChatDestination } from "./worktree.js";
 import { tooltip } from "./tooltips.js";
-import { addButtonIcon } from "./button-icon.js";
+import { addButtonIcon, createIcon } from "./button-icon.js";
 
 export type Activity = {
   sessionId: string;
@@ -107,7 +107,7 @@ export function observeActivity(host: HostClient, changed: () => void) {
 export function mountActivity(
   root: HTMLElement,
   open: (id: string) => void,
-  { reserveSpace = false } = {},
+  { passive = false } = {},
 ) {
   const target = document.createElement("span");
   target.className = "session-activity";
@@ -122,22 +122,29 @@ export function mountActivity(
     },
   });
   addButtonIcon(target, "running");
+  const button = target.querySelector("button")!;
+  const idle = document.createElement("span");
+  idle.className = "activity-idle";
+  idle.setAttribute("role", "img");
+  idle.setAttribute("aria-label", "No current session activity");
+  idle.append(createIcon("idle"));
+  idle.hidden = true;
+  if (passive) target.append(idle);
   const labels = { failed: "Failed", waiting: "Waiting", running: "Running" };
   return {
     update(next: Activity | null) {
       const replaced = next?.state !== item?.state;
       item = next;
-      // Cards reserve the full native button slot so both wrapping and height survive activity changes.
-      target.hidden = !next && !reserveSpace;
-      target.style.visibility = next ? "" : "hidden";
-      target.inert = !next;
+      target.hidden = !next && !passive;
+      button.hidden = !next;
+      idle.hidden = !!next;
+      target.dataset.state = next?.state ?? "idle";
       if (!next) return;
       if (replaced) {
         target.querySelector("button > svg")?.remove();
         addButtonIcon(target, next.state);
       }
       const label = `${labels[next.state]}: ${next.title}`;
-      const button = target.querySelector("button")!;
       button.setAttribute("aria-label", label);
       tooltip(button, label);
       target.dataset.state = next.state;

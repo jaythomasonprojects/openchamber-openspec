@@ -9,52 +9,68 @@ board presentation or changing how its data is loaded.
 
 ### Requirement: Board and List are presentations of the same changes
 
-The viewer SHALL offer Board and List presentations of its existing stage sections. Switching SHALL
+The viewer SHALL offer Board, List and Compact modes for the same stage sections. Switching SHALL
 preserve search, collapse state, ordering, counts and selected context without reading change data
-or modifying changes. Card presentation SHALL retain its existing content and controls.
+or modifying changes. Full Card SHALL place its two-row full-width label block below the goal and
+above progress/actions; Compact SHALL retain its existing compact hierarchy. Resizing SHALL NOT
+change mode, remove full Card content or expand Compact content.
 
 #### Scenario: Toggle a searched board
 
 - **WHEN** the user switches from Board to List with search text and collapsed sections
 - **THEN** the same matching changes, section counts and effective disclosure states are shown
 - **AND** no listing, summary, task or document read occurs because of the switch
-- **AND** switching back restores card presentation without clearing search or saved collapse state
+- **AND** switching back restores the selected card mode without clearing search or saved collapse
+  state
+
+#### Scenario: Select either card mode at either width
+
+- **WHEN** a user selects full Board on a phone or Compact on a desktop
+- **THEN** that mode retains its own content independently of available width
+- **AND** changing to List preserves the existing one-line presentation
 
 ### Requirement: Initial presentation follows the host device rather than panel width
 
-Without a saved choice, the initial presentation SHALL be Board for a host-reported desktop and List
-for a phone or tablet. An absent device report SHALL default to Board. The default SHALL be chosen
-once per mounted panel, not recomputed on resizing or later host updates.
+Without an accepted saved choice, the initial presentation SHALL be Compact for a host-reported
+phone, List for a tablet, and Board for a desktop or absent/unknown device report. The default SHALL
+be chosen once per mounted panel, not recomputed on resizing or later host updates. A valid saved
+Board, List or Compact preference SHALL override the default unless a newer explicit choice exists.
 
 #### Scenario: Narrow desktop panel
 
 - **WHEN** a desktop opens the panel at phone-like width without a saved choice
-- **THEN** Board is selected
+- **THEN** Board is selected with its full card content
 - **AND** widening or narrowing the panel does not change the selection
 
 #### Scenario: Mobile device
 
-- **WHEN** a phone or tablet opens the panel without a saved choice
-- **THEN** List is selected
-- **AND** rotation, keyboard and theme updates do not change that selection
+- **WHEN** a phone opens the panel without an accepted saved choice
+- **THEN** Compact is selected
+- **WHEN** a tablet opens the panel without an accepted saved choice
+- **THEN** List remains its initial selection
+- **AND** rotation, keyboard and theme updates do not change either device's selection
 
 #### Scenario: No device report
 
 - **WHEN** the panel opens without a host device report or a saved choice
 - **THEN** Board is selected without guessing from viewport width or pointer type
+- **AND** an unknown device report uses the same default
 
 ### Requirement: Explicit presentation choices are device-local
 
-An explicit selection SHALL apply across projects and be restored on reopening through supported
-device-scoped extension storage. Unsupported, invalid or failed preference storage SHALL leave the
-panel usable with its current choice or initial default. It SHALL NOT fall back to shared instance
-storage. A late preference read SHALL NOT override a newer explicit selection.
+Explicit Board, List or Compact selections SHALL apply across projects and restore on reopening
+through supported device-scoped extension storage. Existing saved Board/List values SHALL remain
+valid. Unsupported, invalid or failed storage SHALL leave the current choice or initial default
+usable, without shared instance-storage fallback. A late read SHALL NOT override a newer explicit
+selection; rapid choices SHALL persist in selection order.
 
 #### Scenario: Independent phone and desktop
 
 - **WHEN** the user chooses Board on a phone and List in a separate desktop browser profile
 - **THEN** each profile restores its own choice on reopening
 - **AND** moving between projects in one mounted panel preserves that panel's choice
+- **AND** the phone's explicit Board retains its goal, captions and two-row full-width label block
+  on narrow frames
 
 #### Scenario: Storage unavailable
 
@@ -67,142 +83,266 @@ storage. A late preference read SHALL NOT override a newer explicit selection.
 
 - **WHEN** the user selects List before a pending preference read returns Board
 - **THEN** List remains selected
+- **WHEN** the user selects Compact before an older preference read returns
+- **THEN** Compact remains selected
 
-### Requirement: List items prioritise names labels and actions
+#### Scenario: Restore all three valid values
 
-At reference text scale, each list item SHALL show its indicator, name, optional compact labels and
-applicable right-aligned actions on one line, without a goal preview or linear progress block. Names
-SHALL fill remaining space and truncate with ellipsis, retaining their full accessible name. Above
-640px panel width, labels SHALL retain bounded measurement and progressive passive `+N` overflow.
-Activating the name SHALL open the corresponding Change view.
+- **WHEN** a phone opens with a saved Board, List or Compact choice, including an existing
+  Board/List value
+- **THEN** that exact mode wins over the phone default without rewriting the preference
+- **AND** reopening or resizing does not force Compact after an explicit selection
+
+#### Scenario: Missing or invalid preference
+
+- **WHEN** a phone's preference is absent, invalid or unreadable without a newer explicit selection
+- **THEN** Compact remains its usable initial default without saving it automatically
+
+#### Scenario: Rapid choices and layout updates
+
+- **WHEN** the user selects Board, List and Compact rapidly
+- **THEN** supported preference writes preserve that order and the last selection remains current
+- **AND** resizing, theme or later host updates neither change the selection nor write a preference
+
+### Requirement: List items prioritise activity names and actions
+
+Every List item SHALL keep activity, name and trailing actions on one horizontal row, with
+single-line names and button captions. Roomy rows SHALL protect the name budget before allocating
+labels; narrow rows SHALL hide the entire preview. Names SHALL ellipsise where space permits,
+retaining full accessible identity and Change activation even if constrained to zero width. No goal,
+visible task count or progress block SHALL appear. The external Labels filter SHALL remain
+available.
 
 #### Scenario: Scan a populated item
 
-- **WHEN** an active change above 640px panel width has a long name, a goal and more labels than fit
-- **THEN** its list item shows a truncated name, fitting labels and the hidden-label count
-- **AND** indicator, name, labels and actions share one line at reference text scale
+- **WHEN** an active change in a List container wider than 640px has a long name and recorded labels
+- **THEN** its row protects a 28ch name budget after intrinsic activity and native actions fit
+- **AND** remaining horizontal width is allocated to one row of fitting ordered labels and passive
+  `+N`, without a fixed label limit or percentage split
+- **AND** activity, name, labels and trailing actions share one line without smaller native targets
+- **AND** no goal, visible completion text or progress graphic occupies that line or a lower row
 - **AND** its goal and complete metadata remain available in Change
 - **AND** searching for its goal still matches it
 
 #### Scenario: Labels progressively yield space
 
-- **WHEN** a list above 640px panel width narrows and fewer labels fit its bounded label area
-- **THEN** labels yield progressively to the passive hidden-label count rather than a fixed label
-  limit
-- **AND** the name uses remaining space without wrapping labels onto a second line
+- **WHEN** a roomy List narrows, typography grows or recorded labels change
+- **THEN** its preview shows the longest ordered prefix of whole labels fitting its allocated width,
+  reserving the complete passive hidden-label count when needed
+- **AND** optional labels yield before further constraining the protected name or native actions
+- **AND** insufficient capacity never produces clipped badges, a clipped count or a second label row
+- **AND** long names may ellipsise before all three or four words fit, retaining full accessible
+  names
+- **AND** resizing, typography and retained reveal reconcile capacity without additional data reads
 
 #### Scenario: Compact label boundary
 
-- **WHEN** List is at 640px panel width or below
-- **THEN** the entire label group, including its overflow count, is hidden rather than moved below
-  the name
-- **AND** labels remain available in Change
-- **WHEN** the panel widens above 640px
-- **THEN** bounded labels and their applicable overflow count return on the same line
+- **WHEN** the List container is at 640px width or below, independently of reported device
+- **THEN** activity, name and primary destinations remain on one line without smaller
+  activity/workflow targets
+- **AND** the entire label group including `+N` is hidden, with no reserved label track or extra gap
+- **AND** the name uses the width remaining after activity and actions
+- **AND** labels remain available through Change and the external Labels filter
+- **WHEN** the container widens above 640px and has sufficient capacity after the name/actions
+- **THEN** its one-row preview returns without selecting another mode or showing progress
+
+#### Scenario: No recorded labels
+
+- **WHEN** a List item has no recorded labels at any width
+- **THEN** its name uses all width remaining after activity and applicable actions
+- **AND** it is not limited to 28ch or followed by an empty label track or gap
 
 #### Scenario: Archived list item
 
 - **WHEN** an archived change is shown in List
 - **THEN** its exact archived name opens its existing read-only Change view
-- **AND** it shows applicable labels and task progress without workflow or session-opening controls
+- **AND** exact completion remains accessible without visible counts or progress
+- **AND** roomy rows can show their fitting label preview while narrow rows hide it
+- **AND** it has no workflow or session-opening controls
 - **AND** it reserves no empty action area
+- **AND** with activity absent it reserves no empty activity track or gap, placing the name at
+  Compact's matching content inset
 
-### Requirement: Circular task progress remains separate from session activity
+### Requirement: List activity remains separate from accessible task completion
 
-The indicator SHALL keep a static task-proportion arc independent of its centre glyph, without a
-separate activity outline. Only the glyph SHALL carry activity colour: green play for running,
-yellow pause for waiting and a red filled square stop for failed. Idle or unknown SHALL leave the
-centre empty. Taskless changes SHALL retain a neutral empty task track and accessible `No tasks`,
-without an arc, progressbar or invented percentage. Activity SHALL NOT imply task completion.
+List SHALL expose exact task meaning such as `6 of 10 tasks complete`, or `No tasks`, accessibly
+without a visible count or progress graphic. Activity SHALL use the native green play, yellow pause
+or red filled-square button for running, waiting or failed. Without qualifying activity, a neutral
+hollow cue SHALL be passive and non-focusable. It SHALL NOT imply tasklessness or completion, and no
+activity border or task ring SHALL be added.
 
 #### Scenario: Running partially complete change
 
 - **WHEN** a running change has six completed tasks out of ten
-- **THEN** its indicator has a 60% task arc and green play glyph, without a separate status outline
-- **AND** an activity-only update leaves the task proportion unchanged
+- **THEN** its row exposes `6 of 10 tasks complete` accessibly and shows a green play activity
+  control
+- **AND** it has no visible completion text, arc or progress block
+- **AND** an activity-only update leaves its task counts unchanged
 
 #### Scenario: Idle and failed are distinct
 
 - **WHEN** an ordinarily completed session becomes idle
-- **THEN** its centre becomes empty, without an activity/status outline
+- **THEN** its active glyph becomes the passive neutral cue without changing accessible task counts
 - **AND** red filled square stop remains reserved for the existing failed outcome
+- **AND** no activity/status border is added
 
 #### Scenario: Change without tasks
 
 - **WHEN** a waiting change has no tasks
-- **THEN** its indicator shows a yellow pause glyph inside the neutral empty task track, without a
-  task arc, progressbar or separate activity outline
-- **AND** it does not describe the absence of tasks as 0% task completion
+- **THEN** its row exposes `No tasks` accessibly and shows a yellow pause activity control
+- **AND** it has no progress graphic, progressbar role or invented 0%/`0 of 0` completion
 
 #### Scenario: Idle taskless change
 
 - **WHEN** a taskless change has no current activity
-- **THEN** its neutral empty task track remains aligned with other rows without a visible arc or
-  glyph
-- **AND** its accessible state includes `No tasks`
-- **AND** its accessible state does not invent task progress or failed activity
+- **THEN** `No tasks` remains accessible and the passive hollow cue retains name alignment
+- **AND** no inactive session button enters keyboard navigation
+- **AND** no task progress or failed activity is invented
+
+#### Scenario: Zero and fully complete tasks
+
+- **WHEN** task counts are zero of ten or ten of ten
+- **THEN** the row exposes `0 of 10 tasks complete` or `10 of 10 tasks complete` accessibly
+- **AND** it invents no visible count, percentage or capacity-warning colour
+- **AND** activity remains independently determined by the existing session classification
 
 ### Requirement: List activity preserves existing session navigation
 
-Active list items SHALL use the board's existing qualifying sessions, urgency ordering and live
-updates. An actionable activity indicator SHALL name and open the representative session. With no
-qualifying session, its progress display SHALL NOT become a session-opening control.
+Active List items SHALL use the existing qualifying sessions, urgency ordering and live updates. An
+actionable activity button SHALL name and open the representative session. The passive hollow cue
+SHALL NOT have session-opening behaviour or enter keyboard navigation. The name SHALL open Change
+separately, and task completion SHALL NOT choose the session or activity state.
 
 #### Scenario: Several linked sessions
 
 - **WHEN** a change has qualifying running and waiting sessions
-- **THEN** its list indicator shows waiting
-- **AND** activating it opens the same representative session the board card would open
-- **AND** the name separately opens the Change view
+- **THEN** its List activity shows waiting
+- **AND** activating it opens the same representative session the Board card would open
+- **AND** the name separately opens Change
 
 #### Scenario: Activity-only update
 
 - **WHEN** a qualifying session changes activity
-- **THEN** the retained list indicator updates without loading board or change data
+- **THEN** the retained List activity control updates without loading Board or Change data
 
 ### Requirement: List workflows retain primary destinations at narrow widths
 
-Active list items SHALL retain the existing stage/profile-aware primary action and its destination
-arrow. More SHALL retain its accepted appearance above 640px panel width and be hidden at or below
-640px with the entire label group. Secondary workflows SHALL remain available in Change. Controls
-SHALL retain native targets and share one line at reference scale, with exceptional wrapping rather
-than clipping when enlarged text or action content requires it.
+Active List items SHALL retain the existing stage/profile-aware primary action and destination
+arrow, with More before primary at every width when secondary workflows exist. Controls SHALL stay
+on one row with unchanged single-line captions. Labels and constrained names SHALL yield first;
+unavoidable overflow SHALL scroll only within the action strip. Every full button SHALL remain
+reachable by panning and keyboard focus reveal. Workflow targets, destinations and guards SHALL
+remain unchanged.
 
 #### Scenario: Narrow Apply row
 
 - **WHEN** an in-progress change is shown at or below 640px panel width with Apply available
-- **THEN** Apply and its destination arrow remain reachable at the right
+- **THEN** More, Apply and its destination arrow remain reachable at the right on one line when
+  secondary workflows exist
 - **AND** the main button keeps current-chat behaviour and the arrow keeps its applicable new-chat
   and new-worktree destinations
-- **AND** More and the entire label group are absent while secondary workflows remain available in
+- **AND** More exposes the same existing secondary workflows and destinations as full Card and
   Change
-- **AND** at reference text scale the name truncates with ellipsis before the actions move off the
-  line
+- **AND** no label preview reserves space or displaces the primary action
+- **AND** the name truncates accessibly while actions remain on the same line
+
+#### Scenario: Constrained names yield before labelled actions
+
+- **WHEN** a constrained List row needs more width for its native activity and workflow controls
+- **THEN** the name's minimum inline width yields, including its shared coarse-pointer 44px width
+  floor, while its full accessible identity, Change-opening activation and keyboard focus remain
+- **AND** its text uses ellipsis where it can be rendered and may be almost wholly truncated
+- **AND** this name-only exception does not reduce activity, More, primary or destination targets
+- **AND** no minimum readable name width is claimed from a tiny remaining allocation
+
+#### Scenario: Keep every supported primary caption at enlarged text
+
+- **WHEN** List shows any of Propose, Fast-forward, Continue, Explore, Apply, Update, Verify or
+  Archive at 311px, 320px or 360px frame width with a coarse pointer and 14px or 24px root text
+- **THEN** its constrained native workflow buttons retain those exact full captions on one line,
+  native font scaling/heights, 4px horizontal padding and at least 44×44px actual targets
+- **AND** only the optional name-to-actions gap yields to zero while the 8px identity gap remains
+- **AND** More retains the same positive 6px separation from primary as Card/Compact at every width,
+  text size and scroll position; primary and destination remain joined without a gap
+- **AND** controls do not overlap, wrap, substitute icon-only primaries, rename Fast-forward or clip
+  their caption text inside the button
+- **AND** when intrinsic actions still cannot fit after the name yields, only their local strip
+  scrolls, with no whole-row or page overflow
+- **AND** the retained name's accessible identity and keyboard focus remain even when visible text
+  becomes too narrow to read or its width is zero
+
+#### Scenario: Pan unavoidable action overflow without changing the row
+
+- **WHEN** a constrained List row cannot fit its full native actions even with no name width
+- **THEN** native horizontal action-strip scrolling is available, with some controls permitted to be
+  outside its viewport until revealed
+- **AND** panning can fully reveal More, the full labelled primary and the destination arrow
+  individually without reducing their actual target sizes
+- **AND** the activity slot, 8px identity gap, row gutters and page remain outside that scroll area
+- **AND** no action-strip scrolling is required when the intrinsic controls fit
+- **AND** this exception does not change Card/Compact geometry or their label-folding rules
+
+#### Scenario: Keyboard reveals each full action target
+
+- **WHEN** Tab or Shift+Tab focuses More, the primary button or its destination arrow within an
+  overflowing List action strip
+- **THEN** the focused button is fully revealed within that strip, with its full caption and
+  accessible name intact
+- **AND** revealing it neither scrolls the page nor changes focus or dispatches a workflow
+- **WHEN** resizing, typography or a presentation switch changes the focused control's allocation
+- **THEN** the retained applicable control is fully revealed, or existing visible-equivalent focus
+  recovery applies if it is removed
+
+#### Scenario: Native menus escape the action scrollport
+
+- **WHEN** the user opens More or a destination menu from a revealed action-strip trigger
+- **THEN** its existing native menu remains visible and interactive outside the strip's clipping
+  boundary
+- **AND** native dismissal on scrolling, resizing and Escape remains, without automatically
+  reopening the menu
+- **AND** disabled, pending, unavailable and captured-context guards prevent obsolete actions
+- **AND** opening, revealing or dismissing controls performs no workflow or data operation
+
+#### Scenario: Guard first menu activation behind reveal scroll
+
+- **WHEN** a user activates More or the destination arrow while focus reveal has queued a scroll of
+  that List action strip
+- **THEN** the first activation waits for the strip's actual scroll event before opening the native
+  menu
+- **AND** the captured control/context, connection, focus and enabled state must still be valid
+- **AND** pending, disabled, changed-context, removed or obsolete-focus activation is discarded
+- **AND** no global scroll suppression, timing guess or automatic menu reopening is introduced
+- **AND** disposing the view discards its pending activation and local listeners
 
 #### Scenario: Roomy desktop row
 
 - **WHEN** List is shown at roomy desktop width above 640px
-- **THEN** More, bounded labels and the primary split action retain their accepted native
-  presentation
+- **THEN** More and the primary split action retain their shared native presentation
+- **AND** a label preview uses only the remaining row width after the protected name and actions
+- **AND** no visible progress block is introduced
 
 #### Scenario: Planning and archived rows
 
 - **WHEN** planning and archived changes appear in the same list
 - **THEN** the planning row uses its existing available primary workflow rather than a forced Apply
-- **AND** the archived row has no workflow controls
+- **AND** More appears only when that profile/stage offers secondary workflows, including Compact
+  and narrow List
+- **AND** a profile with only one offered workflow has no More target or reserved More space
+- **AND** the archived row has no workflow controls or empty reserved action column
 
 ### Requirement: Compact presentation preserves accessible retained interaction
 
-Task progress SHALL expose its exact completed and total counts accessibly. Activity SHALL have
-textual state and session identity where available, not colour alone. Theme and ordinary data
-updates SHALL retain applicable controls and focus. Switching presentations SHALL preserve focused
-shared controls or transfer focus to their visible equivalent, without activating an action.
+Task completion SHALL expose exact counts accessibly without depending on tooltips or visible
+progress. Activity SHALL have textual state and session identity where available, not colour alone.
+Theme and ordinary updates SHALL retain applicable controls and focus. Switching presentations SHALL
+preserve shared-control focus or move it to a visible equivalent without activating an action.
 
 #### Scenario: Inspect an indicator
 
-- **WHEN** assistive technology encounters a partially complete active indicator
-- **THEN** it can identify task counts separately from session activity
+- **WHEN** assistive technology encounters a partially complete active row
+- **THEN** it can identify exact task counts separately from session activity
 - **AND** disabling tooltips does not remove those accessible descriptions
+- **AND** opening the activity control opens the representative session while the name opens Change
 
 #### Scenario: Update or change presentation with focus
 
@@ -213,20 +353,35 @@ shared controls or transfer focus to their visible equivalent, without activatin
 
 #### Scenario: Enlarged text on a phone
 
-- **WHEN** List is viewed at 320px width or an enlarged user text scale
-- **THEN** names and primary destinations remain reachable without horizontal page overflow
-- **AND** labels remain in Change rather than appearing on a second row
-- **AND** the action group can wrap only if enlarged text or action content requires it for
-  reachability
-- **AND** compactness does not shrink native touch targets
+- **WHEN** List is viewed at 311px or 320px width, including an enlarged user text scale
+- **THEN** names and primary destinations remain reachable on one line without whole-row or page
+  overflow; only unavoidable action-strip overflow uses its local horizontal scroll route
+- **AND** no labels, visible counts or progress blocks appear on that line or a lower row
+- **AND** full names and exact counts remain accessible despite stronger name truncation
+- **AND** activity/workflow touch targets are not reduced to retain a single row; only the
+  constrained name's minimum inline width may yield
 
 #### Scenario: Compact indicator spacing preserves native targets
 
 - **WHEN** List is shown at or below 640px panel width at reference touch text scale
-- **THEN** the row retains equal 6-reference-unit horizontal padding and 4-unit gaps, including
-  archived rows, while roomy List retains its existing 12px padding and 8px gaps
-- **AND** the locally icon-sized native session button and passive slot use 32 reference units on
-  fine pointers and at least 44×44px on coarse pointers, preserving user font scaling and panel
-  gutters
-- **AND** primary controls retain native target sizes and a visible trailing gutter
-- **AND** matching passive slots keep taskless, idle and busy names aligned
+- **THEN** its horizontal padding is 12px and activity-to-name gap is 8px, matching unchanged
+  Compact and Card identity placement, while roomy List retains its existing spacing
+- **AND** activity uses ordinary native small-button metrics on fine pointers, not a custom ring
+  slot
+- **AND** idle and active play use matching native slots and preserve the same title start across
+  presentations without changing Card/Compact activity or body geometry
+- **AND** activity/workflow controls retain at least 44×44px targets on coarse pointers and grow
+  with native text; the constrained List name alone may yield its minimum width
+- **AND** the action viewport retains a visible trailing gutter and existing panel gutters, even
+  when its contents require local scrolling
+- **AND** passive slots keep taskless, idle and busy names aligned without an invisible active
+  button
+- **AND** archived names without activity reserve no activity track or gap and match Compact's
+  content inset
+
+#### Scenario: Retain unavailable and stale information
+
+- **WHEN** an existing summary becomes stale or unavailable
+- **THEN** its existing disclosure and disabled-action rules remain visible and separate from counts
+- **AND** List keeps its disclosure within the one-line item with the full message accessible
+- **AND** failed reads are not converted into `No tasks` or invented fresh counts

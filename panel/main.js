@@ -3699,6 +3699,7 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     });
     const arrow = menuRoot.querySelector("button");
+    arrow.classList.add("workflow-destination");
     const capture = (event) => {
       if (!props?.items.length || props.disabled) {
         event.preventDefault();
@@ -3713,6 +3714,11 @@ ${GUEST_UI_LOOK_CSS}`;
     };
     menuRoot.addEventListener("click", labelPopup);
     return {
+      setSize(size) {
+        main.update({ size });
+        menu.update({ size });
+        arrow.disabled = !!props?.disabled;
+      },
       update(next) {
         props = next;
         main.update({
@@ -3737,6 +3743,68 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   }
 
+  // src/panel/button-icon.ts
+  var paths = {
+    refresh: "M20 11a8 8 0 1 1-2.4-5.7M20 4v5h-5",
+    create: "M12 5v14M5 12h14",
+    board: "M3 4h18v16H3zM9 4v16M15 4v16",
+    list: "M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01",
+    compact: "M3 4h18v6H3zM3 14h18v6H3zM7 7h10M7 17h10",
+    copy: "M9 9h11v11H9zM15 9V4H4v11h5",
+    archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
+    delete: "M4 7h16M10 4h4m4 3-1 13H7L6 7m4 4v5m4-5v5",
+    settings: "m9 3 6 0 1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    collapse: "m6 9 6 6 6-6M4 3h16M4 21h16",
+    expand: "m6 15 6-6 6 6M4 3h16M4 21h16",
+    filter: "M4 5h16l-6 7v7l-4-2v-5z",
+    more: "M5 12h.01M12 12h.01M19 12h.01",
+    chevron: "m9 5 7 7-7 7",
+    back: "m15 5-7 7 7 7",
+    stop: "M8 3h8l5 5v8l-5 5H8l-5-5V8zM8 8l8 8M16 8l-8 8",
+    wand: "m4 20 12-12 4 4L8 24M14 2v4M2 10h4M19 2v4M20 6h4",
+    running: "m8 4 12 8-12 8z",
+    waiting: "M8 4v16M16 4v16",
+    failed: "M4 4h16v16H4z",
+    warning: "m12 3 10 18H2zM12 9v5M12 17v1",
+    idle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
+    github: "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4"
+  };
+  function createIcon(name) {
+    const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg2.setAttribute("viewBox", "0 0 24 24");
+    svg2.setAttribute("aria-hidden", "true");
+    svg2.setAttribute("fill", "none");
+    svg2.setAttribute("stroke", "currentColor");
+    svg2.setAttribute("stroke-width", "1.8");
+    svg2.setAttribute("stroke-linecap", "round");
+    svg2.setAttribute("stroke-linejoin", "round");
+    if (name === "failed") {
+      svg2.setAttribute("fill", "currentColor");
+      svg2.setAttribute("stroke", "none");
+    }
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", paths[name]);
+    svg2.append(path);
+    return svg2;
+  }
+  var iconStyles;
+  function addButtonIcon(root2, name) {
+    if (!iconStyles) {
+      iconStyles = document.createElement("style");
+      iconStyles.textContent = `
+      .loading-action .oc-sdk-btn > svg { width: 1rem; height: 1rem; flex: none; }
+      .loading-action .oc-sdk-btn[data-loading="true"] > svg,
+      .icon-control .oc-sdk-btn > span:empty:not(.oc-sdk-spinner-ring) { display: none; }
+      .icon-button .oc-sdk-btn { color: var(--oc-muted); }
+    `;
+      document.head.append(iconStyles);
+    }
+    root2.classList.add("loading-action");
+    if (!root2.querySelector("button").textContent?.trim()) root2.classList.add("icon-control");
+    root2.querySelector("button").prepend(createIcon(name));
+  }
+
   // src/panel/primary-action.ts
   var actionLabel = (workflow) => workflow === "ff" ? "Fast-forward" : workflow[0].toUpperCase() + workflow.slice(1);
   function mountPrimaryAction(root2) {
@@ -3747,7 +3815,7 @@ ${GUEST_UI_LOOK_CSS}`;
     const moreRoot = document.createElement("span");
     moreRoot.className = "primary-more";
     const more = mountMenu(moreRoot, {
-      label: "More",
+      label: "",
       variant: "secondary",
       size: "sm",
       items: [],
@@ -3765,7 +3833,10 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     });
     const trigger = moreRoot.querySelector("button");
+    trigger.classList.add("workflow-more");
+    addButtonIcon(moreRoot, "more");
     trigger.setAttribute("aria-label", "More");
+    tooltip(trigger, "More");
     const capture = (event) => {
       if (!state || state.disabled || state.pending) {
         event.preventDefault();
@@ -3775,8 +3846,61 @@ ${GUEST_UI_LOOK_CSS}`;
       if (trigger.getAttribute("aria-expanded") !== "true") opened = state;
     };
     trigger.addEventListener("click", capture, true);
+    let revealScrollPending = false;
+    let revealedLayout = "";
+    let deferred = null;
+    const presentation = () => root2.closest(".board-shell")?.dataset.presentation ?? "";
+    const ownedTrigger = (target) => target instanceof Element ? target.closest(".workflow-more, .workflow-main, .workflow-destination") : null;
+    const revealFocus = () => {
+      if (getComputedStyle(root2).getPropertyValue("--constrained-actions").trim() !== "1") return;
+      const button2 = ownedTrigger(document.activeElement);
+      if (!button2 || !root2.contains(button2) || !root2.clientWidth) return;
+      const viewport = root2.getBoundingClientRect();
+      const box = button2.getBoundingClientRect();
+      const delta = box.left < viewport.left ? box.left - viewport.left : Math.max(0, box.right - viewport.right);
+      const previous = root2.scrollLeft;
+      root2.scrollLeft += delta;
+      if (root2.scrollLeft !== previous) revealScrollPending = true;
+    };
+    const deferMenu = (event) => {
+      const button2 = ownedTrigger(event.target);
+      if (!revealScrollPending || !button2 || button2.classList.contains("workflow-main")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (state && !state.disabled && !state.pending && !button2.disabled)
+        deferred = { button: button2, state, presentation: presentation() };
+    };
+    const scrolled = (event) => {
+      if (event.target !== root2) return;
+      revealScrollPending = false;
+      const activation = deferred;
+      deferred = null;
+      if (activation && activation.state === state && activation.presentation === presentation() && root2.isConnected && root2.getClientRects().length && root2.contains(activation.button) && document.activeElement === activation.button && !activation.button.disabled && !state?.disabled && !state?.pending)
+        activation.button.click();
+    };
+    const focusLeft = () => {
+      deferred = null;
+    };
+    root2.addEventListener("focusin", revealFocus);
+    root2.addEventListener("focusout", focusLeft);
+    root2.addEventListener("click", deferMenu, true);
+    root2.addEventListener("scroll", scrolled);
     return {
+      reconcileLayout() {
+        const style = getComputedStyle(root2);
+        const size = style.getPropertyValue("--constrained-actions").trim() === "1" ? "xs" : "sm";
+        more.update({ size });
+        trigger.disabled = !!state?.disabled || !!state?.pending;
+        for (const control of controls.values()) control.handle.setSize(size);
+        if (deferred?.presentation !== presentation()) deferred = null;
+        const layout = JSON.stringify([presentation(), size, style.fontSize, root2.clientWidth]);
+        if (layout !== revealedLayout) {
+          revealedLayout = layout;
+          revealFocus();
+        }
+      },
       update(next) {
+        deferred = null;
         state = next;
         const offered = stageWorkflows(next.stage, next.available);
         const order = offered.slice(0, 1);
@@ -3837,6 +3961,12 @@ ${GUEST_UI_LOOK_CSS}`;
         trigger.disabled = next.disabled || !!next.pending;
       },
       dispose() {
+        deferred = null;
+        revealScrollPending = false;
+        root2.removeEventListener("focusin", revealFocus);
+        root2.removeEventListener("focusout", focusLeft);
+        root2.removeEventListener("click", deferMenu, true);
+        root2.removeEventListener("scroll", scrolled);
         state = opened = null;
         trigger.removeEventListener("click", capture, true);
         more.dispose();
@@ -3885,66 +4015,6 @@ ${GUEST_UI_LOOK_CSS}`;
     return handle;
   }
 
-  // src/panel/button-icon.ts
-  var paths = {
-    refresh: "M20 11a8 8 0 1 1-2.4-5.7M20 4v5h-5",
-    create: "M12 5v14M5 12h14",
-    board: "M3 4h18v16H3zM9 4v16M15 4v16",
-    list: "M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01",
-    copy: "M9 9h11v11H9zM15 9V4H4v11h5",
-    archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
-    delete: "M4 7h16M10 4h4m4 3-1 13H7L6 7m4 4v5m4-5v5",
-    settings: "m9 3 6 0 1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
-    collapse: "m6 9 6 6 6-6M4 3h16M4 21h16",
-    expand: "m6 15 6-6 6 6M4 3h16M4 21h16",
-    filter: "M4 5h16l-6 7v7l-4-2v-5z",
-    chevron: "m9 5 7 7-7 7",
-    back: "m15 5-7 7 7 7",
-    stop: "M8 3h8l5 5v8l-5 5H8l-5-5V8zM8 8l8 8M16 8l-8 8",
-    wand: "m4 20 12-12 4 4L8 24M14 2v4M2 10h4M19 2v4M20 6h4",
-    running: "m8 4 12 8-12 8z",
-    waiting: "M8 4v16M16 4v16",
-    failed: "M4 4h16v16H4z",
-    warning: "m12 3 10 18H2zM12 9v5M12 17v1",
-    idle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
-    open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
-    github: "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4"
-  };
-  function createIcon(name) {
-    const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg2.setAttribute("viewBox", "0 0 24 24");
-    svg2.setAttribute("aria-hidden", "true");
-    svg2.setAttribute("fill", "none");
-    svg2.setAttribute("stroke", "currentColor");
-    svg2.setAttribute("stroke-width", "1.8");
-    svg2.setAttribute("stroke-linecap", "round");
-    svg2.setAttribute("stroke-linejoin", "round");
-    if (name === "failed") {
-      svg2.setAttribute("fill", "currentColor");
-      svg2.setAttribute("stroke", "none");
-    }
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", paths[name]);
-    svg2.append(path);
-    return svg2;
-  }
-  var iconStyles;
-  function addButtonIcon(root2, name) {
-    if (!iconStyles) {
-      iconStyles = document.createElement("style");
-      iconStyles.textContent = `
-      .loading-action .oc-sdk-btn > svg { width: 1rem; height: 1rem; flex: none; }
-      .loading-action .oc-sdk-btn[data-loading="true"] > svg,
-      .icon-control .oc-sdk-btn > span:empty:not(.oc-sdk-spinner-ring) { display: none; }
-      .icon-button .oc-sdk-btn { color: var(--oc-muted); }
-    `;
-      document.head.append(iconStyles);
-    }
-    root2.classList.add("loading-action");
-    if (!root2.querySelector("button").textContent?.trim()) root2.classList.add("icon-control");
-    root2.querySelector("button").prepend(createIcon(name));
-  }
-
   // src/panel/area-badges.ts
   function mountAreaBadges(parent, { compact = false } = {}) {
     const group = document.createElement("div");
@@ -3970,25 +4040,46 @@ ${GUEST_UI_LOOK_CSS}`;
     function measure() {
       frame = 0;
       const width = group.getBoundingClientRect().width;
-      if (!width || !counter || !targets.length) return;
+      if (!counter || !targets.length) return;
       targets.forEach((target) => target.hidden = false);
       counterRoot.hidden = true;
-      const gap = parseFloat(getComputedStyle(group).columnGap) || 0;
+      if (!width) {
+        targets.forEach((target) => target.hidden = true);
+        return;
+      }
+      const style = getComputedStyle(group);
+      const rows = style.flexWrap === "wrap" ? 2 : 1;
+      const gap = parseFloat(style.columnGap) || 0;
       const widths = targets.map((target) => target.getBoundingClientRect().width);
-      const total = widths.reduce((sum, width2) => sum + width2, 0) + gap * (widths.length - 1);
-      if (total <= width) return;
+      const fits = (shown2, countWidth = 0) => {
+        let row = 1;
+        let used = 0;
+        const sizes = widths.slice(0, shown2);
+        if (countWidth) sizes.push(countWidth);
+        for (const size of sizes) {
+          if (size > width) return false;
+          if (used && used + gap + size > width) {
+            row++;
+            used = 0;
+          }
+          if (row > rows) return false;
+          used += (used ? gap : 0) + size;
+        }
+        return true;
+      };
+      let shown = 0;
+      while (shown < widths.length && fits(shown + 1)) shown++;
+      if (shown === widths.length) return;
       counterRoot.hidden = false;
-      let shown = widths.length - 1;
-      let used = total - widths[shown] - gap;
       while (true) {
         const hidden = widths.length - shown;
         counter.update({ label: `+${hidden}` });
         countText.textContent = `${hidden} more ${hidden === 1 ? "label" : "labels"}`;
-        if (!shown || used + gap + counterRoot.getBoundingClientRect().width <= width) break;
+        if (!shown || fits(shown, counterRoot.getBoundingClientRect().width)) break;
         shown--;
-        used -= widths[shown] + (shown ? gap : 0);
       }
       targets.forEach((target, index) => target.hidden = index >= shown);
+      if (counterRoot.getBoundingClientRect().width > width) counterRoot.hidden = true;
     }
     const schedule = () => {
       if (!disposed && compact && !frame) frame = requestAnimationFrame(measure);
@@ -4013,7 +4104,10 @@ ${GUEST_UI_LOOK_CSS}`;
     return {
       update(areas) {
         const next = JSON.stringify(areas);
-        if (signature === next) return;
+        if (signature === next) {
+          schedule();
+          return;
+        }
         clear();
         signature = next;
         group.hidden = !areas.length;
@@ -4247,7 +4341,7 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     };
   }
-  function mountActivity(root2, open, { reserveSpace = false } = {}) {
+  function mountActivity(root2, open, { passive = false } = {}) {
     const target = document.createElement("span");
     target.className = "session-activity";
     root2.append(target);
@@ -4261,21 +4355,29 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     });
     addButtonIcon(target, "running");
+    const button2 = target.querySelector("button");
+    const idle = document.createElement("span");
+    idle.className = "activity-idle";
+    idle.setAttribute("role", "img");
+    idle.setAttribute("aria-label", "No current session activity");
+    idle.append(createIcon("idle"));
+    idle.hidden = true;
+    if (passive) target.append(idle);
     const labels = { failed: "Failed", waiting: "Waiting", running: "Running" };
     return {
       update(next) {
         const replaced = next?.state !== item?.state;
         item = next;
-        target.hidden = !next && !reserveSpace;
-        target.style.visibility = next ? "" : "hidden";
-        target.inert = !next;
+        target.hidden = !next && !passive;
+        button2.hidden = !next;
+        idle.hidden = !!next;
+        target.dataset.state = next?.state ?? "idle";
         if (!next) return;
         if (replaced) {
           target.querySelector("button > svg")?.remove();
           addButtonIcon(target, next.state);
         }
         const label = `${labels[next.state]}: ${next.title}`;
-        const button2 = target.querySelector("button");
         button2.setAttribute("aria-label", label);
         tooltip(button2, label);
         target.dataset.state = next.state;
@@ -4520,7 +4622,7 @@ ${GUEST_UI_LOOK_CSS}`;
           dropdown.hidden = false;
           trigger.setAttribute("aria-expanded", "true");
           place();
-          (unary() ? conditionTrigger : selector.control).focus();
+          trigger.focus();
         } else close(true);
       }
     });
@@ -4531,7 +4633,7 @@ ${GUEST_UI_LOOK_CSS}`;
     const countRoot = document.createElement("span");
     countRoot.className = "label-filter-count";
     countRoot.setAttribute("aria-hidden", "true");
-    const count2 = mountBadge(countRoot, { label: "", tone: "neutral" });
+    const count2 = mountBadge(countRoot, { label: "", tone: "primary" });
     countRoot.hidden = true;
     trigger.append(countRoot);
     boundary.append(triggerRoot, dropdown);
@@ -4574,11 +4676,9 @@ ${GUEST_UI_LOOK_CSS}`;
           query = "";
           selector.input.update({ value: "" });
           paintSelector();
-          selector.control.focus();
         },
         remove: (label) => {
           change({ ...current, selected: current.selected.filter((value) => value !== label) });
-          selector.control.focus();
         }
       },
       "Search labels"
@@ -4590,11 +4690,12 @@ ${GUEST_UI_LOOK_CSS}`;
       size: "sm",
       onClick: () => {
         change({ condition: "contains", selected: [] });
-        selector.control.focus();
+        clearRoot.querySelector("button").focus();
       }
     });
     dropdown.append(conditionRoot, selectorRoot, clearRoot);
     function paintSelector() {
+      const focused = selector.editor.contains(document.activeElement) ? document.activeElement : null;
       selectorRoot.hidden = unary();
       selector.update({
         selected: current.selected,
@@ -4604,6 +4705,7 @@ ${GUEST_UI_LOOK_CSS}`;
         editing: true,
         emptyMessage: "No matching labels"
       });
+      if (focused && !focused.isConnected && !dropdown.hidden) conditionTrigger.focus();
     }
     function close(restoreFocus = false) {
       if (dropdown.hidden) return;
@@ -4648,7 +4750,7 @@ ${GUEST_UI_LOOK_CSS}`;
     };
     boundary.addEventListener("keydown", onKey);
     boundary.addEventListener("focusout", onFocusOut);
-    selector.editor.addEventListener("pointerdown", (event) => {
+    selector.editor.addEventListener("mousedown", (event) => {
       if (event.button === 0 && event.target.closest("button")) event.preventDefault();
     });
     selector.control.addEventListener("keydown", (event) => {
@@ -4693,84 +4795,6 @@ ${GUEST_UI_LOOK_CSS}`;
         count2.dispose();
         triggerHandle.dispose();
         boundary.remove();
-      }
-    };
-  }
-
-  // src/panel/change-indicator.ts
-  var styles;
-  function mountChangeIndicator(parent) {
-    if (!styles) {
-      styles = document.createElement("style");
-      styles.textContent = `
-      .change-indicator { display: inline-flex; position: relative; width: 2rem; height: 2rem; flex: none; align-items: center; justify-content: center; color: var(--oc-muted); }
-      .change-indicator > svg { width: 100%; height: 100%; overflow: visible; }
-      .indicator-track { stroke: var(--oc-border); }
-      .indicator-arc { stroke: var(--oc-fg); transform: rotate(-90deg); transform-origin: center; }
-      .indicator-glyph { position: absolute; width: .75rem; height: .75rem; }
-      .indicator-glyph > svg { width: 100%; height: 100%; }
-      .change-indicator[data-state="running"] .indicator-glyph { color: var(--oc-success-text); }
-      .change-indicator[data-state="waiting"] .indicator-glyph { color: var(--oc-warning-text); }
-      .change-indicator[data-state="failed"] .indicator-glyph { color: var(--oc-error-text); }
-      .indicator-progress { position: absolute; inset: 0; }
-    `;
-      document.head.append(styles);
-    }
-    const element = document.createElement("span");
-    element.className = "change-indicator";
-    const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg2.setAttribute("viewBox", "0 0 32 32");
-    svg2.setAttribute("aria-hidden", "true");
-    svg2.setAttribute("fill", "none");
-    const circle = (className, radius2) => {
-      const node = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      node.setAttribute("class", className);
-      node.setAttribute("cx", "16");
-      node.setAttribute("cy", "16");
-      node.setAttribute("r", String(radius2));
-      node.setAttribute("stroke-width", "2");
-      svg2.append(node);
-      return node;
-    };
-    circle("indicator-track", 10);
-    const arc = circle("indicator-arc", 10);
-    arc.setAttribute("pathLength", "100");
-    const progress = document.createElement("span");
-    progress.className = "indicator-progress";
-    progress.setAttribute("role", "progressbar");
-    progress.setAttribute("aria-valuemin", "0");
-    const glyph = document.createElement("span");
-    glyph.className = "indicator-glyph";
-    glyph.setAttribute("role", "img");
-    element.append(svg2, progress, glyph);
-    parent.append(element);
-    return {
-      element,
-      update(state) {
-        const taskLabel = state.totalTasks ? `${state.completedTasks} of ${state.totalTasks} tasks complete` : "No tasks";
-        progress.hidden = !state.totalTasks;
-        arc.style.display = state.totalTasks ? "" : "none";
-        progress.setAttribute("aria-label", taskLabel);
-        progress.setAttribute("aria-valuenow", String(state.completedTasks));
-        progress.setAttribute("aria-valuemax", String(state.totalTasks));
-        arc.setAttribute(
-          "stroke-dasharray",
-          `${state.totalTasks ? 100 * state.completedTasks / state.totalTasks : 0} 100`
-        );
-        if (element.dataset.state !== state.activity) {
-          element.dataset.state = state.activity;
-          glyph.replaceChildren();
-          if (state.activity !== "idle" && state.activity !== "unknown")
-            glyph.append(createIcon(state.activity));
-        }
-        glyph.setAttribute(
-          "aria-label",
-          state.totalTasks ? state.activityLabel : `${taskLabel}. ${state.activityLabel}`
-        );
-        tooltip(element, [taskLabel, state.activityLabel].filter(Boolean).join(". "));
-      },
-      dispose() {
-        element.remove();
       }
     };
   }
@@ -4823,10 +4847,10 @@ ${GUEST_UI_LOOK_CSS}`;
     presentations.className = "presentation-choice toolbar-button-group";
     presentations.setAttribute("role", "group");
     presentations.setAttribute("aria-label", "Change presentation");
-    const presentationControls = ["board", "list"].map((value) => {
+    const presentationControls = ["board", "compact", "list"].map((value) => {
       const target = document.createElement("span");
       presentations.append(target);
-      const label = value === "board" ? "Board" : "List";
+      const label = value === "board" ? "Card view" : value === "compact" ? "Compact view" : "List view";
       const handle = mountButton(target, {
         label: "",
         variant: "outline",
@@ -4893,11 +4917,29 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     });
     tallyGroup.append(tally);
-    heading.append(project, tallyGroup, presentations);
+    heading.append(project, tallyGroup);
     const labelFilterRoot = document.createElement("span");
     labelFilterRoot.className = "board-label-filter";
     const labelFilter = release_features_default.boardFiltering ? mountLabelFilter(labelFilterRoot, callbacks.filter) : null;
-    toolbar.append(searchRoot, labelFilterRoot, headingActions);
+    const overflowRoot = document.createElement("span");
+    overflowRoot.className = "toolbar-overflow";
+    let presentation = "board";
+    const overflow = mountMenu(overflowRoot, {
+      label: "",
+      variant: "outline",
+      items: [],
+      onSelect: (id) => {
+        if (!overflowButton.getClientRects().length) return;
+        if (id === "board" || id === "list" || id === "compact") callbacks.presentation(id);
+        else if (id === "collapse" || id === "expand")
+          callbacks.collapse?.(void 0, id === "collapse");
+      }
+    });
+    addButtonIcon(overflowRoot, "more");
+    const overflowButton = overflowRoot.querySelector("button");
+    overflowButton.setAttribute("aria-label", "View and section options");
+    tooltip(overflowButton, "View and section options");
+    toolbar.append(searchRoot, labelFilterRoot, presentations, headingActions, overflowRoot);
     const notices = document.createElement("div");
     const setupNotice = mountAlert(notices);
     header.append(notices, heading, toolbar);
@@ -4930,23 +4972,52 @@ ${GUEST_UI_LOOK_CSS}`;
     });
     body.append(contextNotice, board);
     const cards = /* @__PURE__ */ new Map();
+    function paintProgress(entry) {
+      const change = entry.current.change;
+      const artifacts = change.totalArtifacts > 0 && (change.completedArtifacts < change.totalArtifacts || !change.totalTasks);
+      const total = artifacts ? change.totalArtifacts : change.totalTasks;
+      const completed = artifacts ? change.completedArtifacts : change.completedTasks;
+      const label = total ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete` : void 0;
+      entry.progressRoot.hidden = !total;
+      entry.progressRoot.dataset.phase = artifacts ? "artifacts" : "tasks";
+      entry.progress.update({
+        value: total ? Math.round(100 * completed / total) : 0,
+        tone: artifacts ? "primary" : void 0,
+        label: presentation === "board" ? label : void 0
+      });
+      const bar = entry.progressRoot.querySelector('[role="progressbar"]');
+      if (label) bar.setAttribute("aria-label", label);
+      else bar.removeAttribute("aria-label");
+    }
     let focusedControl = null;
     const rememberFocus = (event) => {
-      focusedControl = event.target instanceof HTMLElement ? event.target : null;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      focusedControl = target && overflowRoot.contains(target) ? overflowButton : target;
     };
     const forgetFocus = (event) => {
-      if (event.relatedTarget || focusedControl?.getClientRects().length) focusedControl = null;
+      if (event.relatedTarget || event.target instanceof HTMLElement && event.target.getClientRects().length)
+        focusedControl = null;
     };
     const restoreVisibleFocus = (candidate = focusedControl) => {
       if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
-      candidate.closest(".change-card")?.querySelector(".card-main")?.focus();
+      if (toolbar.contains(candidate)) {
+        if (overflowButton.getClientRects().length) overflowButton.focus();
+        else presentationControls.find(({ value }) => value === presentation)?.button.focus();
+      } else
+        candidate.closest(".change-card")?.querySelector(".card-main")?.focus();
     };
     const resized = () => {
+      for (const entry of cards.values()) {
+        paintProgress(entry);
+        entry.action.reconcileLayout();
+      }
       search.update({
         value: searchValue,
         placeholder: innerWidth <= 640 ? "Search" : "Search changes"
       });
-      restoreVisibleFocus();
+      const menuFocused = overflowButton.getAttribute("aria-expanded") === "true";
+      if (menuFocused && overflowButton.getClientRects().length) overflowButton.focus();
+      else restoreVisibleFocus(menuFocused ? overflowButton : focusedControl);
     };
     main.addEventListener("focusin", rememberFocus);
     main.addEventListener("focusout", forgetFocus);
@@ -4963,67 +5034,55 @@ ${GUEST_UI_LOOK_CSS}`;
         const titleText = document.createElement("span");
         titleText.className = "card-title-text";
         title.append(titleText);
-        const indicatorRoot = document.createElement("span");
-        indicatorRoot.className = "list-indicator";
-        const sessionRoot = document.createElement("span");
-        sessionRoot.className = "list-session icon-control";
-        const session = mountButton(sessionRoot, {
-          label: "",
-          variant: "ghost",
-          size: "sm",
-          onClick: () => {
-            const current = cards.get(cardKey)?.current;
-            if (current?.activity) current.openSession?.(current.activity.sessionId);
-          }
-        });
-        const indicator = mountChangeIndicator(indicatorRoot);
-        node.append(indicatorRoot, sessionRoot);
-        const progressLabel = document.createElement("p");
-        progressLabel.className = "progress-label oc-sdk-progress-label";
+        const taskCount = document.createElement("span");
+        taskCount.className = "list-task-count";
+        title.append(taskCount);
         const progressRoot = document.createElement("div");
+        progressRoot.className = "card-phase-progress";
         const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
         const actionRoot = document.createElement("span");
         actionRoot.className = "card-actions";
         const action = mountPrimaryAction(actionRoot);
         title.addEventListener("click", () => cards.get(cardKey)?.current.open());
-        const status = document.createElement("p");
+        const status = document.createElement("span");
         status.className = "stale-label";
         const titleRow = document.createElement("div");
         titleRow.className = "card-title-row title-name-row";
         titleRow.append(title);
-        const activity2 = mountActivity(
+        const activity = mountActivity(
           titleRow,
           (id) => cards.get(cardKey)?.current.openSession?.(id),
-          { reserveSpace: !item.archived }
+          { passive: !item.archived }
         );
+        titleRow.prepend(titleRow.querySelector(".session-activity"));
         node.append(titleRow);
         const goal = document.createElement("p");
         goal.className = "card-goal";
         node.append(goal);
-        const areas = mountAreaBadges(node, { compact: true });
+        const lower = document.createElement("div");
+        lower.className = "card-lower";
+        node.append(lower);
+        const areas = mountAreaBadges(lower, { compact: true });
         const footer = document.createElement("div");
         footer.className = "card-footer";
-        footer.append(progressLabel, progressRoot, actionRoot, status);
-        node.append(footer);
+        footer.append(progressRoot, actionRoot);
+        lower.append(footer);
         entry = {
           node,
           title,
           titleText,
+          taskCount,
           areas,
-          progressLabel,
           goal,
           footer,
+          lower,
           actionRoot,
           progressRoot,
           progress,
           action,
           status,
           current: item,
-          activity: activity2,
-          indicator,
-          indicatorRoot,
-          sessionRoot,
-          session
+          activity
         };
         cards.set(cardKey, entry);
       }
@@ -5032,44 +5091,18 @@ ${GUEST_UI_LOOK_CSS}`;
       entry.node.classList.toggle("has-labels", !!item.change.affectedAreas.length);
       entry.activity.update(item.archived ? null : item.activity ?? null);
       const change = item.change;
-      const activity = item.archived ? null : item.activity;
-      const activityLabel = activity ? `${activity.state[0].toUpperCase() + activity.state.slice(1)}: ${activity.title}` : "No current session activity";
-      entry.indicator.update({
-        completedTasks: change.completedTasks,
-        totalTasks: change.totalTasks,
-        activity: activity?.state ?? "idle",
-        activityLabel
-      });
-      const sessionButton = entry.sessionRoot.querySelector("button");
-      sessionButton.setAttribute("aria-label", activityLabel);
-      sessionButton.setAttribute(
+      entry.title.setAttribute("aria-label", change.id);
+      const completion = change.totalTasks ? `${change.completedTasks} of ${change.totalTasks}` : "No tasks";
+      entry.taskCount.textContent = completion;
+      entry.title.setAttribute(
         "aria-description",
-        change.totalTasks ? `${change.completedTasks} of ${change.totalTasks} tasks complete` : "No tasks"
+        change.totalTasks ? `${completion} tasks complete` : completion
       );
-      tooltip(
-        sessionButton,
-        [
-          activityLabel,
-          change.totalTasks ? `${change.completedTasks} of ${change.totalTasks} tasks complete` : ""
-        ].filter(Boolean).join(". ")
-      );
-      const indicatorParent = activity ? sessionButton : entry.indicatorRoot;
-      if (entry.indicator.element.parentElement !== indicatorParent)
-        indicatorParent.append(entry.indicator.element);
-      entry.indicatorRoot.hidden = !!activity;
-      entry.sessionRoot.hidden = !activity;
       if (entry.titleText.textContent !== change.id) entry.titleText.textContent = change.id;
       entry.areas.update(change.affectedAreas);
       entry.goal.textContent = change.goal ?? "";
       entry.goal.hidden = !change.goal;
-      const label = change.completedArtifacts < change.totalArtifacts ? `${change.completedArtifacts} of ${change.totalArtifacts} artefacts` : "";
-      if (entry.progressLabel.textContent !== label) entry.progressLabel.textContent = label;
-      entry.progressLabel.hidden = !label;
-      entry.progressRoot.hidden = !change.totalTasks;
-      entry.progress.update({
-        value: change.totalTasks ? Math.round(100 * change.completedTasks / change.totalTasks) : 0,
-        label: `${change.completedTasks} of ${change.totalTasks} tasks complete`
-      });
+      paintProgress(entry);
       if (item.archived) entry.action.dispose();
       else
         entry.action.update({
@@ -5082,10 +5115,19 @@ ${GUEST_UI_LOOK_CSS}`;
         });
       entry.actionRoot.hidden = !!item.archived;
       entry.status.hidden = !item.stale && !item.unavailable;
-      entry.footer.hidden = !!item.archived && !label && !change.totalTasks && entry.status.hidden;
+      const statusParent = presentation === "list" ? entry.title : entry.node;
+      if (entry.status.parentElement !== statusParent)
+        statusParent.insertBefore(entry.status, presentation === "list" ? null : entry.goal);
+      entry.footer.hidden = !!item.archived && entry.progressRoot.hidden;
+      entry.lower.hidden = !!item.archived && !change.affectedAreas.length && entry.progressRoot.hidden;
       if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
       else if (item.stale)
         entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
+      if (!entry.status.hidden)
+        entry.title.setAttribute(
+          "aria-description",
+          `${entry.title.getAttribute("aria-description")}. ${entry.status.textContent}`
+        );
       return entry.node;
     }
     let currentAvailable = null;
@@ -5103,6 +5145,17 @@ ${GUEST_UI_LOOK_CSS}`;
       update(state) {
         const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         main.dataset.presentation = state.presentation;
+        presentation = state.presentation;
+        overflow.update({
+          items: [
+            { id: "board", label: "Card view" },
+            { id: "compact", label: "Compact view" },
+            { id: "list", label: "List view" },
+            { separator: true },
+            { id: "collapse", label: "Collapse all" },
+            { id: "expand", label: "Expand all" }
+          ]
+        });
         for (const { value, button: button2 } of presentationControls)
           button2.setAttribute("aria-pressed", String(value === state.presentation));
         projectName.textContent = state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
@@ -5140,8 +5193,6 @@ ${GUEST_UI_LOOK_CSS}`;
           entry.progress.dispose();
           entry.areas.dispose();
           entry.activity.dispose();
-          entry.indicator.dispose();
-          entry.session.dispose();
           entry.node.remove();
           cards.delete(id);
         }
@@ -5189,6 +5240,7 @@ ${GUEST_UI_LOOK_CSS}`;
           });
         }
         restoreVisibleFocus(focused);
+        for (const entry of cards.values()) entry.action.reconcileLayout();
       },
       dispose() {
         main.removeEventListener("focusin", rememberFocus);
@@ -5200,8 +5252,6 @@ ${GUEST_UI_LOOK_CSS}`;
           entry.progress.dispose();
           entry.areas.dispose();
           entry.activity.dispose();
-          entry.indicator.dispose();
-          entry.session.dispose();
         }
         cards.clear();
         newChange.dispose();
@@ -5212,6 +5262,7 @@ ${GUEST_UI_LOOK_CSS}`;
         settings.dispose();
         presentationControls.forEach(({ handle }) => handle.dispose());
         controls.forEach((handle) => handle.dispose());
+        overflow.dispose();
         labelFilter?.dispose();
         projectButton.dispose();
         sections.forEach((section) => {
@@ -12187,7 +12238,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         });
         queueMicrotask(() => {
           const opener = [...appRoot.querySelectorAll(".card-main")].find(
-            (button2) => button2.textContent === name
+            (button2) => button2.getAttribute("aria-label") === name
           );
           if (opener) opener.focus();
           else focusBoard();
@@ -12401,11 +12452,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const offReady = host2.onReady((ready2) => {
       deviceStorage = ready2.features?.deviceStorage === true;
       if (!receivedReady) {
-        presentation = ready2.device?.formFactor === "phone" || ready2.device?.formFactor === "tablet" ? "list" : "board";
+        presentation = ready2.device?.formFactor === "phone" ? "compact" : ready2.device?.formFactor === "tablet" ? "list" : "board";
         if (deviceStorage) {
           const selection3 = presentationSelection;
           void host2.storage.get("presentation:changes", { scope: "device" }).then((value) => {
-            if (!disposed && selection3 === presentationSelection && (value === "board" || value === "list")) {
+            if (!disposed && selection3 === presentationSelection && (value === "board" || value === "list" || value === "compact")) {
               presentation = value;
               render();
             }

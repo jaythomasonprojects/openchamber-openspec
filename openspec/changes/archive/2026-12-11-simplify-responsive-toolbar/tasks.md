@@ -53,12 +53,12 @@ caption/scroll pick.
       corner-badge geometry when that independent change is present, all eight primary captions,
       List-local scrolling/focus reveal, guarded first menu activation, and unchanged Card/Compact
       identity and label geometry. Record commands and unavailable coverage explicitly.
-- [ ] 3.2 Perform the `AGENTS.md` loopback development-host check with the rebuilt extension
+- [x] 3.2 Perform the `AGENTS.md` loopback development-host check with the rebuilt extension
       enabled; verify all three wide/menu choices, keyboard focus and mode-specific More disclosure
       including More in narrow List and Compact, action panning/full-button focus reveal and native
       menus without selecting real workflow launch destinations. Coordinate test-host ownership with
       the lead; do not stop, reinstall over or reconfigure a user-owned preview or protected host.
-- [ ] 3.3 Run `npm run check` for the combined approved More/List-alignment/local-scroll revision,
+- [x] 3.3 Run `npm run check` for the combined approved More/List-alignment/local-scroll revision,
       then verify source/spec/scenario coherence across this change,
       `simplify-list-progress-and-labels` and `fix-label-filter-focus`. Inspect the rebuilt bundles
       and scoped diff; resolve findings and repeat affected verification until it passes. Report

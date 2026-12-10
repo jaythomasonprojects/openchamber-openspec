@@ -51,7 +51,7 @@
       }
       .board-header .heading {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-columns: minmax(0, 1fr) auto;
         column-gap: 12px;
         row-gap: 0;
       }
@@ -115,13 +115,16 @@
         position: relative;
         display: inline-flex;
       }
-      .label-filter > span > button {
+      .label-filter > span {
         position: relative;
+        display: inline-flex;
       }
       .label-filter-count {
         position: absolute;
-        top: -4px;
-        right: -4px;
+        display: flex;
+        top: 0;
+        right: 0;
+        transform: translate(50%, -50%);
         pointer-events: none;
       }
       .label-filter-dropdown {
@@ -212,13 +215,24 @@
         border-top-left-radius: 0;
         border-bottom-left-radius: 0;
       }
+      .toolbar-button-group > span:not(:first-child):not(:last-child) > button {
+        border-radius: 0;
+      }
+      .toolbar-overflow {
+        display: none;
+      }
+      @media (max-width: 48rem) {
+        .toolbar .presentation-choice,
+        .toolbar .heading-actions {
+          display: none;
+        }
+        .toolbar-overflow {
+          display: inline-flex;
+        }
+      }
       @media (max-width: 640px) {
         .board-header .heading {
-          grid-template-columns: minmax(0, 1fr) auto;
-        }
-        .heading .presentation-choice {
-          grid-column: 2;
-          grid-row: 1;
+          grid-template-columns: minmax(0, 1fr);
         }
         .heading .board-tally-group {
           grid-column: 1 / -1;
@@ -234,96 +248,112 @@
         container-type: inline-size;
         container-name: change-list;
       }
-      .list-indicator,
-      .list-session {
+      .list-task-count {
         display: none;
+      }
+      .card-lower {
+        display: contents;
       }
       [data-presentation="list"] .change-card {
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr) min(14rem, 25%) auto;
+        grid-template-columns: auto minmax(0, 1fr) auto;
         align-items: center;
         column-gap: 8px;
       }
-      [data-presentation="list"] :is(.list-indicator, .list-session) {
-        display: inline-flex;
-        grid-column: 1;
-        grid-row: 1;
-      }
-      [data-presentation="list"] .list-indicator {
-        box-sizing: border-box;
-        width: calc(32rem / 14);
-        height: 2rem;
-        align-items: center;
-        justify-content: center;
-      }
-      [data-presentation="list"] .list-session .oc-sdk-btn {
-        padding: 0;
-        width: calc(32rem / 14);
-      }
       [data-presentation="list"] .change-card.archived {
-        grid-template-columns: auto minmax(0, 1fr) min(14rem, 25%);
+        grid-template-columns: minmax(0, 1fr);
       }
-      [data-presentation="list"] .change-card.archived:not(.has-labels) {
-        grid-template-columns: auto minmax(0, 1fr);
+      [data-presentation="list"] .archived .card-main {
+        grid-column: 1;
       }
-      [data-presentation="list"]
-        :is(.card-goal, .progress-label, .card-footer > div, .session-activity) {
+      [data-presentation="list"] :is(.card-goal, .progress-label, .card-footer > div) {
         display: none;
       }
       [data-presentation="list"] .card-title-row {
+        display: contents;
+      }
+      [data-presentation="list"] .session-activity {
+        grid-column: 1;
+        grid-row: 1;
+      }
+      [data-presentation="list"] .card-main {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
         grid-column: 2;
         grid-row: 1;
       }
       [data-presentation="list"] .card-title-text {
         display: block;
+        min-width: 0;
+        max-width: 100%;
+        flex: 1;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       [data-presentation="list"] .affected-areas {
-        grid-column: 3;
-        grid-row: 1;
-        max-width: 14rem;
-        justify-content: flex-end;
+        display: none;
       }
       [data-presentation="list"] .card-footer {
         display: contents;
       }
       [data-presentation="list"] .card-actions {
-        grid-column: 4;
+        grid-column: 3;
         grid-row: 1;
       }
-      [data-presentation="list"] .stale-label {
-        grid-column: 2 / -1;
-      }
-      @media (max-width: 640px) {
-        [data-presentation="list"] .change-card {
-          grid-template-columns: auto minmax(0, 1fr) auto;
-          padding-inline: calc(6rem / 14);
-          column-gap: calc(4rem / 14);
+      @container change-list (width > 640px) {
+        [data-presentation="list"] .change-card.has-labels {
+          grid-template-columns: auto minmax(0, 28ch) minmax(0, 1fr) auto;
         }
-        [data-presentation="list"] .change-card.archived {
-          grid-template-columns: auto minmax(0, 1fr);
+        [data-presentation="list"] .change-card.has-labels.archived {
+          grid-template-columns: minmax(0, 28ch) minmax(0, 1fr);
         }
-        [data-presentation="list"] .affected-areas {
-          display: none;
-        }
-        [data-presentation="list"] .card-actions {
+        [data-presentation="list"] .has-labels .affected-areas {
+          display: flex;
           grid-column: 3;
           grid-row: 1;
         }
-        [data-presentation="list"] .primary-more {
-          display: none;
+        [data-presentation="list"] .has-labels .card-actions {
+          grid-column: 4;
+        }
+        [data-presentation="list"] .has-labels.archived .affected-areas {
+          grid-column: 2;
         }
       }
-      @container change-list (max-width: 20rem) {
-        [data-presentation="list"] .card-title-row {
-          grid-column: 2 / -1;
+      @container change-list (width <= 640px) {
+        [data-presentation="list"] .change-card {
+          grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
+          column-gap: 0;
+        }
+        [data-presentation="list"] .change-card.archived {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        [data-presentation="list"] .session-activity {
+          margin-inline-end: 8px;
+        }
+        /* The shared coarse-target floor includes #root; only this name may yield it. */
+        #root [data-presentation="list"] .card-main {
+          min-inline-size: 0;
         }
         [data-presentation="list"] .card-actions {
-          grid-column: 2 / -1;
-          grid-row: 2;
-          justify-self: end;
+          --constrained-actions: 1;
+          /* Stretch the scrollport so WebKit's intrinsic row height cannot offset its controls. */
+          align-self: stretch;
+          align-items: center;
+          min-inline-size: 0;
+          overflow-x: auto;
+          justify-content: flex-start;
+        }
+        [data-presentation="list"] .card-actions > span {
+          flex: none;
+        }
+        [data-presentation="list"]
+          .card-actions
+          :is(.workflow-more, .workflow-main, .workflow-destination) {
+          padding-inline: 4px;
+          white-space: nowrap;
         }
       }
       .board {
@@ -530,6 +560,73 @@
       .card-title-row > .card-main {
         flex: 1;
         min-width: 0;
+      }
+      .card-main .stale-label {
+        min-width: 0;
+        font-weight: 400;
+      }
+      [data-presentation="list"] .stale-label {
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .card-phase-progress[data-phase="artifacts"] {
+        --primary: var(--surface-muted-foreground);
+        --primary-text: var(--surface-muted-foreground);
+      }
+      /* SDK 2.7.3 has no public track-colour hook; keep this approved coupling card-local. */
+      .card-phase-progress[data-phase="tasks"] .oc-sdk-progress-track {
+        background: var(--surface-muted-foreground);
+      }
+      .card-actions {
+        flex-wrap: nowrap;
+      }
+      [data-presentation="board"] .affected-areas-compact {
+        grid-column: 1 / -1;
+        order: -3;
+        flex-wrap: wrap;
+      }
+      [data-presentation="compact"] .card-goal {
+        display: none;
+      }
+      [data-presentation="compact"] .card-title-text {
+        display: block;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      :is([data-presentation="board"], [data-presentation="compact"]) .card-lower {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 9px calc(12rem / 14);
+        min-width: 0;
+      }
+      :is([data-presentation="board"], [data-presentation="compact"]) .archived .card-lower {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      :is([data-presentation="board"], [data-presentation="compact"]) .card-footer {
+        display: contents;
+      }
+      :is([data-presentation="board"], [data-presentation="compact"]) .card-phase-progress {
+        grid-column: 1 / -1;
+        order: -1;
+      }
+      [data-presentation="compact"] .affected-areas-compact {
+        grid-column: 1;
+        flex-wrap: nowrap;
+        overflow: hidden;
+      }
+      [data-presentation="compact"] .affected-areas-compact > span {
+        max-width: none;
+      }
+      [data-presentation="compact"] .affected-areas-compact .oc-sdk-badge {
+        white-space: nowrap;
+        overflow-wrap: normal;
+        max-width: none;
+      }
+      :is([data-presentation="board"], [data-presentation="compact"]) .card-actions {
+        grid-column: 2;
       }
       .detail-copy {
         flex: none;
@@ -785,10 +882,6 @@
         color: var(--primary-text, var(--oc-primary-text, inherit));
       }
       @media (pointer: coarse) {
-        [data-presentation="list"] .list-indicator {
-          min-width: 44px;
-          min-height: 44px;
-        }
         .document-tab-panel {
           min-height: calc(100% - max(48px, 40rem / 14) - 8px);
         }
@@ -841,6 +934,20 @@
         align-items: center;
         flex: none;
       }
+      .activity-idle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: calc(34rem / 14 + 2px);
+        height: calc(28rem / 14);
+        color: var(--oc-muted);
+      }
+      @media (pointer: coarse) {
+        .activity-idle {
+          width: max(44px, 34rem / 14 + 2px);
+          height: max(44px, 36rem / 14);
+        }
+      }
       .session-activity svg {
         width: 16px;
         height: 16px;
@@ -879,9 +986,6 @@
         :is(.board-shell, .detail)
           .view-footer
           :is(.view-footer-row, .view-utilities, .detail-heading-actions) {
-          gap: 4px;
-        }
-        .view-footer .workflow-actions {
           gap: 4px;
         }
         /* SDK xs horizontal metrics keep three split actions alongside utilities at phone widths. */
@@ -1017,6 +1121,10 @@
         border-radius: 10px;
         background: var(--oc-bg, #15191c);
         color: inherit;
+      }
+      dialog.settings-dialog {
+        width: max-content;
+        max-width: min(520px, calc(100% - 32px));
       }
       /* Centre native modals in the frame region the keyboard does not cover. */
       dialog[open]:not(.detail) {

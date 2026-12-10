@@ -109,7 +109,7 @@ local-overflow exception under delegated autonomy; it is not a user caption/scro
       Status. Use the locked Playwright Docker procedure for WebKit if required. Record commands,
       actual geometry and any unavailable coverage without treating launch failures or static
       mockups as passes.
-- [ ] 3.2 Perform the `AGENTS.md` loopback development-host check with the rebuilt extension
+- [x] 3.2 Perform the `AGENTS.md` loopback development-host check with the rebuilt extension
       reinstalled and Disable/Enable confirmed; inspect full Board and Compact at both widths,
       single-bar phase priority/empty states/captions, roomy List labels and narrow omission,
       all-width More, List/Compact identity alignment, passive/archived rows and native
@@ -117,7 +117,7 @@ local-overflow exception under delegated autonomy; it is not a user caption/scro
       focus reveal and native menus at enlarged text without launching workflows or creating real
       sessions/worktrees. Coordinate host ownership with the lead; do not alter a user-owned
       preview, protected configuration or installed host.
-- [ ] 3.3 Run `npm run check` for the approved More/List-alignment/local-action-scroll revision,
+- [x] 3.3 Run `npm run check` for the approved More/List-alignment/local-action-scroll revision,
       validate the affected change deltas and main specs under isolated CLI homes, and independently
       verify implementation against all approved scenarios and designs. Resolve findings and repeat
       affected verification before completing this task. Inspect the rebuilt bundles/diff for

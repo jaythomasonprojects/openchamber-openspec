@@ -75,7 +75,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let sessionId: string | null = null;
   let sessionGeneration = 0;
   let receivedReady = false;
-  let presentation: "board" | "list" = "board";
+  let presentation: "board" | "list" | "compact" = "board";
   let deviceStorage = false;
   let presentationSelection = 0;
   let presentationWrites = Promise.resolve();
@@ -1314,7 +1314,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       });
       queueMicrotask(() => {
         const opener = [...appRoot.querySelectorAll<HTMLButtonElement>(".card-main")].find(
-          (button) => button.textContent === name,
+          (button) => button.getAttribute("aria-label") === name,
         );
         if (opener) opener.focus();
         else focusBoard();
@@ -1546,9 +1546,11 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     deviceStorage = ready.features?.deviceStorage === true;
     if (!receivedReady) {
       presentation =
-        ready.device?.formFactor === "phone" || ready.device?.formFactor === "tablet"
-          ? "list"
-          : "board";
+        ready.device?.formFactor === "phone"
+          ? "compact"
+          : ready.device?.formFactor === "tablet"
+            ? "list"
+            : "board";
       if (deviceStorage) {
         const selection = presentationSelection;
         void host.storage
@@ -1557,7 +1559,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             if (
               !disposed &&
               selection === presentationSelection &&
-              (value === "board" || value === "list")
+              (value === "board" || value === "list" || value === "compact")
             ) {
               presentation = value;
               render();

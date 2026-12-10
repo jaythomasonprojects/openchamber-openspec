@@ -1,4 +1,4 @@
-import { mountButton, mountProgress, mountSearchField } from "@openchamber/sdk/ui";
+import { mountButton, mountMenu, mountProgress, mountSearchField } from "@openchamber/sdk/ui";
 import type { DerivedChange } from "../model.js";
 import { stages, type Workflow } from "./workflow.js";
 import { mountPrimaryAction } from "./primary-action.js";
@@ -13,7 +13,6 @@ import type { PrimaryIntent } from "./primary-action.js";
 import { mountActivity, type Activity } from "./activity.js";
 import { mountAlert, mountIconButton, mountRefreshTime } from "./presentation.js";
 import { mountLabelFilter, type LabelFilter } from "./label-filter.js";
-import { mountChangeIndicator } from "./change-indicator.js";
 
 export type BoardCard = {
   change: DerivedChange;
@@ -27,7 +26,7 @@ export type BoardCard = {
   action: (intent: PrimaryIntent) => void;
 };
 export type BoardState = {
-  presentation: "board" | "list";
+  presentation: "board" | "list" | "compact";
   directory: string | null;
   canCreate: boolean;
   canSetup?: boolean;
@@ -108,10 +107,11 @@ export function mountBoardView(
   presentations.className = "presentation-choice toolbar-button-group";
   presentations.setAttribute("role", "group");
   presentations.setAttribute("aria-label", "Change presentation");
-  const presentationControls = (["board", "list"] as const).map((value) => {
+  const presentationControls = (["board", "compact", "list"] as const).map((value) => {
     const target = document.createElement("span");
     presentations.append(target);
-    const label = value === "board" ? "Board" : "List";
+    const label =
+      value === "board" ? "Card view" : value === "compact" ? "Compact view" : "List view";
     const handle = mountButton(target, {
       label: "",
       variant: "outline",
@@ -178,13 +178,31 @@ export function mountBoardView(
     },
   });
   tallyGroup.append(tally);
-  heading.append(project, tallyGroup, presentations);
+  heading.append(project, tallyGroup);
   const labelFilterRoot = document.createElement("span");
   labelFilterRoot.className = "board-label-filter";
   const labelFilter = releaseFeatures.boardFiltering
     ? mountLabelFilter(labelFilterRoot, callbacks.filter)
     : null;
-  toolbar.append(searchRoot, labelFilterRoot, headingActions);
+  const overflowRoot = document.createElement("span");
+  overflowRoot.className = "toolbar-overflow";
+  let presentation: BoardState["presentation"] = "board";
+  const overflow = mountMenu(overflowRoot, {
+    label: "",
+    variant: "outline",
+    items: [],
+    onSelect: (id) => {
+      if (!overflowButton.getClientRects().length) return;
+      if (id === "board" || id === "list" || id === "compact") callbacks.presentation(id);
+      else if (id === "collapse" || id === "expand")
+        callbacks.collapse?.(undefined, id === "collapse");
+    },
+  });
+  addButtonIcon(overflowRoot, "more");
+  const overflowButton = overflowRoot.querySelector("button")!;
+  overflowButton.setAttribute("aria-label", "View and section options");
+  tooltip(overflowButton, "View and section options");
+  toolbar.append(searchRoot, labelFilterRoot, presentations, headingActions, overflowRoot);
   const notices = document.createElement("div");
   const setupNotice = mountAlert(notices);
   header.append(notices, heading, toolbar);
@@ -223,10 +241,11 @@ export function mountBoardView(
       node: HTMLElement;
       title: HTMLButtonElement;
       titleText: HTMLElement;
+      taskCount: HTMLElement;
       areas: ReturnType<typeof mountAreaBadges>;
-      progressLabel: HTMLElement;
       goal: HTMLElement;
       footer: HTMLElement;
+      lower: HTMLElement;
       actionRoot: HTMLElement;
       progressRoot: HTMLElement;
       progress: ReturnType<typeof mountProgress>;
@@ -234,29 +253,63 @@ export function mountBoardView(
       status: HTMLElement;
       current: BoardCard;
       activity: ReturnType<typeof mountActivity>;
-      indicator: ReturnType<typeof mountChangeIndicator>;
-      indicatorRoot: HTMLElement;
-      sessionRoot: HTMLElement;
-      session: ReturnType<typeof mountButton>;
     }
   >();
+  function paintProgress(entry: typeof cards extends Map<string, infer Entry> ? Entry : never) {
+    const change = entry.current.change;
+    const artifacts =
+      change.totalArtifacts > 0 &&
+      (change.completedArtifacts < change.totalArtifacts || !change.totalTasks);
+    const total = artifacts ? change.totalArtifacts : change.totalTasks;
+    const completed = artifacts ? change.completedArtifacts : change.completedTasks;
+    const label = total
+      ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete`
+      : undefined;
+    entry.progressRoot.hidden = !total;
+    entry.progressRoot.dataset.phase = artifacts ? "artifacts" : "tasks";
+    entry.progress.update({
+      value: total ? Math.round((100 * completed) / total) : 0,
+      tone: artifacts ? "primary" : undefined,
+      label: presentation === "board" ? label : undefined,
+    });
+    // Omitting the SDK caption also removes its bar name, so retain metric semantics explicitly.
+    const bar = entry.progressRoot.querySelector('[role="progressbar"]')!;
+    if (label) bar.setAttribute("aria-label", label);
+    else bar.removeAttribute("aria-label");
+  }
   let focusedControl: HTMLElement | null = null;
   const rememberFocus = (event: FocusEvent) => {
-    focusedControl = event.target instanceof HTMLElement ? event.target : null;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    // The SDK can remove its focused popup before the board receives a resize.
+    focusedControl = target && overflowRoot.contains(target) ? overflowButton : target;
   };
   const forgetFocus = (event: FocusEvent) => {
-    if (event.relatedTarget || focusedControl?.getClientRects().length) focusedControl = null;
+    if (
+      event.relatedTarget ||
+      (event.target instanceof HTMLElement && event.target.getClientRects().length)
+    )
+      focusedControl = null;
   };
   const restoreVisibleFocus = (candidate = focusedControl) => {
     if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
-    candidate.closest(".change-card")?.querySelector<HTMLButtonElement>(".card-main")?.focus();
+    if (toolbar.contains(candidate)) {
+      if (overflowButton.getClientRects().length) overflowButton.focus();
+      else presentationControls.find(({ value }) => value === presentation)?.button.focus();
+    } else
+      candidate.closest(".change-card")?.querySelector<HTMLButtonElement>(".card-main")?.focus();
   };
   const resized = () => {
+    for (const entry of cards.values()) {
+      paintProgress(entry);
+      entry.action.reconcileLayout();
+    }
     search.update({
       value: searchValue,
       placeholder: innerWidth <= 640 ? "Search" : "Search changes",
     });
-    restoreVisibleFocus();
+    const menuFocused = overflowButton.getAttribute("aria-expanded") === "true";
+    if (menuFocused && overflowButton.getClientRects().length) overflowButton.focus();
+    else restoreVisibleFocus(menuFocused ? overflowButton : focusedControl);
   };
   main.addEventListener("focusin", rememberFocus);
   main.addEventListener("focusout", forgetFocus);
@@ -273,30 +326,17 @@ export function mountBoardView(
       const titleText = document.createElement("span");
       titleText.className = "card-title-text";
       title.append(titleText);
-      const indicatorRoot = document.createElement("span");
-      indicatorRoot.className = "list-indicator";
-      const sessionRoot = document.createElement("span");
-      sessionRoot.className = "list-session icon-control";
-      const session = mountButton(sessionRoot, {
-        label: "",
-        variant: "ghost",
-        size: "sm",
-        onClick: () => {
-          const current = cards.get(cardKey)?.current;
-          if (current?.activity) current.openSession?.(current.activity.sessionId);
-        },
-      });
-      const indicator = mountChangeIndicator(indicatorRoot);
-      node.append(indicatorRoot, sessionRoot);
-      const progressLabel = document.createElement("p");
-      progressLabel.className = "progress-label oc-sdk-progress-label";
+      const taskCount = document.createElement("span");
+      taskCount.className = "list-task-count";
+      title.append(taskCount);
       const progressRoot = document.createElement("div");
+      progressRoot.className = "card-phase-progress";
       const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
       const actionRoot = document.createElement("span");
       actionRoot.className = "card-actions";
       const action = mountPrimaryAction(actionRoot);
       title.addEventListener("click", () => cards.get(cardKey)?.current.open());
-      const status = document.createElement("p");
+      const status = document.createElement("span");
       status.className = "stale-label";
       const titleRow = document.createElement("div");
       titleRow.className = "card-title-row title-name-row";
@@ -304,25 +344,30 @@ export function mountBoardView(
       const activity = mountActivity(
         titleRow,
         (id) => cards.get(cardKey)?.current.openSession?.(id),
-        { reserveSpace: !item.archived },
+        { passive: !item.archived },
       );
+      titleRow.prepend(titleRow.querySelector(".session-activity")!);
       node.append(titleRow);
       const goal = document.createElement("p");
       goal.className = "card-goal";
       node.append(goal);
-      const areas = mountAreaBadges(node, { compact: true });
+      const lower = document.createElement("div");
+      lower.className = "card-lower";
+      node.append(lower);
+      const areas = mountAreaBadges(lower, { compact: true });
       const footer = document.createElement("div");
       footer.className = "card-footer";
-      footer.append(progressLabel, progressRoot, actionRoot, status);
-      node.append(footer);
+      footer.append(progressRoot, actionRoot);
+      lower.append(footer);
       entry = {
         node,
         title,
         titleText,
+        taskCount,
         areas,
-        progressLabel,
         goal,
         footer,
+        lower,
         actionRoot,
         progressRoot,
         progress,
@@ -330,10 +375,6 @@ export function mountBoardView(
         status,
         current: item,
         activity,
-        indicator,
-        indicatorRoot,
-        sessionRoot,
-        session,
       };
       cards.set(cardKey, entry);
     }
@@ -342,53 +383,20 @@ export function mountBoardView(
     entry.node.classList.toggle("has-labels", !!item.change.affectedAreas.length);
     entry.activity.update(item.archived ? null : (item.activity ?? null));
     const change = item.change;
-    const activity = item.archived ? null : item.activity;
-    const activityLabel = activity
-      ? `${activity.state[0]!.toUpperCase() + activity.state.slice(1)}: ${activity.title}`
-      : "No current session activity";
-    entry.indicator.update({
-      completedTasks: change.completedTasks,
-      totalTasks: change.totalTasks,
-      activity: activity?.state ?? "idle",
-      activityLabel,
-    });
-    const sessionButton = entry.sessionRoot.querySelector("button")!;
-    sessionButton.setAttribute("aria-label", activityLabel);
-    sessionButton.setAttribute(
+    entry.title.setAttribute("aria-label", change.id);
+    const completion = change.totalTasks
+      ? `${change.completedTasks} of ${change.totalTasks}`
+      : "No tasks";
+    entry.taskCount.textContent = completion;
+    entry.title.setAttribute(
       "aria-description",
-      change.totalTasks
-        ? `${change.completedTasks} of ${change.totalTasks} tasks complete`
-        : "No tasks",
+      change.totalTasks ? `${completion} tasks complete` : completion,
     );
-    tooltip(
-      sessionButton,
-      [
-        activityLabel,
-        change.totalTasks ? `${change.completedTasks} of ${change.totalTasks} tasks complete` : "",
-      ]
-        .filter(Boolean)
-        .join(". "),
-    );
-    const indicatorParent = activity ? sessionButton : entry.indicatorRoot;
-    if (entry.indicator.element.parentElement !== indicatorParent)
-      indicatorParent.append(entry.indicator.element);
-    entry.indicatorRoot.hidden = !!activity;
-    entry.sessionRoot.hidden = !activity;
     if (entry.titleText.textContent !== change.id) entry.titleText.textContent = change.id;
     entry.areas.update(change.affectedAreas);
     entry.goal.textContent = change.goal ?? "";
     entry.goal.hidden = !change.goal;
-    const label =
-      change.completedArtifacts < change.totalArtifacts
-        ? `${change.completedArtifacts} of ${change.totalArtifacts} artefacts`
-        : "";
-    if (entry.progressLabel.textContent !== label) entry.progressLabel.textContent = label;
-    entry.progressLabel.hidden = !label;
-    entry.progressRoot.hidden = !change.totalTasks;
-    entry.progress.update({
-      value: change.totalTasks ? Math.round((100 * change.completedTasks) / change.totalTasks) : 0,
-      label: `${change.completedTasks} of ${change.totalTasks} tasks complete`,
-    });
+    paintProgress(entry);
     if (item.archived) entry.action.dispose();
     else
       entry.action.update({
@@ -401,10 +409,20 @@ export function mountBoardView(
       });
     entry.actionRoot.hidden = !!item.archived;
     entry.status.hidden = !item.stale && !item.unavailable;
-    entry.footer.hidden = !!item.archived && !label && !change.totalTasks && entry.status.hidden;
+    const statusParent = presentation === "list" ? entry.title : entry.node;
+    if (entry.status.parentElement !== statusParent)
+      statusParent.insertBefore(entry.status, presentation === "list" ? null : entry.goal);
+    entry.footer.hidden = !!item.archived && entry.progressRoot.hidden;
+    entry.lower.hidden =
+      !!item.archived && !change.affectedAreas.length && entry.progressRoot.hidden;
     if (item.unavailable) entry.status.textContent = `${change.id} is no longer available.`;
     else if (item.stale)
       entry.status.textContent = `${change.id} is stale; latest summary unavailable.`;
+    if (!entry.status.hidden)
+      entry.title.setAttribute(
+        "aria-description",
+        `${entry.title.getAttribute("aria-description")}. ${entry.status.textContent}`,
+      );
     return entry.node;
   }
   let currentAvailable: ReadonlySet<Workflow> | null = null;
@@ -422,6 +440,17 @@ export function mountBoardView(
     update(state: BoardState) {
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       main.dataset.presentation = state.presentation;
+      presentation = state.presentation;
+      overflow.update({
+        items: [
+          { id: "board", label: "Card view" },
+          { id: "compact", label: "Compact view" },
+          { id: "list", label: "List view" },
+          { separator: true },
+          { id: "collapse", label: "Collapse all" },
+          { id: "expand", label: "Expand all" },
+        ],
+      });
       for (const { value, button } of presentationControls)
         button.setAttribute("aria-pressed", String(value === state.presentation));
       projectName.textContent =
@@ -462,8 +491,6 @@ export function mountBoardView(
         entry.progress.dispose();
         entry.areas.dispose();
         entry.activity.dispose();
-        entry.indicator.dispose();
-        entry.session.dispose();
         entry.node.remove();
         cards.delete(id);
       }
@@ -535,6 +562,7 @@ export function mountBoardView(
         });
       }
       restoreVisibleFocus(focused);
+      for (const entry of cards.values()) entry.action.reconcileLayout();
     },
     dispose() {
       main.removeEventListener("focusin", rememberFocus);
@@ -546,8 +574,6 @@ export function mountBoardView(
         entry.progress.dispose();
         entry.areas.dispose();
         entry.activity.dispose();
-        entry.indicator.dispose();
-        entry.session.dispose();
       }
       cards.clear();
       newChange.dispose();
@@ -558,6 +584,7 @@ export function mountBoardView(
       settings.dispose();
       presentationControls.forEach(({ handle }) => handle.dispose());
       controls.forEach((handle) => handle.dispose());
+      overflow.dispose();
       labelFilter?.dispose();
       projectButton.dispose();
       sections.forEach((section) => {

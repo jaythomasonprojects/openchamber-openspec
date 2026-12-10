@@ -1,4 +1,10 @@
-import { mountButton, mountMenu, type ButtonVariant, type MenuItem } from "@openchamber/sdk/ui";
+import {
+  mountButton,
+  mountMenu,
+  type ButtonSize,
+  type ButtonVariant,
+  type MenuItem,
+} from "@openchamber/sdk/ui";
 import { tooltip } from "./tooltips.js";
 
 type Props = {
@@ -41,6 +47,7 @@ export function mountWorkflowButton(root: HTMLElement) {
     },
   });
   const arrow = menuRoot.querySelector("button")!;
+  arrow.classList.add("workflow-destination");
   const capture = (event: Event) => {
     if (!props?.items.length || props.disabled) {
       event.preventDefault();
@@ -57,6 +64,12 @@ export function mountWorkflowButton(root: HTMLElement) {
   };
   menuRoot.addEventListener("click", labelPopup);
   return {
+    setSize(size: ButtonSize) {
+      main.update({ size });
+      menu.update({ size });
+      // Menu props omit disabled; its native trigger repaint must retain our guard.
+      arrow.disabled = !!props?.disabled;
+    },
     update(next: Props) {
       props = next;
       main.update({

@@ -24,25 +24,47 @@ export function mountAreaBadges(parent: HTMLElement, { compact = false } = {}) {
   function measure() {
     frame = 0;
     const width = group.getBoundingClientRect().width;
-    if (!width || !counter || !targets.length) return;
+    if (!counter || !targets.length) return;
     targets.forEach((target) => (target.hidden = false));
     counterRoot.hidden = true;
-    const gap = parseFloat(getComputedStyle(group).columnGap) || 0;
+    if (!width) {
+      targets.forEach((target) => (target.hidden = true));
+      return;
+    }
+    const style = getComputedStyle(group);
+    const rows = style.flexWrap === "wrap" ? 2 : 1;
+    const gap = parseFloat(style.columnGap) || 0;
     const widths = targets.map((target) => target.getBoundingClientRect().width);
-    const total = widths.reduce((sum, width) => sum + width, 0) + gap * (widths.length - 1);
-    if (total <= width) return;
+    const fits = (shown: number, countWidth = 0) => {
+      let row = 1;
+      let used = 0;
+      const sizes = widths.slice(0, shown);
+      if (countWidth) sizes.push(countWidth);
+      for (const size of sizes) {
+        if (size > width) return false;
+        if (used && used + gap + size > width) {
+          row++;
+          used = 0;
+        }
+        if (row > rows) return false;
+        used += (used ? gap : 0) + size;
+      }
+      return true;
+    };
+    let shown = 0;
+    while (shown < widths.length && fits(shown + 1)) shown++;
+    if (shown === widths.length) return;
     counterRoot.hidden = false;
-    let shown = widths.length - 1;
-    let used = total - widths[shown]! - gap;
     while (true) {
       const hidden = widths.length - shown;
       counter.update({ label: `+${hidden}` });
       countText.textContent = `${hidden} more ${hidden === 1 ? "label" : "labels"}`;
-      if (!shown || used + gap + counterRoot.getBoundingClientRect().width <= width) break;
+      if (!shown || fits(shown, counterRoot.getBoundingClientRect().width)) break;
       shown--;
-      used -= widths[shown]! + (shown ? gap : 0);
     }
     targets.forEach((target, index) => (target.hidden = index >= shown));
+    // The parent allocation stays mounted so a yielded preview can recover on resize.
+    if (counterRoot.getBoundingClientRect().width > width) counterRoot.hidden = true;
   }
   const schedule = () => {
     if (!disposed && compact && !frame) frame = requestAnimationFrame(measure);
@@ -67,7 +89,11 @@ export function mountAreaBadges(parent: HTMLElement, { compact = false } = {}) {
   return {
     update(areas: string[]) {
       const next = JSON.stringify(areas);
-      if (signature === next) return;
+      if (signature === next) {
+        // A selected card mode can change wrapping without changing this group's dimensions.
+        schedule();
+        return;
+      }
       clear();
       signature = next;
       group.hidden = !areas.length;

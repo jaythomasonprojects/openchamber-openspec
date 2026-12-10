@@ -37,53 +37,68 @@ and metadata byte bounds SHALL apply to the metadata read.
 
 ### Requirement: Cards and detail show the same read-only badges
 
-Each card SHALL show neutral affected-area badges beneath its goal, or its title when no goal is
-recorded, in a single non-wrapping row. It SHALL show the longest leading sequence of complete
-badges that fits, reserving room for a passive `+N` indicator when labels remain hidden. `N` SHALL
-equal the number of labels not shown. Badges SHALL preserve metadata order and literal text and have
-no action of their own. The viewer SHALL hide the card's group when the list is empty.
+Compact-mode cards SHALL show neutral affected-area badges in a single non-wrapping lower row beside
+actions, with a 12-reference-unit gap before those actions. They SHALL show the longest leading
+sequence of complete badges that fits, reserving room for passive `+N` when labels remain hidden.
+`N` SHALL equal the number not shown. Full Card SHALL instead allocate two horizontal rows across
+the full card content width directly below the goal, or title when no goal exists, then fold
+remaining labels into passive `+N`. Progress/actions SHALL follow below, not restrict label width.
+Badges SHALL preserve metadata order and literal text and have no action of their own. The viewer
+SHALL hide the group when the label list is empty.
 
 The indicator SHALL expose accessible text identifying the hidden label count. It SHALL be
 non-focusable and have no action or label-reveal view. Opening the change SHALL expose complete
 labels in detail as the value of its `Labels` property, after `Goal`, wrapping when needed; editing
 follows `change-metadata-editing`. The existing stage badge SHALL retain its meaning and appearance.
 
+Compact and roomy List allocations SHALL be independent of visible badge content. If even a complete
+`+N` cannot fit, the whole optional preview SHALL yield instead of showing a clipped count, and
+recover when space returns. Roomy List SHALL fold one row of ordered labels in the width remaining
+after its protected name and native actions. Narrow List SHALL hide labels and the counter without a
+reserved track. Detail's complete wrapping labels and metadata editing SHALL remain unchanged.
+
 #### Scenario: Show areas on both surfaces
 
 - **WHEN** the user views a card and opens its detail
-- **THEN** the card shows the labels that fit in metadata order and detail shows every recorded
-  label
-- **AND** the card places goal above labels, as in detail's `Goal` then `Labels` properties
+- **THEN** Compact folds its one-row preview while full Card folds after two full-width rows
+- **AND** full Card places labels directly below the goal and above progress/actions
+- **AND** detail exposes every complete label in metadata order after its Goal property
+- **AND** compact cards keep labels on their lower row while roomy List uses a one-line preview
+  beside its protected name, and narrow List shows no preview or label track
 - **AND** badges do not change workflow stage or task counts
 - **AND** searching matches full recorded labels even when they are hidden by the preview
 
 #### Scenario: Fit long labels and narrow layouts
 
-- **WHEN** labels are long or the viewport is 320px wide
-- **THEN** the card's labels occupy at most one row without horizontal page overflow or hiding title
-  and action controls
+- **WHEN** Compact labels are long or its frame is 311px or 320px wide
+- **THEN** its preview occupies at most one row without horizontal overflow or hiding title/actions
 - **AND** a label that cannot fit completely counts as hidden instead of wrapping or being clipped
 - **AND** opening the change makes every complete label readable in detail
+- **AND** full Card uses up to two rows of whole badges and an exact passive hidden count at every
+  width
 
 #### Scenario: Count hidden labels without skipping metadata order
 
-- **WHEN** a card records five labels and only its first two fit alongside the overflow indicator
+- **WHEN** a Compact card or roomy List item records five labels and only its first two fit
+  alongside the indicator
 - **THEN** it shows those two badges followed by `+3`
 - **AND** it does not skip a hidden long label to display a later shorter label
-- **AND** if no complete badge fits, it shows `+5` alone
+- **AND** if no complete badge fits, it shows `+5` alone when that complete count fits
 
 #### Scenario: Fit every label or no labels
 
-- **WHEN** every recorded label fits in the available row
+- **WHEN** every recorded label fits in Compact's or roomy List's allocated row
 - **THEN** all badges appear without an overflow indicator or a `+0` indicator
 - **AND** removing all labels hides the label group without placeholder text
 
 #### Scenario: Resize or change typography
 
-- **WHEN** the available card width or host typography changes, or a retained hidden section is
-  revealed
+- **WHEN** Compact's or roomy List's available width or host typography changes, or a retained
+  hidden section is revealed
 - **THEN** the visible badges and hidden count reflect the available space and current text metrics
-- **AND** the labels remain one row without a board reload or metadata write
+- **AND** Compact and roomy List labels remain one row without a board reload or metadata write
+- **AND** hiding badges does not change the parent-allocated width or create measurement feedback
+- **AND** same-width mode changes reconcile the one-row or two-row capacity and exact hidden count
 
 #### Scenario: Treat the count as information rather than a control
 
@@ -94,7 +109,8 @@ follows `change-metadata-editing`. The existing stage badge SHALL retain its mea
 
 #### Scenario: Read every label in detail
 
-- **WHEN** the user opens a change whose card shows `+N`
+- **WHEN** the user opens a change whose Card, Compact or roomy List preview shows `+N`, whose
+  preview yielded, or whose narrow List item shows no preview
 - **THEN** detail exposes every complete recorded label in metadata order
 - **AND** the preview has not altered the recorded labels
 
@@ -103,6 +119,51 @@ follows `change-metadata-editing`. The existing stage badge SHALL retain its mea
 - **WHEN** an affected-area label contains markup-like text
 - **THEN** both the card preview and detail display that text without creating elements, loading
   resources or executing code
+
+#### Scenario: Compact allocation cannot fit its overflow count
+
+- **WHEN** a Compact label allocation is narrower than its complete `+N`, or has no width
+- **THEN** no partial badge or count is visible and the optional preview consumes no interactive
+  target
+- **AND** expanding the allocation restores the correctly measured preview
+- **AND** Change remains available as the route to every label
+
+#### Scenario: Roomy List folds without stealing name or action width
+
+- **WHEN** a List container is wider than 640px and a row has recorded labels
+- **THEN** its name retains a 28ch budget when native controls and available width permit
+- **AND** its remaining-space preview fits whole badges and an exact passive `+N` on one line
+- **AND** hiding badges does not determine the allocation or cause measurement feedback
+- **AND** a preview unable to fit its complete count yields and recovers on width, font or reveal
+  changes without new reads
+- **AND** archived rows reserve no absent action column, while rows with no labels reserve no
+  preview column or gap and allow the name all remaining width
+
+#### Scenario: Narrow List hides the complete preview
+
+- **WHEN** the List container narrows to 640px or below
+- **THEN** no label or overflow count is visible or occupies a label track
+- **AND** the retained name, activity and applicable native destinations keep their one-line layout
+- **AND** widening restores the measured preview when capacity allows, without metadata writes
+
+#### Scenario: Full Card labels use two full-width rows
+
+- **WHEN** a full Card records enough labels for more than two rows, including on a phone
+- **THEN** its longest ordered prefix of whole badges occupies at most two full-width horizontal
+  rows
+- **AND** a complete passive `+N` fits within that two-row preview and counts every hidden label
+- **AND** no third row, partial badge or clipped count is shown
+- **AND** labels use the full content width directly below the goal, with progress/actions below
+- **AND** its More and primary destinations remain reachable without reducing native targets
+- **AND** selecting Compact restores measured folding without changing metadata
+- **AND** returning to Card at unchanged width restores its two-row capacity and correct `+N`
+- **AND** fitting every label removes `+N` without reserving an empty second row
+
+#### Scenario: Archived compact card has no empty action allocation
+
+- **WHEN** Compact shows an archived change with labels
+- **THEN** its label allocation can use the available lower row without a missing workflow column
+- **AND** the labels remain passive and Change remains read-only
 
 ### Requirement: Badge updates follow existing refresh behaviour
 

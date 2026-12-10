@@ -126,6 +126,9 @@
   **Settings > Extensions**; confirm **Enabled**. Reloading the iframe does not restart the service.
 - The OpenChamber browser tool cannot inspect the extension iframe. Use Playwright in its own
   browser against the running host, for example `uv run --with playwright python <script>`.
+- Coarse-pointer host resizes can reload the page at its mobile boundary. Await native navigation
+  and reopen OpenSpec through the mobile Workspace panel. After Appearance changes, recheck panel
+  visibility and actual iframe font size; mobile typography can differ from desktop.
 - Ask the user before a check creates real sessions or worktrees.
 - Before an activity-check prompt, verify a fresh SDK session snapshot contains the intended
   session's exact change item: directory, root, planning, change and active collection. Stop before

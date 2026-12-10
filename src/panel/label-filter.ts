@@ -26,7 +26,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
         dropdown.hidden = false;
         trigger.setAttribute("aria-expanded", "true");
         place();
-        (unary() ? conditionTrigger : selector.control).focus();
+        trigger.focus();
       } else close(true);
     },
   });
@@ -37,7 +37,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
   const countRoot = document.createElement("span");
   countRoot.className = "label-filter-count";
   countRoot.setAttribute("aria-hidden", "true");
-  const count = mountBadge(countRoot, { label: "", tone: "neutral" });
+  const count = mountBadge(countRoot, { label: "", tone: "primary" });
   countRoot.hidden = true;
   trigger.append(countRoot);
   boundary.append(triggerRoot, dropdown);
@@ -80,11 +80,9 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
         query = "";
         selector.input.update({ value: "" });
         paintSelector();
-        selector.control.focus();
       },
       remove: (label) => {
         change({ ...current, selected: current.selected.filter((value) => value !== label) });
-        selector.control.focus();
       },
     },
     "Search labels",
@@ -96,11 +94,14 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
     size: "sm",
     onClick: () => {
       change({ condition: "contains", selected: [] });
-      selector.control.focus();
+      clearRoot.querySelector("button")!.focus();
     },
   });
   dropdown.append(conditionRoot, selectorRoot, clearRoot);
   function paintSelector() {
+    const focused = selector.editor.contains(document.activeElement)
+      ? document.activeElement
+      : null;
     selectorRoot.hidden = unary();
     selector.update({
       selected: current.selected,
@@ -110,6 +111,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
       editing: true,
       emptyMessage: "No matching labels",
     });
+    if (focused && !focused.isConnected && !dropdown.hidden) conditionTrigger.focus();
   }
   function close(restoreFocus = false) {
     if (dropdown.hidden) return;
@@ -150,7 +152,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
   };
   const onFocusOut = (event: FocusEvent) => {
     if (event.relatedTarget instanceof Node && boundary.contains(event.relatedTarget)) return;
-    // Option activation restores input focus synchronously after removing its focused button.
+    // Selector updates move removed-control focus to the condition trigger before this check.
     queueMicrotask(() => {
       if (!boundary.contains(document.activeElement)) close();
     });
@@ -164,7 +166,8 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
   };
   boundary.addEventListener("keydown", onKey);
   boundary.addEventListener("focusout", onFocusOut);
-  selector.editor.addEventListener("pointerdown", (event) => {
+  // Preserve typing focus without cancelling WebKit's touch-generated click.
+  selector.editor.addEventListener("mousedown", (event) => {
     if (event.button === 0 && (event.target as Element).closest("button")) event.preventDefault();
   });
   selector.control.addEventListener("keydown", (event) => {
