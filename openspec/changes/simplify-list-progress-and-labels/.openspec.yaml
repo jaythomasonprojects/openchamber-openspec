@@ -4,5 +4,5 @@ affected_areas:
   - improvement
   - 1.5.0
 goal:
-  Keep exact per-row task counts and session activity while letting ordered labels use intrinsic
-  space beside actions.
+  Keep List to one line and offer full Board or Compact cards, with Compact as the unsaved phone
+  default and explicit device-local choices preserved.

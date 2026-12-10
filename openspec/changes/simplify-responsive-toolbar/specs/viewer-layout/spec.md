@@ -5,10 +5,10 @@
 ### Requirement: The board top bar shows identity, counts and the search row
 
 The board heading SHALL show project identity and change/task counts. Below it, Search and the
-available Labels trigger SHALL remain directly accessible. At comfortable widths, Board/List and
-paired Collapse/Expand controls SHALL join that search row. At constrained widths, a vertical
-three-dot overflow trigger SHALL replace those two groups with a native list menu. Board/List SHALL
-NOT occupy the heading's top-right corner.
+available Labels trigger SHALL remain directly accessible. At comfortable widths, Card/Compact/List
+and paired Collapse/Expand controls SHALL join that search row. At constrained widths, a horizontal
+three-dot overflow trigger SHALL replace those two groups with a native list menu. Mode choices
+SHALL NOT occupy the heading's top-right corner.
 
 #### Scenario: Open the board
 
@@ -23,12 +23,16 @@ NOT occupy the heading's top-right corner.
 
 - **WHEN** Board filtering is disabled
 - **THEN** no Labels filter trigger or filter dropdown is mounted in the DOM or accessibility tree
-- **AND** Search, Board/List and both section actions remain usable through the current arrangement
+- **AND** Search, Card/Compact/List and both section actions remain usable through the current
+  arrangement
 
 #### Scenario: Select a presentation by keyboard
 
-- **WHEN** the user activates Board or List through the visible controls or compact menu
-- **THEN** exactly one current presentation is conveyed accessibly
+- **WHEN** the user activates Card view, Compact view or List view through the visible controls or
+  compact menu
+- **THEN** that mode is selected through the shared state without a width-dependent replacement
+- **AND** direct presentation buttons convey their exclusive pressed state while compact menu rows
+  remain unmarked actions
 - **AND** the existing presentation selection and device-local persistence behaviour apply
 - **AND** Search is not replaced or cleared
 - **AND** Collapse/Expand remain momentary actions rather than presentation choices
@@ -38,8 +42,8 @@ NOT occupy the heading's top-right corner.
 - **WHEN** the panel is 311px, 320px, 360px or 640px wide at reference text scale
 - **THEN** Search, the available Labels trigger and overflow trigger remain directly reachable
   without horizontal overflow
-- **AND** Board/List and Collapse/Expand are offered by the compact menu rather than a stranded
-  additional toolbar row
+- **AND** Card/Compact/List and Collapse/Expand are offered by the compact menu rather than a
+  stranded additional toolbar row
 - **AND** coarse-pointer targets remain at least 44×44px
 - **AND** compact Search says `Search` with accessible name `Search changes`
 - **AND** long project identity truncates with ellipsis without displacing toolbar controls
@@ -63,31 +67,42 @@ NOT occupy the heading's top-right corner.
 #### Scenario: Comfortable desktop toolbar
 
 - **WHEN** the frame has sufficient width for the complete toolbar at the host text scale
-- **THEN** Search, Labels when available, Board/List and paired Collapse/Expand share the search row
+- **THEN** Search, Labels when available, Card/Compact/List and paired Collapse/Expand share the
+  search row
 - **AND** the compact overflow trigger is absent from keyboard navigation and the accessibility tree
+- **AND** the wide choices are named and ordered Card view, Compact view, List view
 
 ## ADDED Requirements
 
 ### Requirement: Compact toolbar overflow is a native action list
 
-The compact toolbar SHALL use the same native list-menu treatment as workflow overflow, with a
-vertical three-dot trigger named `View and section options`. Its rows SHALL be Board, List, a
-separator, Collapse all and Expand all. The current view SHALL use the text marker `(current)`. The
-filter SHALL stay outside this menu. Rows SHALL NOT contain embedded controls or submenus.
+The compact toolbar SHALL use the native list-menu treatment with a horizontal three-dot trigger
+named `View and section options`. Its rows SHALL be exactly `Card view`, `Compact view`,
+`List view`, a separator, `Collapse all` and `Expand all`, without icons, checks, `(current)` or
+another selection marker. The filter SHALL stay outside it. Rows SHALL NOT contain embedded controls
+or submenus.
 
 #### Scenario: Open the compact menu
 
 - **WHEN** the user opens toolbar overflow with List selected
-- **THEN** the native list shows `Board`, `List (current)`, a separator, `Collapse all` and
-  `Expand all`
+- **THEN** the native list shows `Card view`, `Compact view`, `List view`, a separator,
+  `Collapse all` and `Expand all`
+- **AND** the same unmarked row labels are used with Board or Compact selected
 - **AND** opening or dismissing it performs no action and changes no saved state
-- **AND** the trigger uses the same vertical three-dot icon as secondary-workflow overflow
+- **AND** the trigger uses the same horizontal three-dot icon as secondary-workflow overflow
 
 #### Scenario: Use native menu interaction
 
 - **WHEN** the user navigates by keyboard, selects an action or dismisses with Escape
 - **THEN** the native menu's focus, selection and dismissal behaviour is retained
 - **AND** no custom icon rows, checkbox rows or filter picker are inserted into it
+
+#### Scenario: Keep three explicit presentation modes
+
+- **WHEN** available panel space changes with Board, List or Compact selected
+- **THEN** the same three choices remain available through the appropriate toolbar arrangement
+- **AND** resizing never changes the selected mode or saves a preference
+- **AND** full Board keeps its full card content on phones and Compact remains compact on desktop
 
 ### Requirement: Toolbar layout changes retain editing state and visible focus
 
@@ -98,7 +113,7 @@ menu SHALL close. Layout changes SHALL NOT cause data reads, preference writes o
 
 #### Scenario: Cross a layout boundary with a control focused
 
-- **WHEN** resizing hides a focused Board/List or section button
+- **WHEN** resizing hides a focused Card/Compact/List or section button
 - **THEN** focus moves to the visible overflow trigger without selecting a view or changing sections
 - **WHEN** resizing hides the focused overflow trigger
 - **THEN** focus moves to the visible corresponding control or current presentation choice
@@ -116,3 +131,8 @@ menu SHALL close. Layout changes SHALL NOT cause data reads, preference writes o
 - **WHEN** the expanded toolbar replaces an open compact menu
 - **THEN** the menu closes and focus has a visible destination
 - **AND** no stale hidden menu item dispatches a view or section action
+
+#### Scenario: Resize within the compact arrangement
+
+- **WHEN** an open compact overflow menu is dismissed by a resize that leaves its trigger visible
+- **THEN** focus returns to that trigger without dispatching an action
