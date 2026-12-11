@@ -80,6 +80,12 @@ Use Node 22.20+, npm and OpenSpec. Run `npm ci`, `npx playwright install chromiu
 `npm run check`. After extension changes, run `npm run build`, update the installation, then
 **Disable** and **Enable** it to restart the service. See [AGENTS.md](AGENTS.md).
 
+### Release branches
+
+We fast-forward releases through `dev` → `staging` → `main`: development, approved prereleases, then
+approved stable releases. We also use `dev` for CI troubleshooting; pushes run checks, not releases.
+See [Releasing](AGENTS.md#releasing) for the exact-commit CI gate and approval steps.
+
 ### Release features
 
 Maintainers select features in [src/release-features.json](src/release-features.json): true makes

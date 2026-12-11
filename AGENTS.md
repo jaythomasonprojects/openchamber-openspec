@@ -39,18 +39,23 @@
   new test file that runs the real CLI calls it too. For automated local investigation and
   verification, give every ad hoc OpenSpec command disposable `HOME`, `USERPROFILE` and `XDG_*`
   directories. Even version, list, status and validation queries can write telemetry settings.
+- For release CLI-floor checks, use those disposable home variables and install
+  `@fission-ai/openspec@2.0.0` with
+  `npm install --global --prefix <disposable-prefix> --no-audit --no-fund @fission-ai/openspec@2.0.0`.
+  Put that prefix's executable directory first on `PATH` (`bin` on Unix, the prefix on Windows) and
+  confirm `openspec version --json` reports 2.0.0 and a global npm install. After `npm run build`,
+  run
+  `OPENSPEC_TEST_INSTALL=npm node --test test/service.test.mjs test/integration.test.mjs test/harness.test.mjs`
+  (set the environment variable separately in PowerShell).
 - Theme tests check applied root tokens and visible views, then reveal retained views before
   checking their computed colours. WebKit can retain stale computed styles while a view is hidden.
 - Panel tests that change the viewport wait for the panel frame's own `resize` at each size before
   measuring or opening menus, with the listener registered before the first change. Native macOS can
   deliver it after `setViewportSize` returns, and SDK menus close on window resize. The event
   synchronises the frame's dimensions and resize handling only, not touch media or coarse styling.
-- Validate GitHub Actions changes on a separate testing branch. Temporarily add that exact branch to
-  the push filter in `.github/workflows/verify.yml`, then push and inspect with `gh run list`,
-  `gh run watch` and `gh run view --log-failed`. Repeat until Windows and macOS pass the candidate
-  revision. Restore only the `dev`/`main` push and pull-request targets before merging into `dev`,
-  then check its resulting run. Keep the temporary branch rule out of the permanent workflow. The
-  workflow file is the source of truth for platforms, versions and installation checks.
+- Use `dev` for GitHub Actions troubleshooting, with no dedicated CI branch. After an approved push,
+  inspect failures with `gh run view <run-id> --log-failed` and verify fixes on Windows and macOS.
+  `.github/workflows/verify.yml` defines the suite, versions and installation checks.
 - **Setup: worktree** runs `uv run --no-project scripts/setup_worktree.py` (Python 3.12+) and links
   only `node_modules` from the main checkout. Installs affect every linked worktree; use separate
   dependencies when branches differ.
@@ -140,21 +145,31 @@
 
 ## Releasing
 
-- Land changes on `dev` first. Release candidates stay on `dev`; `main` retains the stable release.
-  Promote `main` only for an explicitly approved stable release, by fast-forwarding it to `dev`.
-- Release from a clean, committed `dev` with locked dependencies, the CLI version tested by
-  `.github/workflows/verify.yml`, and a passing local CLI 2.0 floor run. Release forward rather than
-  backfilling tags or Releases.
-- Ask before tagging, pushing, or creating a GitHub Release. After tag approval, use
-  `npm version patch` (or `minor` / `major`; `prerelease --preid=alpha` for alphas). Keep lifecycle
-  hooks enabled and avoid `--force`: they run the checks and stage rebuilt bundles into npm's
-  version commit.
-- Inspect `git show --stat HEAD` and `git status --short`; confirm `vX.Y.Z` points to the version
-  commit.
-- Label merged PRs using `.github/release.yml`. Write `highlights.md` outside the checkout with what
-  is new, what comes next, and the roadmap issue link.
-- After push approval, release candidates use `git push --atomic origin dev vX.Y.Z-rc.N`. Approved
-  stable releases use `git push --atomic origin dev dev:main vX.Y.Z`; `dev:main` fast-forwards
-  `main` to the version commit, and the push fails as a whole if it cannot. After Release approval:
-  `gh release create vX.Y.Z --verify-tag --generate-notes --notes-file /path/to/highlights.md`. Add
-  `--prerelease` for alpha/beta builds and review the published notes.
+Fast-forward `dev` → `staging` → `main`: development, approved prereleases, then approved stable
+releases. Keep next-release features out of `dev` during RC testing. Ask before tagging, pushing or
+creating a GitHub Release; branch pushes run Verify only. Published tags stay unchanged.
+
+1. On clean, committed `dev`, use locked dependencies, the CLI version in the workflow and a passing
+   CLI 2.0 floor check (above). Run `npm version <approved-version> --no-git-tag-version`, keeping
+   lifecycle hooks enabled and avoiding `--force`. For the next RC, use
+   `npm version prerelease --preid=rc --no-git-tag-version`. Commit version files and rebuilt
+   bundles, inspect the commit and confirm the checkout is clean.
+2. Push only `dev`, without a tag. Find the exact commit's Verify run with
+   `gh run list --workflow Verify --branch dev --commit <sha>` and wait with
+   `gh run watch <run-id> --exit-status`. Require matching `headSha` and successful Windows/macOS
+   jobs, including both launcher checks. Fix failures, repeat applicable local checks and push
+   again, keeping the unpublished candidate's version. Create the tag only after the final SHA
+   passes.
+3. For a prerelease, use `git merge --ff-only <sha>` on local `staging` to reach that tested SHA
+   (create the branch there if absent). Confirm its SHA, create the approved annotated tag there,
+   then use `git push --atomic origin staging vX.Y.Z-rc.N`. Alpha and beta builds use the same path.
+   Leave `main` unchanged; resolve any divergence rather than merging or force-pushing promotions.
+4. For an explicitly approved stable release, prepare the suffix-free version on `dev` through steps
+   1–2. Fast-forward `staging` to the tested SHA, then `main` from `staging`, using
+   `git merge --ff-only` on each destination. Confirm both SHAs, create the approved annotated
+   stable tag, then use `git push --atomic origin staging main vX.Y.Z`.
+5. Label merged PRs using `.github/release.yml` and write highlights outside the checkout: what is
+   new, what comes next, and the roadmap issue link. After separate Release approval, use
+   `gh release create <tag> --verify-tag --generate-notes --notes-file <highlights-file>`, adding
+   `--target staging --prerelease` for prereleases or `--target main` for stable releases. Review
+   the published notes; RC notes describe the feature freeze and testing before stable promotion.
