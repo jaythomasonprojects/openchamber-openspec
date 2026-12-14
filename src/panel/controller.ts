@@ -85,12 +85,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let boardOperation = 0;
   let boardActive = false;
   let reconcileQueued = false;
-  let pendingInspection: {
-    scope: Scope;
-    epoch: number;
-    name: string;
-    minOperation: number;
-  } | null = null;
   let changes: DerivedChange[] = [];
   let staleIds = new Set<string>();
   let unavailableIds = new Set<string>();
@@ -156,7 +150,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     boardOperation++;
     boardActive = false;
     reconcileQueued = false;
-    pendingInspection = null;
     scope = null;
     activity.setScope(null);
     collapse.reset();
@@ -281,16 +274,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           detailOpening++;
           notify("error", "This change is no longer available. Refresh or return to the board.");
         }
-        if (
-          pendingInspection?.scope === current &&
-          pendingInspection.epoch === epoch &&
-          operation >= pendingInspection.minOperation &&
-          !listed.has(pendingInspection.name)
-        ) {
-          pendingInspection = null;
-          errorMessage = "The observed change is no longer available for inspection.";
-          notify("error", errorMessage);
-        }
         for (const change of changes)
           if (!listed.has(change.id)) resources.invalidateChange(current, change.id);
         changes = changes.filter((change) => listed.has(change.id));
@@ -347,15 +330,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             }
             staleIds.delete(derived.id);
             failures = failures.filter((item) => item.id !== derived.id);
-            if (
-              pendingInspection?.scope === current &&
-              pendingInspection.epoch === epoch &&
-              operation >= pendingInspection.minOperation &&
-              pendingInspection.name === derived.id
-            ) {
-              pendingInspection = null;
-              openDetail(derived, current, epoch);
-            }
           } catch (caught) {
             if (epoch !== startingEpoch || scope !== current || operation !== boardOperation)
               return;
@@ -378,8 +352,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             if (changes.some((item) => item.id === entry.id)) staleIds.add(entry.id);
             if (caught instanceof ServiceRequestError && caught.code === "CHANGE_UNAVAILABLE")
               unavailableIds.add(entry.id);
-            if (pendingInspection?.scope === current && pendingInspection.name === entry.id)
-              pendingInspection = null;
           }
         }
         pendingSummaries = 0;
@@ -1099,16 +1071,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       )
         loadBoard(true, true);
     },
-    inspect: (origin, name) => {
-      if (
-        scope?.directory !== origin.directory ||
-        scope.root !== origin.root ||
-        scope.planning !== origin.planning
-      )
-        return;
-      pendingInspection = { scope, epoch, name, minOperation: boardOperation + 1 };
-      loadBoard(true, true);
-    },
   });
   async function openHelp() {
     try {
@@ -1262,7 +1224,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       unavailableIds.add(attempt.name);
       staleIds.delete(attempt.name);
       failures = failures.filter((item) => item.id !== attempt.name);
-      if (pendingInspection?.name === attempt.name) pendingInspection = null;
       resources.invalidateChange(attempt.scope, attempt.name);
       render();
       loadBoard(true, true);

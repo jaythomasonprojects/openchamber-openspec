@@ -2639,11 +2639,12 @@ ${GUEST_UI_LOOK_CSS}`;
             })
           );
         } catch (caught) {
+          if (caught instanceof ServiceRequestError && caught.outcome === "unknown") throw caught;
           if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
             throw caught;
           throw new ServiceRequestError(
             "CREATE_UNKNOWN",
-            "Creation outcome is unknown; check the original project before retrying.",
+            caught instanceof ServiceRequestError && caught.code === "CLI_TIMEOUT" ? caught.message : "Creation outcome is unknown; check the original project before retrying.",
             "unknown"
           );
         }

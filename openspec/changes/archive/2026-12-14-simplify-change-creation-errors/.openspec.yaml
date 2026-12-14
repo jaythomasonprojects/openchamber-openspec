@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-14
+goal:
+  Keep failed change creation editable with its draft intact and only Cancel and Create, while
+  checking uncertain outcomes internally without automatic retries.
+affected_areas:
+  - improvement
+  - 1.5.0

@@ -621,6 +621,7 @@ function hostHtml(status = false) {
             else if (createReply === "bad-success") send({ root: "wrong-root", change: body.name });
             else if (createReply === "bad-error") send({ error: null }, 500);
             else if (createReply === "known-error") send({ error: { code: "BAD_GOAL", message: "Known rejection" } }, 400);
+            else if (createReply === "duplicate") send({ error: { code: "CLI_FAILED", message: "Change '" + body.name + "' already exists", outcome: "unknown" } }, 409);
             else if (createReply === "unsupported-launcher") send({ error: { code: "CLI_UNSUPPORTED_LAUNCHER",
               message: "This Windows launcher cannot safely pass a multiline Goal. OpenSpec was not started for this attempt. Use a recognised standard npm launcher or standalone OpenSpec, or deliberately submit a single-line Goal. Report this limitation via Settings > About > OpenChamber OpenSpec extension on GitHub > Issues. code=CLI_UNSUPPORTED_LAUNCHER reason=unsupported-multiline" } }, 422);
             else if (unknownCreate) send({ error: { code: "CLI_TIMEOUT", message: "Write outcome unknown", outcome: "unknown" } }, 504);
@@ -16588,7 +16589,51 @@ test("theme precedes first paint and detail fills narrow and expanded widths", a
   });
 });
 
-test("uncertain name-only creation reconciles in the original context and opens the observed change", async () => {
+test("known creation rejection retains an editable draft with only Cancel and Create", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "New change" }).click();
+    const name = "  known-rejected  ";
+    const goal = "  Retain the exact draft\nincluding whitespace  ";
+    await panel.getByLabel("Change name", { exact: true }).fill(name);
+    await panel.getByRole("dialog").getByLabel("Goal").fill(goal);
+    const reads = await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length);
+    await page.evaluate(() => __createReply("known-error", false));
+    await panel.getByRole("button", { name: "Create", exact: true }).click();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && r.body.message === "Known rejection"),
+    );
+    assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+      "Cancel",
+      "Create",
+    ]);
+    assert.equal(await panel.getByLabel("Change name", { exact: true }).inputValue(), name);
+    assert.equal(await panel.getByRole("dialog").getByLabel("Goal").inputValue(), goal);
+    assert.equal(await panel.getByLabel("Change name", { exact: true }).isEnabled(), true);
+    assert.equal(await panel.getByRole("dialog").getByLabel("Goal").isEnabled(), true);
+    assert.equal(
+      await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+      true,
+    );
+    assert.deepEqual(
+      await page.evaluate(() => __requests.filter((r) => r.path === "toast").at(-1).body),
+      { kind: "error", message: "Known rejection", persistent: true },
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      reads,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+      1,
+    );
+    await page.close();
+  });
+});
+
+test("uncertain name-only creation checks its original context and stays editable without inspection", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -16599,15 +16644,34 @@ test("uncertain name-only creation reconciles in the original context and opens 
     await panel.getByLabel("Change name", { exact: true }).fill("observed-change");
     await panel.getByRole("dialog").getByLabel("Goal").fill(" \n\t ");
     await panel.getByRole("button", { name: "Create", exact: true }).click();
-    await panel.getByRole("button", { name: "Inspect change" }).click();
-    await panel.locator(".detail").getByRole("heading", { name: "observed-change" }).waitFor();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && /matching change.*exists/.test(r.body.message)),
+    );
+    assert.equal(await panel.getByLabel("Change name", { exact: true }).isEnabled(), true);
+    assert.equal(
+      await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(await panel.getByRole("dialog").getByLabel("Goal").inputValue(), " \n\t ");
+    assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+      "Cancel",
+      "Create",
+    ]);
+    assert.equal(await panel.locator(".detail").isVisible(), false);
+    const toast = await page.evaluate(
+      () => __requests.filter((r) => r.path === "toast").at(-1).body,
+    );
+    assert.match(toast.message, /Write outcome unknown/);
+    assert.match(toast.message, /not confirmed/);
+    assert.equal(toast.persistent, true);
+    assert.equal(toast.kind, "error");
     assert.equal(
       await page.evaluate(() => __requests.filter((item) => item.path === "/create").length),
       1,
     );
     assert.equal(
       await page.evaluate(() => __requests.filter((item) => item.path === "/changes").length),
-      3,
+      2,
     );
     assert.deepEqual(
       await page.evaluate(
@@ -16619,7 +16683,7 @@ test("uncertain name-only creation reconciles in the original context and opens 
   });
 });
 
-test("malformed creation replies reconcile instead of permitting another write", async () => {
+test("malformed creation replies check once and return to editing without another write", async () => {
   await withPanel(async (browser, url) => {
     for (const reply of ["invalid-json", "null", "bad-success", "bad-error"]) {
       const page = await browser.newPage();
@@ -16630,11 +16694,24 @@ test("malformed creation replies reconcile instead of permitting another write",
       await panel.getByLabel("Change name", { exact: true }).fill(`created-${reply}`);
       await panel.getByRole("dialog").getByLabel("Goal").fill("Retain uncertain write");
       await panel.getByRole("button", { name: "Create", exact: true }).click();
-      await panel.getByRole("button", { name: "Inspect change" }).waitFor({ timeout: 5000 });
+      await page.waitForFunction(() =>
+        __requests.some(
+          (r) => r.path === "toast" && /matching change.*exists/.test(r.body.message),
+        ),
+      );
       assert.equal(
         await panel.getByRole("button", { name: "Create", exact: true }).isDisabled(),
-        true,
+        false,
       );
+      assert.equal(await panel.getByRole("dialog").getByLabel("Goal").isEnabled(), true);
+      assert.equal(
+        await panel.getByRole("dialog").getByLabel("Goal").inputValue(),
+        "Retain uncertain write",
+      );
+      assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+        "Cancel",
+        "Create",
+      ]);
       assert.equal(
         await page.evaluate(
           () => __requests.filter((request) => request.path === "/create").length,
@@ -16654,7 +16731,7 @@ test("malformed creation replies reconcile instead of permitting another write",
   });
 });
 
-test("failed creation reconciliation survives dismissal and closes safely across contexts", async () => {
+test("failed creation reconciliation returns to editing and permits an explicit corrected retry", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
@@ -16668,11 +16745,18 @@ test("failed creation reconciliation survives dismissal and closes safely across
     });
     await panel.getByRole("button", { name: "Create", exact: true }).click();
     await page.waitForFunction(() =>
-      __requests.some(
-        (r) => r.path === "toast" && /Retry the read before creating again/.test(r.body.message),
-      ),
+      __requests.some((r) => r.path === "toast" && /could not be checked/.test(r.body.message)),
     );
-    assert.equal(await panel.getByRole("button", { name: "Dismiss attempt" }).isVisible(), false);
+    assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+      "Cancel",
+      "Create",
+    ]);
+    const toast = await page.evaluate(
+      () => __requests.filter((r) => r.path === "toast").at(-1).body,
+    );
+    assert.match(toast.message, /outcome is unknown/i);
+    assert.match(toast.message, /Inspect.*before.*attempt/i);
+    assert.equal(toast.persistent, true);
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
     await panel.getByRole("button", { name: "New change" }).click();
     assert.equal(
@@ -16681,34 +16765,84 @@ test("failed creation reconciliation survives dismissal and closes safely across
     );
     assert.equal(
       await panel.getByRole("button", { name: "Create", exact: true }).isDisabled(),
-      true,
+      false,
     );
-    await page.evaluate(() => __failNextListing());
-    await panel.getByRole("button", { name: "Retry read" }).click();
-    await page.waitForFunction(() =>
-      __requests.some(
-        (r) => r.path === "toast" && /Retry the read before creating again/.test(r.body.message),
-      ),
+    assert.equal(
+      await panel.getByRole("dialog").getByLabel("Goal").inputValue(),
+      "Retain the draft",
     );
     assert.equal(
       await page.evaluate(() => __requests.filter((request) => request.path === "/create").length),
       1,
     );
-    await page.evaluate(() => __directory("/tmp/other-project"));
-    await page.waitForFunction(() =>
-      __requests.some(
-        (r) => r.path === "toast" && /Return to \/tmp\/fixture-project/.test(r.body.message),
-      ),
-    );
-    await panel.getByRole("button", { name: "Dismiss attempt" }).click();
-    await page.evaluate(() => __directory(directory));
-    await panel.getByRole("button", { name: "New change" }).click();
     assert.equal(
-      await panel.getByRole("button", { name: "Create", exact: true }).isDisabled(),
-      true,
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes" && r.body.expectedRoot).length,
+      ),
+      1,
     );
-    await panel.getByRole("button", { name: "Retry read" }).click();
-    await panel.getByRole("button", { name: "Inspect change" }).waitFor();
+    await panel.getByLabel("Change name", { exact: true }).fill("corrected-change");
+    await page.evaluate(() => __createReply("success"));
+    await panel.getByRole("button", { name: "Create", exact: true }).click();
+    await panel.getByRole("button", { name: "corrected-change" }).waitFor();
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+      2,
+    );
+    await page.close();
+  });
+});
+
+test("duplicate creation preserves the original error and existing change without recovery controls", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "New change" }).click();
+    await panel.getByLabel("Change name", { exact: true }).fill("first-change");
+    await panel.getByRole("dialog").getByLabel("Goal").fill("Do not overwrite the existing goal");
+    await page.evaluate(() => __createReply("duplicate", false));
+    await panel.getByRole("button", { name: "Create", exact: true }).click();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && /already exists/.test(r.body.message)),
+    );
+    const toast = await page.evaluate(
+      () => __requests.filter((r) => r.path === "toast").at(-1).body,
+    );
+    assert.match(toast.message, /Change 'first-change' already exists/);
+    assert.match(toast.message, /not confirmed/);
+    assert.match(toast.message, /matching change.*exists/);
+    assert.equal(toast.kind, "error");
+    assert.equal(toast.persistent, true);
+    assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+      "Cancel",
+      "Create",
+    ]);
+    assert.equal(await panel.getByLabel("Change name", { exact: true }).isEnabled(), true);
+    assert.equal(await panel.getByRole("dialog").getByLabel("Goal").isEnabled(), true);
+    assert.equal(
+      await panel.getByLabel("Change name", { exact: true }).inputValue(),
+      "first-change",
+    );
+    assert.equal(
+      await panel.getByRole("dialog").getByLabel("Goal").inputValue(),
+      "Do not overwrite the existing goal",
+    );
+    assert.equal(await panel.locator(".detail").isVisible(), false);
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes" && r.body.expectedRoot).length,
+      ),
+      1,
+    );
+    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.getByText("Read the proposal", { exact: true }).waitFor();
+    assert.equal(await panel.getByText("Do not overwrite the existing goal").count(), 0);
     await page.close();
   });
 });
@@ -16810,7 +16944,7 @@ test("unsupported launcher uses the persistent error toast and retains its edita
   });
 });
 
-test("uncertain creation still inspects while board summaries are pending", async () => {
+test("uncertain creation settles without inspection while board summaries are pending", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url + "?hold-summary");
@@ -16822,15 +16956,28 @@ test("uncertain creation still inspects while board summaries are pending", asyn
     await panel.getByRole("dialog").getByLabel("Goal").fill("Confirm a pending write");
     await page.evaluate(() => __unknownCreate());
     await panel.getByRole("button", { name: "Create", exact: true }).click();
-    await panel.getByRole("button", { name: "Inspect change" }).click();
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && r.body.kind === "error"),
+    );
+    assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+      "Cancel",
+      "Create",
+    ]);
+    assert.equal(
+      await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+      true,
+    );
     await page.evaluate(() => __releaseSummaries());
-    await panel
-      .locator(".detail h1")
-      .getByText("observed-while-loading")
-      .waitFor({ timeout: 5000 });
+    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    await panel.getByRole("button", { name: "first-change" }).waitFor();
+    assert.equal(await panel.locator(".detail").isVisible(), false);
     assert.equal(
       await page.evaluate(() => __requests.filter((item) => item.path === "/create").length),
       1,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter((item) => item.path === "/changes").length),
+      2,
     );
     await page.close();
   });
@@ -16871,14 +17018,231 @@ test("uncertain name-only creation checks its original project after the selecte
         },
       ],
     );
-    assert.equal(await panel.getByRole("button", { name: "Inspect change" }).isDisabled(), true);
+    assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+      "Cancel",
+      "Create",
+    ]);
+    assert.equal(
+      await panel.getByRole("button", { name: "Create", exact: true }).isDisabled(),
+      true,
+    );
     assert.equal(
       await page.evaluate(() => __requests.filter((item) => item.path === "/create").length),
+      1,
+    );
+    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    await panel.getByRole("button", { name: "New change" }).click();
+    assert.equal(await panel.getByLabel("Change name", { exact: true }).inputValue(), "");
+    assert.equal(
+      await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+      true,
+    );
+    await page.close();
+  });
+});
+
+for (const dismissal of ["Cancel", "Escape"]) {
+  test(`failed creation retains the exact draft after ${dismissal} and reports each explicit retry`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "New change" }).click();
+      const name = "  first-change  ";
+      const goal = "  A retained draft\nwith whitespace  ";
+      await panel.getByLabel("Change name", { exact: true }).fill(name);
+      await panel.getByRole("dialog").getByLabel("Goal").fill(goal);
+      await page.evaluate(() => __createReply("duplicate", false));
+      await panel.getByRole("button", { name: "Create", exact: true }).click();
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "toast" && r.body.kind === "error"),
+      );
+      assert.equal(
+        await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+        true,
+      );
+      if (dismissal === "Cancel") {
+        await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      } else await panel.getByRole("dialog").press("Escape");
+      await panel.getByRole("dialog").waitFor({ state: "hidden" });
+      const reads = await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      await panel.getByRole("button", { name: "New change" }).click();
+      assert.equal(await panel.getByLabel("Change name", { exact: true }).inputValue(), name);
+      assert.equal(await panel.getByRole("dialog").getByLabel("Goal").inputValue(), goal);
+      assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+        "Cancel",
+        "Create",
+      ]);
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+        reads,
+      );
+      await panel.getByRole("button", { name: "Create", exact: true }).click();
+      await page.waitForFunction(() => __requests.filter((r) => r.path === "toast").length === 2);
+      const errors = await page.evaluate(() => __requests.filter((r) => r.path === "toast"));
+      assert.deepEqual(errors[0].body, errors[1].body);
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+        2,
+      );
+      await panel.getByLabel("Change name", { exact: true }).fill("edited-retry");
+      await panel.getByRole("dialog").getByLabel("Goal").fill("Edited goal");
+      await page.evaluate(() => __createReply("success"));
+      await panel.getByRole("button", { name: "Create", exact: true }).click();
+      await panel.getByRole("button", { name: "edited-retry" }).waitFor();
+      assert.equal(await panel.getByRole("dialog").isVisible(), false);
+      assert.deepEqual(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/create").at(-1).body),
+        {
+          directory,
+          root,
+          planning: "fixture-planning",
+          expectedRoot: root,
+          expectedPlanning: "fixture-planning",
+          name: "edited-retry",
+          goal: "Edited goal",
+        },
+      );
+      await page.close();
+    });
+  });
+}
+
+test("creation and internal checking stay single-flight across pending dismissal", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("iframe");
+    await panel.getByRole("button", { name: "first-change" }).waitFor();
+    await panel.getByRole("button", { name: "New change" }).click();
+    await panel.getByLabel("Change name", { exact: true }).fill("pending-change");
+    await page.evaluate(() => {
+      __unknownCreate();
+      __holdCreate();
+      __holdListing();
+    });
+    await panel.getByRole("button", { name: "Create", exact: true }).click();
+    await page.waitForFunction(() => __requests.some((r) => r.path === "/create"));
+    for (const phase of ["creation", "checking"]) {
+      assert.equal(
+        await panel.getByRole("button", { name: "Create", exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(await panel.getByLabel("Change name", { exact: true }).isDisabled(), true);
+      assert.equal(await panel.getByRole("dialog").getByLabel("Goal").isDisabled(), true);
+      await panel
+        .getByRole("dialog")
+        .locator("form")
+        .evaluate((form) =>
+          form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+        );
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+        1,
+      );
+      await panel.getByRole("dialog").press("Escape");
+      await panel.getByRole("dialog").waitFor({ state: "hidden" });
+      await panel.getByRole("button", { name: "New change" }).click();
+      assert.equal(
+        await panel.getByLabel("Change name", { exact: true }).inputValue(),
+        "pending-change",
+      );
+      if (phase === "creation") {
+        await page.evaluate(() => __releaseCreate());
+        await page.waitForFunction(() =>
+          __requests.some((r) => r.path === "/changes" && r.body.expectedRoot),
+        );
+      }
+    }
+    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.evaluate(() => __releaseListing());
+    await page.waitForFunction(() =>
+      __requests.some((r) => r.path === "toast" && r.body.kind === "error"),
+    );
+    assert.equal(await panel.getByRole("dialog").isVisible(), false);
+    await panel.getByRole("button", { name: "New change" }).click();
+    assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+      "Cancel",
+      "Create",
+    ]);
+    assert.equal(
+      await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => __requests.filter((r) => r.path === "/changes" && r.body.expectedRoot).length,
+      ),
       1,
     );
     await page.close();
   });
 });
+
+for (const replacement of ["root", "planning"]) {
+  test(`uncertain creation stays bound to its original ${replacement} after refresh`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("iframe");
+      await panel.getByRole("button", { name: "first-change" }).waitFor();
+      await panel.getByRole("button", { name: "New change" }).click();
+      await panel.getByLabel("Change name", { exact: true }).fill("original-context");
+      await page.evaluate(() => {
+        __unknownCreate();
+        __holdCreate();
+      });
+      await panel.getByRole("button", { name: "Create", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/create"));
+      await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      await page.evaluate((value) => {
+        if (value === "root") __root("/tmp/replacement-root");
+        else __planning("replacement-planning");
+      }, replacement);
+      await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+      await panel.getByRole("button", { name: "first-change" }).waitFor();
+      await panel.getByRole("button", { name: "New change" }).click();
+      await page.evaluate(() => __releaseCreate());
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "toast" && /Return to/.test(r.body.message)),
+      );
+      assert.deepEqual(
+        await page.evaluate(() =>
+          __requests.filter((r) => r.path === "/changes" && r.body.expectedRoot),
+        ),
+        [
+          {
+            path: "/changes",
+            body: { directory, expectedRoot: root, expectedPlanning: "fixture-planning" },
+          },
+        ],
+      );
+      assert.deepEqual(await panel.getByRole("dialog").getByRole("button").allTextContents(), [
+        "Cancel",
+        "Create",
+      ]);
+      assert.equal(
+        await panel.getByRole("button", { name: "Create", exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(await panel.locator(".detail").isVisible(), false);
+      assert.equal(
+        await page.evaluate(() => __requests.filter((r) => r.path === "/create").length),
+        1,
+      );
+      await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+      await panel.getByRole("button", { name: "New change" }).click();
+      assert.equal(await panel.getByLabel("Change name", { exact: true }).inputValue(), "");
+      assert.equal(
+        await panel.getByRole("button", { name: "Create", exact: true }).isEnabled(),
+        true,
+      );
+      await page.close();
+    });
+  });
+}
 
 test("old reads cannot reopen detail after Back or project replacement", async () => {
   await withPanel(async (browser, url) => {

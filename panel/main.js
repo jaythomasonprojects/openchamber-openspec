@@ -3448,11 +3448,12 @@ ${GUEST_UI_LOOK_CSS}`;
             })
           );
         } catch (caught) {
+          if (caught instanceof ServiceRequestError && caught.outcome === "unknown") throw caught;
           if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "BAD_SERVICE_DATA" && caught.code !== "CLI_TIMEOUT")
             throw caught;
           throw new ServiceRequestError(
             "CREATE_UNKNOWN",
-            "Creation outcome is unknown; check the original project before retrying.",
+            caught instanceof ServiceRequestError && caught.code === "CLI_TIMEOUT" ? caught.message : "Creation outcome is unknown; check the original project before retrying.",
             "unknown"
           );
         }
@@ -9477,10 +9478,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     fields.append(nameRoot, goalRoot);
     let name = "";
     let goal = "";
-    let mode = "editing";
     let attempt = null;
     let draftScope = null;
-    let messageText = "";
     let generation = 0;
     let disposed = false;
     const nameField = mountTextField(nameRoot, {
@@ -9504,14 +9503,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         goalField.update({ value, error: void 0 });
       }
     });
-    let lastNotice = "";
     const actions2 = document.createElement("div");
     actions2.className = "create-actions";
     const cancelRoot = document.createElement("span");
     const submitRoot = document.createElement("span");
-    const retryRoot = document.createElement("span");
-    const inspectRoot = document.createElement("span");
-    const forgetRoot = document.createElement("span");
     const dismiss = mountButton(cancelRoot, {
       label: "Cancel",
       variant: "secondary",
@@ -9525,48 +9520,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       onClick: () => void submitChange()
     });
     addButtonIcon(submitRoot, "create");
-    const retry = mountButton(retryRoot, {
-      label: "Retry read",
-      variant: "secondary",
-      size: "sm",
-      onClick: () => void reconcile()
-    });
-    const inspect = mountButton(inspectRoot, {
-      label: "Inspect change",
-      variant: "secondary",
-      size: "sm",
-      onClick: () => {
-        if (!attempt || !sameContext(attempt.scope)) return;
-        callbacks.inspect(attempt.scope, attempt.name);
-        dialog.close();
-      }
-    });
-    const forget = mountButton(forgetRoot, {
-      label: "Dismiss attempt",
-      variant: "ghost",
-      size: "sm",
-      onClick: () => {
-        if (mode === "submitting" || mode === "reconciling") return;
-        const contextChanged = !!attempt && !sameContext(attempt.scope);
-        if (mode === "read-failed" && !contextChanged) return;
-        const originalAttempt = attempt;
-        attempt = null;
-        if (contextChanged) {
-          discardDraft();
-          if (mode === "read-failed") {
-            attempt = originalAttempt;
-            messageText = "Creation outcome is unknown. Retry the read before creating again.";
-          } else mode = "editing";
-          dialog.close();
-          return;
-        }
-        draftScope = callbacks.current();
-        mode = "editing";
-        messageText = "";
-        paint();
-      }
-    });
-    actions2.append(cancelRoot, forgetRoot, retryRoot, inspectRoot, submitRoot);
+    actions2.append(cancelRoot, submitRoot);
     form.append(heading, fields, actions2);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -9578,11 +9532,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = callbacks.current();
       return current?.directory === scope.directory && current.root === scope.root && current.planning === scope.planning;
     };
+    function contextNotice(scope) {
+      return sameContext(scope) ? "" : ` Return to ${scope.directory} (OpenSpec root ${scope.root}, planning ${scope.planning}) to submit in the original project.`;
+    }
     function discardDraft() {
       draftScope = null;
       name = "";
       goal = "";
-      messageText = "";
       nameField.update({ value: "", error: void 0 });
       goalField.update({ value: "", error: void 0 });
     }
@@ -9594,59 +9550,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = callbacks.current();
       const origin = attempt?.scope ?? draftScope;
       const usable = origin ? sameContext(origin) : current !== null;
-      const busy = mode === "submitting" || mode === "reconciling";
-      nameField.update({ disabled: busy || mode === "read-failed" || mode === "observed-existing" });
-      goalField.update({ disabled: busy || mode === "read-failed" || mode === "observed-existing" });
-      submit.update({ disabled: mode !== "editing" || !usable, loading: mode === "submitting" });
-      retryRoot.hidden = mode !== "read-failed";
-      retry.update({ disabled: mode !== "read-failed", loading: mode === "reconciling" });
-      inspectRoot.hidden = mode !== "observed-existing";
-      inspect.update({ disabled: mode !== "observed-existing" || !usable });
-      forgetRoot.hidden = !attempt || busy || mode === "read-failed" && usable;
-      forget.update({ disabled: busy });
-      const contextNotice = origin && !usable ? ` Return to ${origin.directory} (OpenSpec root ${origin.root}) to inspect or submit in the original project.` : "";
-      const notice = messageText + contextNotice;
-      if (notice !== lastNotice) {
-        lastNotice = notice;
-        if (notice && !busy)
-          callbacks.notify(mode === "confirmed-success" ? "success" : "error", notice);
-      }
-    }
-    async function reconcile() {
-      if (!attempt || mode !== "reconciling" && mode !== "read-failed") return;
-      const original = attempt;
-      const currentGeneration = ++generation;
-      mode = "reconciling";
-      messageText = "Checking the original project for a matching change\u2026";
-      paint();
-      try {
-        const listing = await client.list(
-          original.scope.directory,
-          original.scope.root,
-          original.scope.planning
-        );
-        if (disposed || currentGeneration !== generation) return;
-        if (listing.changes.some((entry) => entry.id === original.name)) {
-          mode = "observed-existing";
-          messageText = "Creation outcome is unknown. An existing change with this name was found for inspection.";
-        } else {
-          mode = "editing";
-          messageText = "Creation outcome is unknown. The original project was refreshed; no matching change was found.";
-        }
-      } catch (caught) {
-        if (disposed || currentGeneration !== generation) return;
-        mode = "read-failed";
-        messageText = `Creation outcome is unknown. ${caught instanceof Error ? caught.message : "The original project could not be read."} Retry the read before creating again.`;
-      }
-      paint();
+      const busy = attempt !== null;
+      nameField.update({ disabled: busy });
+      goalField.update({ disabled: busy });
+      submit.update({ disabled: busy || !usable, loading: busy });
     }
     async function submitChange() {
-      if (mode !== "editing" || disposed) return;
+      if (attempt || disposed) return;
       const current = callbacks.current();
-      if (!current || draftScope && !sameContext(draftScope) || attempt && !sameContext(attempt.scope)) {
+      if (!current || draftScope && !sameContext(draftScope)) {
         paint();
         return;
       }
+      draftScope = current;
       const submittedName = name.trim();
       const submittedGoal = goal.trim();
       if (!isChangeName(submittedName)) {
@@ -9656,36 +9572,36 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       attempt = { scope: current, name: submittedName, goal: submittedGoal };
       const original = attempt;
       const currentGeneration = ++generation;
-      mode = "submitting";
-      messageText = "";
       paint();
       try {
         await client.create(original.scope, original.name, original.goal);
         if (disposed || currentGeneration !== generation) return;
-        mode = "confirmed-success";
-        messageText = "Change created.";
-        paint();
+        void callbacks.notify("success", "Change created." + contextNotice(original.scope));
         if (sameContext(original.scope)) callbacks.created(original.scope);
         if (dialog.open) dialog.close();
         attempt = null;
-        draftScope = null;
-        name = "";
-        goal = "";
-        nameField.update({ value: "" });
-        goalField.update({ value: "" });
-        mode = "editing";
-        messageText = "";
+        discardDraft();
         paint();
       } catch (caught) {
         if (disposed || currentGeneration !== generation) return;
-        if (caught instanceof ServiceRequestError && !caught.outcome && caught.code !== "CLI_TIMEOUT") {
-          mode = "editing";
-          messageText = caught.message;
-          paint();
-          return;
+        let message = caught instanceof Error ? caught.message : "Change could not be created.";
+        const knownRejection = caught instanceof ServiceRequestError && !caught.outcome && caught.code !== "CLI_TIMEOUT";
+        if (!knownRejection) {
+          try {
+            const listing = await client.list(
+              original.scope.directory,
+              original.scope.root,
+              original.scope.planning
+            );
+            message += listing.changes.some((entry) => entry.id === original.name) ? " Creation was not confirmed. A matching change already exists in the original project." : " Creation was not confirmed. The original project was checked; no matching change was found.";
+          } catch (readError) {
+            message += ` Creation was not confirmed and its outcome could not be checked. ${readError instanceof Error ? readError.message : "The original project could not be read."} Inspect the original project before another attempt.`;
+          }
         }
-        mode = "reconciling";
-        await reconcile();
+        if (disposed || currentGeneration !== generation) return;
+        attempt = null;
+        paint();
+        void callbacks.notify("error", message + contextNotice(original.scope));
       }
     }
     return {
@@ -9703,9 +9619,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         generation++;
         dismiss.dispose();
         submit.dispose();
-        retry.dispose();
-        inspect.dispose();
-        forget.dispose();
         nameField.dispose();
         goalField.dispose();
         if (dialog.open) dialog.close();
@@ -11279,7 +11192,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let boardOperation = 0;
     let boardActive = false;
     let reconcileQueued = false;
-    let pendingInspection = null;
     let changes = [];
     let staleIds = /* @__PURE__ */ new Set();
     let unavailableIds = /* @__PURE__ */ new Set();
@@ -11342,7 +11254,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
       boardOperation++;
       boardActive = false;
       reconcileQueued = false;
-      pendingInspection = null;
       scope = null;
       activity.setScope(null);
       collapse.reset();
@@ -11456,11 +11367,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
             detailOpening++;
             notify("error", "This change is no longer available. Refresh or return to the board.");
           }
-          if (pendingInspection?.scope === current && pendingInspection.epoch === epoch && operation >= pendingInspection.minOperation && !listed.has(pendingInspection.name)) {
-            pendingInspection = null;
-            errorMessage = "The observed change is no longer available for inspection.";
-            notify("error", errorMessage);
-          }
           for (const change of changes)
             if (!listed.has(change.id)) resources.invalidateChange(current, change.id);
           changes = changes.filter((change) => listed.has(change.id));
@@ -11512,10 +11418,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
               }
               staleIds.delete(derived.id);
               failures = failures.filter((item) => item.id !== derived.id);
-              if (pendingInspection?.scope === current && pendingInspection.epoch === epoch && operation >= pendingInspection.minOperation && pendingInspection.name === derived.id) {
-                pendingInspection = null;
-                openDetail(derived, current, epoch);
-              }
             } catch (caught) {
               if (epoch !== startingEpoch || scope !== current || operation !== boardOperation)
                 return;
@@ -11538,8 +11440,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
               if (changes.some((item) => item.id === entry.id)) staleIds.add(entry.id);
               if (caught instanceof ServiceRequestError && caught.code === "CHANGE_UNAVAILABLE")
                 unavailableIds.add(entry.id);
-              if (pendingInspection?.scope === current && pendingInspection.name === entry.id)
-                pendingInspection = null;
             }
           }
           pendingSummaries = 0;
@@ -12052,12 +11952,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
       created: (origin) => {
         if (scope?.directory === origin.directory && scope.root === origin.root && scope.planning === origin.planning)
           loadBoard(true, true);
-      },
-      inspect: (origin, name) => {
-        if (scope?.directory !== origin.directory || scope.root !== origin.root || scope.planning !== origin.planning)
-          return;
-        pendingInspection = { scope, epoch, name, minOperation: boardOperation + 1 };
-        loadBoard(true, true);
       }
     });
     async function openHelp() {
@@ -12187,7 +12081,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
         unavailableIds.add(attempt.name);
         staleIds.delete(attempt.name);
         failures = failures.filter((item) => item.id !== attempt.name);
-        if (pendingInspection?.name === attempt.name) pendingInspection = null;
         resources.invalidateChange(attempt.scope, attempt.name);
         render();
         loadBoard(true, true);
