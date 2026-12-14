@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-14
+goal:
+  Use the native SDK outline session activity button, disabled with a simple dash when idle, while
+  preserving activity navigation, More buttons and progress colours.
+affected_areas:
+  - improvement
+  - 1.5.0

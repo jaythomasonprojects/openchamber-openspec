@@ -239,6 +239,8 @@ export function mountBoardView(
     string,
     {
       node: HTMLElement;
+      titleRow: HTMLElement;
+      identity: HTMLElement;
       title: HTMLButtonElement;
       titleText: HTMLElement;
       taskCount: HTMLElement;
@@ -291,7 +293,12 @@ export function mountBoardView(
       focusedControl = null;
   };
   const restoreVisibleFocus = (candidate = focusedControl) => {
-    if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
+    if (
+      !candidate ||
+      !main.contains(candidate) ||
+      (candidate.getClientRects().length && !candidate.matches(".session-activity button:disabled"))
+    )
+      return;
     if (toolbar.contains(candidate)) {
       if (overflowButton.getClientRects().length) overflowButton.focus();
       else presentationControls.find(({ value }) => value === presentation)?.button.focus();
@@ -347,7 +354,9 @@ export function mountBoardView(
         { passive: !item.archived },
       );
       titleRow.prepend(titleRow.querySelector(".session-activity")!);
-      node.append(titleRow);
+      const identity = document.createElement("div");
+      identity.className = "list-identity";
+      node.append(titleRow, identity);
       const goal = document.createElement("p");
       goal.className = "card-goal";
       node.append(goal);
@@ -361,6 +370,8 @@ export function mountBoardView(
       lower.append(footer);
       entry = {
         node,
+        titleRow,
+        identity,
         title,
         titleText,
         taskCount,
@@ -379,6 +390,13 @@ export function mountBoardView(
       cards.set(cardKey, entry);
     }
     entry.current = item;
+    const nameParent = presentation === "list" ? entry.identity : entry.titleRow;
+    if (entry.title.parentElement !== nameParent) {
+      const labels = entry.node.querySelector(".affected-areas")!;
+      nameParent.append(entry.title);
+      if (presentation === "list") entry.identity.append(labels);
+      else entry.lower.prepend(labels);
+    }
     entry.node.classList.toggle("archived", !!item.archived);
     entry.node.classList.toggle("has-labels", !!item.change.affectedAreas.length);
     entry.activity.update(item.archived ? null : (item.activity ?? null));
@@ -561,6 +579,13 @@ export function mountBoardView(
           if (before !== node) grid.insertBefore(node, before);
         });
       }
+      if (
+        focused?.matches(".card-main") &&
+        main.contains(focused) &&
+        focused.getClientRects().length &&
+        document.activeElement !== focused
+      )
+        focused.focus({ preventScroll: true });
       restoreVisibleFocus(focused);
       for (const entry of cards.values()) entry.action.reconcileLayout();
     },

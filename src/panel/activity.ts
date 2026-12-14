@@ -3,7 +3,7 @@ import { mountButton } from "@openchamber/sdk/ui";
 import type { Scope } from "./client.js";
 import { inspectChatDestination } from "./worktree.js";
 import { tooltip } from "./tooltips.js";
-import { addButtonIcon, createIcon } from "./button-icon.js";
+import { addButtonIcon } from "./button-icon.js";
 
 export type Activity = {
   sessionId: string;
@@ -115,39 +115,30 @@ export function mountActivity(
   let item: Activity | null = null;
   const handle = mountButton(target, {
     label: "",
-    variant: "ghost",
+    variant: "outline",
     size: "sm",
+    disabled: true,
     onClick: () => {
       if (item) open(item.sessionId);
     },
   });
-  addButtonIcon(target, "running");
+  addButtonIcon(target, "idle");
   const button = target.querySelector("button")!;
-  const idle = document.createElement("span");
-  idle.className = "activity-idle";
-  idle.setAttribute("role", "img");
-  idle.setAttribute("aria-label", "No current session activity");
-  idle.append(createIcon("idle"));
-  idle.hidden = true;
-  if (passive) target.append(idle);
   const labels = { failed: "Failed", waiting: "Waiting", running: "Running" };
   return {
     update(next: Activity | null) {
       const replaced = next?.state !== item?.state;
       item = next;
       target.hidden = !next && !passive;
-      button.hidden = !next;
-      idle.hidden = !!next;
+      handle.update({ disabled: !next });
       target.dataset.state = next?.state ?? "idle";
-      if (!next) return;
       if (replaced) {
         target.querySelector("button > svg")?.remove();
-        addButtonIcon(target, next.state);
+        addButtonIcon(target, next?.state ?? "idle");
       }
-      const label = `${labels[next.state]}: ${next.title}`;
+      const label = next ? `${labels[next.state]}: ${next.title}` : "No current session activity";
       button.setAttribute("aria-label", label);
       tooltip(button, label);
-      target.dataset.state = next.state;
     },
     dispose() {
       handle.dispose();

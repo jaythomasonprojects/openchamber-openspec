@@ -3767,7 +3767,7 @@ ${GUEST_UI_LOOK_CSS}`;
     waiting: "M8 4v16M16 4v16",
     failed: "M4 4h16v16H4z",
     warning: "m12 3 10 18H2zM12 9v5M12 17v1",
-    idle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    idle: "M6 12h12",
     open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
     github: "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4"
   };
@@ -4349,39 +4349,30 @@ ${GUEST_UI_LOOK_CSS}`;
     let item = null;
     const handle = mountButton(target, {
       label: "",
-      variant: "ghost",
+      variant: "outline",
       size: "sm",
+      disabled: true,
       onClick: () => {
         if (item) open(item.sessionId);
       }
     });
-    addButtonIcon(target, "running");
+    addButtonIcon(target, "idle");
     const button2 = target.querySelector("button");
-    const idle = document.createElement("span");
-    idle.className = "activity-idle";
-    idle.setAttribute("role", "img");
-    idle.setAttribute("aria-label", "No current session activity");
-    idle.append(createIcon("idle"));
-    idle.hidden = true;
-    if (passive) target.append(idle);
     const labels = { failed: "Failed", waiting: "Waiting", running: "Running" };
     return {
       update(next) {
         const replaced = next?.state !== item?.state;
         item = next;
         target.hidden = !next && !passive;
-        button2.hidden = !next;
-        idle.hidden = !!next;
+        handle.update({ disabled: !next });
         target.dataset.state = next?.state ?? "idle";
-        if (!next) return;
         if (replaced) {
           target.querySelector("button > svg")?.remove();
-          addButtonIcon(target, next.state);
+          addButtonIcon(target, next?.state ?? "idle");
         }
-        const label = `${labels[next.state]}: ${next.title}`;
+        const label = next ? `${labels[next.state]}: ${next.title}` : "No current session activity";
         button2.setAttribute("aria-label", label);
         tooltip(button2, label);
-        target.dataset.state = next.state;
       },
       dispose() {
         handle.dispose();
@@ -5000,7 +4991,8 @@ ${GUEST_UI_LOOK_CSS}`;
         focusedControl = null;
     };
     const restoreVisibleFocus = (candidate = focusedControl) => {
-      if (!candidate || !main.contains(candidate) || candidate.getClientRects().length) return;
+      if (!candidate || !main.contains(candidate) || candidate.getClientRects().length && !candidate.matches(".session-activity button:disabled"))
+        return;
       if (toolbar.contains(candidate)) {
         if (overflowButton.getClientRects().length) overflowButton.focus();
         else presentationControls.find(({ value }) => value === presentation)?.button.focus();
@@ -5056,7 +5048,9 @@ ${GUEST_UI_LOOK_CSS}`;
           { passive: !item.archived }
         );
         titleRow.prepend(titleRow.querySelector(".session-activity"));
-        node.append(titleRow);
+        const identity = document.createElement("div");
+        identity.className = "list-identity";
+        node.append(titleRow, identity);
         const goal = document.createElement("p");
         goal.className = "card-goal";
         node.append(goal);
@@ -5070,6 +5064,8 @@ ${GUEST_UI_LOOK_CSS}`;
         lower.append(footer);
         entry = {
           node,
+          titleRow,
+          identity,
           title,
           titleText,
           taskCount,
@@ -5088,6 +5084,13 @@ ${GUEST_UI_LOOK_CSS}`;
         cards.set(cardKey, entry);
       }
       entry.current = item;
+      const nameParent = presentation === "list" ? entry.identity : entry.titleRow;
+      if (entry.title.parentElement !== nameParent) {
+        const labels = entry.node.querySelector(".affected-areas");
+        nameParent.append(entry.title);
+        if (presentation === "list") entry.identity.append(labels);
+        else entry.lower.prepend(labels);
+      }
       entry.node.classList.toggle("archived", !!item.archived);
       entry.node.classList.toggle("has-labels", !!item.change.affectedAreas.length);
       entry.activity.update(item.archived ? null : item.activity ?? null);
@@ -5240,6 +5243,8 @@ ${GUEST_UI_LOOK_CSS}`;
             if (before !== node) grid.insertBefore(node, before);
           });
         }
+        if (focused?.matches(".card-main") && main.contains(focused) && focused.getClientRects().length && document.activeElement !== focused)
+          focused.focus({ preventScroll: true });
         restoreVisibleFocus(focused);
         for (const entry of cards.values()) entry.action.reconcileLayout();
       },

@@ -51,11 +51,13 @@ non-focusable and have no action or label-reveal view. Opening the change SHALL 
 labels in detail as the value of its `Labels` property, after `Goal`, wrapping when needed; editing
 follows `change-metadata-editing`. The existing stage badge SHALL retain its meaning and appearance.
 
-Compact and roomy List allocations SHALL be independent of visible badge content. If even a complete
-`+N` cannot fit, the whole optional preview SHALL yield instead of showing a clipped count, and
-recover when space returns. Roomy List SHALL fold one row of ordered labels in the width remaining
-after its protected name and native actions. Narrow List SHALL hide labels and the counter without a
-reserved track. Detail's complete wrapping labels and metadata editing SHALL remain unchanged.
+Compact and List allocations SHALL be independent of visible badge content. If even a complete `+N`
+cannot fit, the whole optional preview SHALL yield instead of showing a clipped count, and recover
+when space returns. At every width, List SHALL fold one row of ordered labels immediately after the
+natural name width, using only capacity remaining after the name and native controls. Labels and
+their gap SHALL yield to zero before the name truncates, without a fixed name budget or blanket
+narrow-width label cutoff. Detail's complete wrapping labels and metadata editing SHALL remain
+unchanged.
 
 #### Scenario: Show areas on both surfaces
 
@@ -63,8 +65,8 @@ reserved track. Detail's complete wrapping labels and metadata editing SHALL rem
 - **THEN** Compact folds its one-row preview while full Card folds after two full-width rows
 - **AND** full Card places labels directly below the goal and above progress/actions
 - **AND** detail exposes every complete label in metadata order after its Goal property
-- **AND** compact cards keep labels on their lower row while roomy List uses a one-line preview
-  beside its protected name, and narrow List shows no preview or label track
+- **AND** compact cards keep labels on their lower row while List uses a capacity-driven one-line
+  preview immediately after its name, without fixed label-column alignment
 - **AND** badges do not change workflow stage or task counts
 - **AND** searching matches full recorded labels even when they are hidden by the preview
 
@@ -79,26 +81,27 @@ reserved track. Detail's complete wrapping labels and metadata editing SHALL rem
 
 #### Scenario: Count hidden labels without skipping metadata order
 
-- **WHEN** a Compact card or roomy List item records five labels and only its first two fit
-  alongside the indicator
+- **WHEN** a Compact card or List item records five labels and only its first two fit alongside the
+  indicator
 - **THEN** it shows those two badges followed by `+3`
 - **AND** it does not skip a hidden long label to display a later shorter label
 - **AND** if no complete badge fits, it shows `+5` alone when that complete count fits
 
 #### Scenario: Fit every label or no labels
 
-- **WHEN** every recorded label fits in Compact's or roomy List's allocated row
+- **WHEN** every recorded label fits in Compact's or List's allocated row
 - **THEN** all badges appear without an overflow indicator or a `+0` indicator
 - **AND** removing all labels hides the label group without placeholder text
 
 #### Scenario: Resize or change typography
 
-- **WHEN** Compact's or roomy List's available width or host typography changes, or a retained
-  hidden section is revealed
+- **WHEN** Compact's or List's available width or host typography changes, or a retained hidden
+  section is revealed
 - **THEN** the visible badges and hidden count reflect the available space and current text metrics
-- **AND** Compact and roomy List labels remain one row without a board reload or metadata write
+- **AND** Compact and List labels remain one row without a board reload or metadata write
 - **AND** hiding badges does not change the parent-allocated width or create measurement feedback
 - **AND** same-width mode changes reconcile the one-row or two-row capacity and exact hidden count
+- **AND** List name-length changes reconcile the capacity left after the name and native controls
 
 #### Scenario: Treat the count as information rather than a control
 
@@ -109,8 +112,8 @@ reserved track. Detail's complete wrapping labels and metadata editing SHALL rem
 
 #### Scenario: Read every label in detail
 
-- **WHEN** the user opens a change whose Card, Compact or roomy List preview shows `+N`, whose
-  preview yielded, or whose narrow List item shows no preview
+- **WHEN** the user opens a change whose Card, Compact or List preview shows `+N` or whose preview
+  yielded completely
 - **THEN** detail exposes every complete recorded label in metadata order
 - **AND** the preview has not altered the recorded labels
 
@@ -131,20 +134,26 @@ reserved track. Detail's complete wrapping labels and metadata editing SHALL rem
 #### Scenario: Roomy List folds without stealing name or action width
 
 - **WHEN** a List container is wider than 640px and a row has recorded labels
-- **THEN** its name retains a 28ch budget when native controls and available width permit
-- **AND** its remaining-space preview fits whole badges and an exact passive `+N` on one line
+- **THEN** the name takes its natural single-line width after native activity and actions fit,
+  without a fixed character budget
+- **AND** the preview begins immediately after the name and fits whole badges and an exact passive
+  `+N` on one line within the remaining capacity
 - **AND** hiding badges does not determine the allocation or cause measurement feedback
-- **AND** a preview unable to fit its complete count yields and recovers on width, font or reveal
-  changes without new reads
+- **AND** a preview unable to fit its complete count yields without a reserved minimum width or
+  label gap and recovers on width, name, font or reveal changes without new reads
+- **AND** names truncate only after labels have yielded completely
 - **AND** archived rows reserve no absent action column, while rows with no labels reserve no
   preview column or gap and allow the name all remaining width
 
 #### Scenario: Narrow List hides the complete preview
 
-- **WHEN** the List container narrows to 640px or below
-- **THEN** no label or overflow count is visible or occupies a label track
+- **WHEN** a List container at 640px or below has no remaining preview capacity after its natural
+  name and native controls, or cannot fit a complete overflow count
+- **THEN** no label or overflow count is visible and the preview reserves no minimum width or gap
 - **AND** the retained name, activity and applicable native destinations keep their one-line layout
-- **AND** widening restores the measured preview when capacity allows, without metadata writes
+- **AND** increasing capacity restores the measured preview without metadata writes
+- **AND** a narrow row with a short name can show whole labels or complete `+N` when they fit,
+  without waiting to cross a width breakpoint
 
 #### Scenario: Full Card labels use two full-width rows
 
