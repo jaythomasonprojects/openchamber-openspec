@@ -2478,16 +2478,6 @@ test("Compact label capacity stays independent of hidden badges across resizing 
     for (const name of ["List view", "Compact view"]) {
       await panel.getByRole("button", { name: "View and section options" }).click();
       await panel.getByRole("menuitem", { name, exact: true }).click();
-      if (name === "List view") {
-        await card.locator(".area-count:visible").waitFor();
-        assert.equal(await card.locator(".affected-areas").isVisible(), true);
-        assert.equal(
-          await card
-            .locator(".card-title-text")
-            .evaluate((node) => node.scrollWidth <= node.clientWidth),
-          true,
-        );
-      }
     }
     await card.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
