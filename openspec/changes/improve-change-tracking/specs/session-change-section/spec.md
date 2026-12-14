@@ -2,304 +2,326 @@
 
 ## RENAMED Requirements
 
-- FROM: `### Requirement: Activity reflects the shown session`
-- TO: `### Requirement: Activity reflects linked sessions for each change`
+- FROM: `### Requirement: Remove manual tracking and workflows`
+- TO: `### Requirement: Use session links instead of manual tracking lists`
+- FROM: `### Requirement: Show non-expandable activity and progress rows`
+- TO: `### Requirement: Show List-style tracked-change rows`
+- FROM: `### Requirement: Read progress from the scoped listing`
+- TO: `### Requirement: Read scoped data for tracked-change workflows`
 
 ## MODIFIED Requirements
 
-### Requirement: Contribute a project-gated Work Status section
-
-The extension SHALL contribute `OpenSpec` only when a project is open. It SHALL show a linked-change
-overview for the selected checkout/worktree, independent of the open chat. Reopening SHALL rebuild
-from current scoped data. Project, checkout, OpenSpec-root or planning-target replacement SHALL
-invalidate old responses and mounted rows.
-
-#### Scenario: Switch sessions
-
-- **WHEN** another session opens in the same checkout while Work Status remains mounted
-- **THEN** the overview retains the same linked changes and mounted rows
-- **AND** changing the open chat alone does not reload progress or replace the overview
-
-#### Scenario: Replace the checkout context
-
-- **WHEN** the selected project, checkout, OpenSpec root or planning target changes
-- **THEN** the section drops the old overview and ignores late responses for that context
-- **AND** only links matching the replacement context can populate its rows
-
-#### Scenario: No chat open
-
-- **WHEN** a checkout is selected without an open chat
-- **THEN** the section still shows that checkout's session-linked active changes
-
 ### Requirement: Track automatically with exact directory coverage
 
-Tracking SHALL be scoped to project, exact checkout, OpenSpec root and planning target. It SHALL
-collect all matching session-linked active changes in that scope, once per change, independent of
-the open chat and whether linked chats are running or idle.
+Tracking SHALL remain scoped to the current project, chat, exact checkout, OpenSpec root, planning
+target and installation. The section SHALL show every matching explicit active-change link on that
+chat, deduplicated in listing order. Other chats, worktree names, titles and conversation text SHALL
+NOT establish membership. Activity and task completion SHALL NOT determine membership.
 
 #### Scenario: Apply the track automatically with exact directory coverage constraints
 
 - **WHEN** this feature is used within its applicable release scope
 - **THEN** the following constraints apply:
 
-The section SHALL use explicit extension-owned change links on sessions in the selected checkout. It
-SHALL inspect all matching links, including several links on one session. It SHALL not infer links
-from worktree names, titles or conversation text.
-
-The snapshot project, each qualifying session's project and exact directory, and each attached
-item's directory, root, planning target and change identity SHALL match the selected scope. Session
-identity SHALL determine which chat owns a link, not restrict tracking to the open chat. Only
-changes in the fresh active listing SHALL appear. The exact directory's coverage SHALL be ready
-before inferring either links or their absence. Aggregate project topology errors SHALL not override
-ready directory coverage. Missing, loading or errored directory coverage SHALL not become empty
-success.
+The snapshot project, current session's project/directory/id and attached item's directory, root,
+planning target, active collection and change identity SHALL match. Project and bulk references
+SHALL NOT qualify. The exact directory's coverage SHALL be ready before inferring either links or
+their absence. Aggregate project topology errors SHALL not override ready directory coverage.
+Missing, loading or errored directory coverage SHALL not become empty success.
 
 #### Scenario: Attached change
 
-- **WHEN** an authoritatively covered session has a matching scoped item for `add-login`
+- **WHEN** the authoritatively covered current chat has a matching scoped item for `add-login`
 - **THEN** the section shows `add-login` if it is in the fresh active listing
 
-#### Scenario: Two linked chats
+#### Scenario: Several links on the current chat
 
-- **WHEN** two sessions in the selected checkout link to different active changes
-- **THEN** the section shows one row for each change
-- **AND** both remain visible after Refresh and after opening either chat from its board activity
-  icon
+- **WHEN** the current chat has matching links to two active changes, including duplicate references
+- **THEN** both changes appear once, in listing order
+- **AND** neither the first link nor the session's activity hides the other change
 
-#### Scenario: Several links on one chat
+#### Scenario: Switch sessions
 
-- **WHEN** one session has matching links to two active changes
-- **THEN** the section shows both changes
+- **WHEN** another chat opens in the same checkout
+- **THEN** the list follows only that chat's matching links
+- **AND** late reads, cached rows and pending actions from the previous chat cannot populate or
+  mutate the replacement context
 
-#### Scenario: Duplicate links
+#### Scenario: No chat open
 
-- **WHEN** several qualifying sessions or repeated matching items link to the same active change
-- **THEN** the section shows that change once
+- **WHEN** a checkout is selected without an open chat
+- **THEN** no tracked rows or link-mutation targets are offered
+- **AND** the section does not aggregate other chats to fill the list
 
 #### Scenario: Aggregate topology failure
 
 - **WHEN** the aggregate sessions snapshot is in error but this exact directory's coverage is ready
-- **THEN** the matching sessions and change items remain usable without weakening identity checks
+- **THEN** the matching current chat and change items remain usable without weaker identity checks
 
 #### Scenario: Unknown coverage
 
-- **WHEN** the exact directory's session metadata is still loading or failed
-- **THEN** inference stays pending or unavailable, not a saved empty list
+- **WHEN** the exact directory's session metadata is loading or failed
+- **THEN** membership stays pending or unavailable, not a saved empty list
 
 #### Scenario: Worktree fallback
 
-- **WHEN** a session's worktree name equals an active change but no qualifying session link exists
-- **THEN** that name alone does not introduce a tracked row
+- **WHEN** no matching item exists and the session's worktree name equals an active change
+- **THEN** that name does not introduce a tracked row
 
-#### Scenario: Another worktree shares the planning root
+#### Scenario: Other chats and worktrees
 
-- **WHEN** a session belongs to another worktree of the same project, even with a shared OpenSpec
-  root and planning target
-- **THEN** its links and activity do not contribute to the selected checkout's overview
-- **AND** an item naming the selected checkout does not override its session's different directory
+- **WHEN** another chat links to a change, including in the same checkout or a worktree sharing its
+  planning root
+- **THEN** that link contributes no Work Status row, activity or completion-triggered read for the
+  current chat
 
-#### Scenario: Incorrect link scope
+### Requirement: Use session links instead of manual tracking lists
 
-- **WHEN** a session or attached item belongs to a different project, checkout, root or planning
-  target, or its change identity does not match
-- **THEN** that link does not contribute a row or activity
-
-#### Scenario: Unlinked board proposals
-
-- **WHEN** the board lists active proposals without qualifying session links
-- **THEN** those proposals do not appear in Work Status
-
-### Requirement: Remove manual tracking and workflows
-
-The section SHALL have no Track/Untrack UI, picker, saved manual-list precedence, workflow buttons,
-workflow menus, inline creation forms, row disclosures or Collapse/Expand all controls. It SHALL not
-read, write or delete legacy manual-tracking storage. Existing keys SHALL remain untouched and
-ignored. The board's own workflows, creation and stage-collapse controls remain outside this change.
+The section SHALL derive membership from real current-chat change links, whether created by Track or
+ordinary workflow linking. It SHALL expose Untrack in this chat through More, using the shared link
+semantics. It SHALL NOT read, write or delete legacy manual-tracking storage, create a saved
+visibility list, or add a session picker, inline creation form, row disclosure or Collapse/Expand
+all control.
 
 #### Scenario: Legacy manual list
 
-- **WHEN** a session has an old saved list different from the checkout's current qualifying links
-- **THEN** the section uses automatic tracking and does not access the saved list
+- **WHEN** a session has a legacy saved list different from its current explicit links
+- **THEN** the section uses only matching explicit links and does not access that saved list
 
 #### Scenario: No matching change
 
-- **WHEN** no qualifying session link exists in the selected checkout
-- **THEN** the section is empty, with no control to add a manual link
+- **WHEN** no qualifying current-chat change link exists
+- **THEN** the section shows its existing empty state
+- **AND** changes are linked through Track in the main panel or existing workflow linking, not a
+  separate Work Status tracking list
 
-### Requirement: Activity reflects linked sessions for each change
+#### Scenario: Untrack from More
 
-Each row's activity SHALL combine its qualifying linked sessions using the existing priority: failed
-before waiting before running, otherwise neutral idle/unknown. Running includes retries; waiting
-includes questions and permissions. Idle SHALL not imply task completion or remove a row. Activity
-SHALL update from the scoped live session subscription without reloading the board.
+- **WHEN** Untrack in this chat succeeds for a Work Status row
+- **THEN** that row disappears after authoritative link removal
+- **AND** other changes and other chats' links remain untouched
+
+### Requirement: Show List-style tracked-change rows
+
+Each tracked change SHALL use the main panel's single-line List-style row without labels: compact
+passive activity icon, clickable change name, stage/profile-aware primary workflow, destination menu
+and applicable More. There SHALL be no separate Open button, visible task count, progress ring/bar,
+goal, expansion or hidden detail strip. Exact task counts and activity SHALL remain accessible and
+available in enabled tooltips.
+
+#### Scenario: Apply the show non-expandable activity and progress rows constraints
+
+- **WHEN** the enabled section shows an active linked change
+- **THEN** it uses the same workflow selection, captions, ordering, destinations and guards as the
+  main List
+- **AND** More includes Untrack in this chat independently of secondary workflow availability
+- **AND** no labels, copied board toolbar or board stage-section controls are introduced
+
+#### Scenario: Complete change
+
+- **WHEN** a tracked change has one completed task out of one
+- **THEN** accessible progress reads `1 of 1 tasks complete` without a visible progress graphic
+- **AND** task completion does not imply running activity or verification
+
+#### Scenario: Tasks added to a taskless change
+
+- **WHEN** a tracked change has zero tasks
+- **THEN** the row exposes `No tasks` without an invented percentage or progressbar role
+- **AND** its passive activity slot, name and applicable workflow controls remain
+- **WHEN** a subsequent scoped read reports tasks
+- **THEN** accessible exact task counts update without adding a visible progress graphic
+
+#### Scenario: Long name
+
+- **WHEN** a name cannot fit alongside the native actions
+- **THEN** it truncates accessibly before any action target is reduced
+- **AND** unavoidable action overflow uses the main List's local action-strip scrolling and keyboard
+  reveal, not whole-row or page overflow
+
+#### Scenario: Refresh retains stale counts
+
+- **WHEN** a read is pending or fails after task counts were shown
+- **THEN** retained information is marked `Last known`
+- **AND** stale row information enables no navigation, workflow or Untrack
+
+### Requirement: Activity reflects the shown session
+
+Every tracked row SHALL reflect only the current chat's activity through a compact passive icon:
+green play for running/retrying, yellow pause for questions/permissions, red filled square for
+failure and neutral idle/unknown meaning. It SHALL have no button semantics, hit target or keyboard
+stop. Activity SHALL update live without reading change data and SHALL NOT prove task completion or
+the topic of the chat's work.
 
 #### Scenario: Session becomes idle
 
-- **WHEN** a linked running session becomes idle
-- **THEN** its change's activity is recomputed from the remaining qualifying sessions
-- **AND** the row remains while its link and active change remain
+- **WHEN** the shown session stops running
+- **THEN** its rows' passive activity changes without a board-wide read
+- **AND** their links and membership remain
 
-#### Scenario: Priority among linked chats
+#### Scenario: Ordinary chat work
 
-- **WHEN** one change has qualifying running, waiting and failed sessions
-- **THEN** its single row shows failed activity
-- **WHEN** the failed session resumes running
-- **THEN** the row shows waiting activity
-- **WHEN** the waiting session resumes running
-- **THEN** the row shows running activity
+- **WHEN** the user tracks a change and later works in the same chat without extension Apply
+- **THEN** live running, waiting and failed states appear for that linked change
+- **AND** no workflow launch is required to start observing the chat
 
-#### Scenario: Different changes have different activity
+#### Scenario: Already running when linked
 
-- **WHEN** two changes are linked to different sessions with different activity
-- **THEN** each row reflects only its own qualifying linked sessions
-- **AND** changing the open chat does not replace either row's activity
+- **WHEN** Track links a change to the currently running chat
+- **THEN** its Work Status row reflects the chat's current activity as soon as the link is observed
+- **AND** no prompt is submitted or work restarted
 
-#### Scenario: Activity without turn completion
+#### Scenario: Several linked changes
 
-- **WHEN** a linked session changes between running, retrying or waiting without finishing a turn
-- **THEN** the row's activity updates without reloading progress
+- **WHEN** the current chat links to several changes
+- **THEN** all rows reflect that chat's same activity
+- **AND** the section does not claim that every linked change is being worked on in that turn
 
-#### Scenario: Neutral activity
+### Requirement: Read scoped data for tracked-change workflows
 
-- **WHEN** every qualifying linked session is idle without failure
-- **THEN** the row shows neutral idle activity
-- **WHEN** activity is unavailable and no failed, waiting or running session takes precedence
-- **THEN** the row shows the neutral unavailable indicator
+Exact task counts SHALL come from the scoped active listing. Workflow stages and prompts SHALL use
+current planning summaries only for qualifying linked listed changes, plus the normal skill/profile
+read. The section SHALL NOT fetch task/document contents, prefetch unlinked changes' summaries or
+reload the main board to populate its own rows. Missing or malformed data SHALL NOT become invented
+workflow readiness.
 
-### Requirement: Keep header navigation, Refresh and an honest empty state
+#### Scenario: One tracked among many
 
-The header SHALL show a tracked count, New change, Open board and Refresh, or an
-unavailable/loading/empty state as appropriate.
+- **WHEN** the project has many active changes but the current chat links to one
+- **THEN** the section obtains a scoped listing and workflow data for only that tracked change
+- **AND** no unlinked summaries, task contents or documents are read
 
-#### Scenario: Apply the keep header navigation, Refresh and an honest empty state constraints
+#### Scenario: Workflow data unavailable
 
-- **WHEN** this feature is used within its applicable release scope
-- **THEN** the following constraints apply:
-
-With no qualifying session-linked active changes in the checkout it SHALL show `Nothing tracked` and
-`No session-linked changes in this checkout.`, including when no chat is open. New change SHALL use
-the scoped mailbox to open the board's existing creation dialogue, requiring a fresh ready scope.
-Open board SHALL only require a directory and reveal the rail through the SDK without a mailbox
-action. Neither SHALL restore manual tracking.
-
-Extension-owned labels, tooltips and accessible names SHALL use sentence case, including
-`New change`, `Open board`, `Refresh` and `Open`. Literal change names and attached label data SHALL
-retain their spelling; mailbox actions, storage values and any dispatched prompts SHALL remain
-unchanged.
-
-#### Scenario: Create from the header
-
-- **WHEN** New change is activated in a ready scope with no qualifying change link
-- **THEN** the matching rail opens its existing creation dialogue without a board reload or an
-  automatic create operation
-
-#### Scenario: Project has no OpenSpec root
-
-- **WHEN** a listing confirms that the project has no OpenSpec root
-- **THEN** the section shows its normal empty state without an error toast or retained change rows
-- **AND** New change is disabled without a ready scope, while Open board remains available
-- **AND** broken roots and genuine read failures still report errors
+- **WHEN** a tracked change's summary is pending or fails
+- **THEN** its unavailable state is shown and its workflow actions are not enabled from cached
+  counts
+- **AND** an error is not converted into a ready stage or `No tasks`
 
 ### Requirement: Refresh on context and finished turns
 
-Reads SHALL occur on mount, checkout-context replacement, explicit Refresh and observed turn
-completion of relevant linked sessions. Initial signals SHALL coalesce; reads SHALL not overlap and
-SHALL retain at most one queued refresh. Link-set changes and resolved pending coverage SHALL
-trigger a read. Chat selection alone, unrelated sessions, activity-only updates, polling and
-visibility changes SHALL not trigger progress reads.
+Reads SHALL occur on mount, current-chat/context replacement, explicit Refresh, current-chat
+completed turns and changes to matching link membership or resolved pending coverage. Initial
+signals SHALL coalesce, reads SHALL not overlap and at most one refresh SHALL queue. Activity-only
+updates, other chats' completions, polling and visibility changes SHALL NOT trigger change-data
+reads.
 
 #### Scenario: Other session finishes
 
-- **WHEN** a session linked to an active change in the selected checkout finishes a turn while a
-  different chat is open
-- **THEN** the section refreshes progress from one scoped active listing
-- **AND** all qualifying linked changes remain visible with their current counts
+- **WHEN** another session finishes a turn
+- **THEN** this section does not read, even if that chat links to the same change
 
-#### Scenario: Unrelated session finishes
+#### Scenario: Current chat finishes
 
-- **WHEN** an unlinked session or a session in another checkout finishes a turn
-- **THEN** this section does not read
+- **WHEN** the current chat completes an observed turn after ordinary work
+- **THEN** the section refreshes listing counts and workflow summaries for its linked active changes
+- **AND** the main board is not reloaded
 
-#### Scenario: Initial idle metadata
+#### Scenario: Membership changes
 
-- **WHEN** the first ready session snapshot contains idle sessions with completed outcomes
-- **THEN** it establishes the initial overview without treating historical outcomes as new turn
-  completions
+- **WHEN** the current chat gains or loses a matching change link
+- **THEN** the section reconciles membership and required data in that same scoped context
+- **AND** a removed link cannot survive through a restored display cache
 
-#### Scenario: Completion burst during a read
+#### Scenario: Completion during a read
 
-- **WHEN** several relevant sessions finish while a progress read is pending
-- **THEN** the section queues at most one follow-up read without overlapping requests
-
-#### Scenario: Metadata is unavailable
-
-- **WHEN** session coverage becomes loading, errored or incomplete
-- **THEN** the section does not interpret missing activity as a completed turn or missing link
-- **AND** ready coverage recovery refreshes the scoped overview
+- **WHEN** another eligible refresh signal arrives during a read
+- **THEN** at most one follow-up read is queued, with no overlapping reads
 
 ### Requirement: Keep display-only stale counts
 
-While a read is pending or fails, available prior counts SHALL remain explicitly labelled
-`Last known` and non-actionable.
+Available prior counts SHALL remain explicitly `Last known` while a read is pending or fails.
+Optional display caching SHALL remain bounded and scoped to the full current-chat context. Cached
+data SHALL NOT establish links, workflow readiness or action authority.
 
 #### Scenario: Apply the keep display-only stale counts constraints
 
-- **WHEN** this feature is used within its applicable release scope
-- **THEN** the following constraints apply:
-
-The optional display cache SHALL retain at most 50 checkout-context snapshots in memory and
-supported device storage. Its identity SHALL include project, checkout, OpenSpec root and planning
-target, independent of the open chat. Cached data SHALL never enable Open or cross those boundaries.
-
-Restored rows SHALL be filtered to the current qualifying links and active listing. Unsupported or
-failed device storage SHALL not prevent live reads, and SHALL not cause an instance-storage
-fallback. Legacy session-scoped display entries SHALL not determine checkout-wide membership.
+- **WHEN** display caching is used
+- **THEN** it retains at most 50 full-context snapshots in memory and supported device storage
+- **AND** identity includes project, chat, checkout, root and planning target
+- **AND** restored rows are filtered through authoritative current links and the active listing
+- **AND** unsupported or failed device storage does not block live reads or trigger an
+  instance-storage fallback
+- **AND** no cached count enables navigation, workflows or Untrack
 
 #### Scenario: Failed listing
 
-- **WHEN** a refresh fails after progress was shown
-- **THEN** a persistent native error toast reports the failure, last-known progress remains marked
-  stale, Open is disabled and Refresh remains available
-
-#### Scenario: Chat switch during a pending read
-
-- **WHEN** another chat opens in the same checkout while a listing or display-cache read is pending
-- **THEN** it does not clear or replace the overview with session-specific cached rows
+- **WHEN** a refresh fails after counts were shown
+- **THEN** a persistent native error toast reports the failure, prior information remains stale and
+  non-actionable, and Refresh remains available
 
 ### Requirement: Open the main-panel Change view through the SDK
 
-Open SHALL reveal the existing rail panel and select the requested active change only within a
-matching project, current chat, checkout, root and planning target. The row's linked chats SHALL not
-replace the current chat as the navigation destination.
+Activating a live row's change name SHALL reveal the existing rail panel and select that active
+change only in a matching project, current chat, checkout, root and planning target. It SHALL use
+the existing scoped handoff and this installation's panel without a separate row Open button,
+browser HTTP or cross-frame DOM access.
 
 #### Scenario: Apply the open the main-panel Change view through the SDK constraints
 
-- **WHEN** this feature is used within its applicable release scope
-- **THEN** the following constraints apply:
-
-It SHALL use the SDK and the scoped consume-once mailbox, without a new permission, browser HTTP or
-cross-frame DOM access.
-
-Already loaded matching boards SHALL not reload their listing; a newly opened board SHALL use its
-normal initial load. A stale or unavailable target SHALL require Refresh rather than force a
-board-wide read. Full-screen extension pages SHALL not be opened by this action.
-
-Requests SHALL be bounded, latest-wins per scope, consumed once, cancellable by id and expiring.
-Failed or lost replies SHALL not cause automatic retries. The scaffold handoff SHALL use the same
-scoped consume-once path; board creation itself is unchanged.
+- **WHEN** a row requests Change navigation
+- **THEN** an already loaded matching board selects Change without reloading its listing
+- **AND** a newly opened board uses its normal initial load
+- **AND** stale or unavailable targets require Refresh rather than a forced board-wide read
+- **AND** no full-screen extension page is opened
+- **AND** requests remain bounded, latest-wins per scope, consumed once, cancellable and expiring
+- **AND** lost or failed replies do not trigger automatic retries
+- **AND** header New change retains its existing scoped creation-dialogue handoff
 
 #### Scenario: Open a tracked change
 
-- **WHEN** Open is activated on a live row and the matching board is already loaded
-- **THEN** its Change view opens without another board listing
-- **AND** the action works even when the change is linked to a chat other than the open one
+- **WHEN** the user activates a live row's name and the matching board is already loaded
+- **THEN** that Change view opens without another board listing
 
 #### Scenario: Context differs
 
 - **WHEN** the board cannot match the originating scope
-- **THEN** it keeps its current selection and reports the failure
+- **THEN** it keeps its selection and reports the failure
 
 #### Scenario: Chat switches during navigation
 
-- **WHEN** the current chat changes while an Open or New change request is pending
-- **THEN** that navigation request is invalidated without clearing the checkout overview
+- **WHEN** the current chat changes during a pending row-name or New change handoff
+- **THEN** that obsolete request cannot navigate or act in the replacement chat
+
+### Requirement: Preserve native geometry and mounted controls
+
+Work Status SHALL use shared List-style row typography and workflow controls rather than bespoke
+progress-row geometry. Its status glyph SHALL remain compact and passive; interactive controls SHALL
+retain native targets and scale with user text. Existing host gutters, section header controls,
+automatic scrollbar gutter and auto-height reporting SHALL remain. Ordinary updates SHALL retain
+applicable keyed controls, focus and preference-aware tooltips.
+
+#### Scenario: Apply the preserve native geometry and mounted controls constraints
+
+- **WHEN** Work Status is shown on a desktop or touch device
+- **THEN** the existing 13px desktop and 16px touch activity glyphs remain passive
+- **AND** header controls retain their standard small icon-button presentation and 4px gap
+- **AND** the header retains its 24px desktop minimum and 2px following gap, or 36px touch minimum
+  and 6px following gap, growing to contain user-scaled controls
+- **AND** rows grow to contain native List-style controls, with interactive coarse-pointer targets
+  at least 44×44px
+- **AND** the existing total body inset remains 4px desktop and 10px touch: the host supplies 4px
+  side margins, the guest adds zero desktop or 6px touch horizontal padding and no vertical padding
+- **AND** the host touch tint and 2px vertical padding are not duplicated by a section wrapper
+- **AND** there is no article top margin or indented progress block
+- **AND** row gutters do not duplicate the main panel's outer layout
+
+#### Scenario: Inspect desktop control targets
+
+- **WHEN** Work Status is shown with a fine pointer at the reference text scale
+- **THEN** row actions reuse the main List's native metrics rather than custom compact hit targets
+- **AND** the passive status icon does not reserve a button-sized interaction target
+
+#### Scenario: Inspect touch controls
+
+- **WHEN** Work Status is shown with a coarse pointer at the reference text scale
+- **THEN** primary, destination, More and name activation remain reachable without reduced targets
+- **AND** the passive status glyph is not made into a button merely to match those targets
+
+#### Scenario: Retain focus and fit a long name
+
+- **WHEN** a narrow section shows a long name and receives a theme or activity update while an
+  applicable row control has focus
+- **THEN** that control remains mounted and focused
+- **AND** the name retains accessible identity and local action-strip scrolling reveals full actions
+- **AND** automatic height reporting includes the complete rows and header
+- **AND** disabled tooltips do not remove accessible activity or task counts

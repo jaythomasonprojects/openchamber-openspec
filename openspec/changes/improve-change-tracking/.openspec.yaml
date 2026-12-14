@@ -1,8 +1,8 @@
 schema: spec-driven
 created: 2026-11-30
 goal:
-  Reassess and improve checkout-wide tracking of explicitly session-linked changes before
-  re-enabling Work Status.
+  Show all explicitly linked active changes in the current chat through List-style Work Status rows,
+  with prompt-free Track and current-chat Untrack.
 affected_areas:
   - improvement
   - 1.6.0
