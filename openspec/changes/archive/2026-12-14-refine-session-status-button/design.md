@@ -7,10 +7,11 @@ See `proposal.md` for motivation and the four delta specs for the behaviour cont
 persistent idle slot; Change does not. Activity classification, urgency and subscriptions are
 separate from rendering and need no changes.
 
-The uncommitted implementation uses a small outline `mountButton`, calls its `update` handle with
-`disabled: !next`, retains the same button across states, and removes the separately sized idle span
-from `panel/index.html`. Its idle SVG is a horizontal dash. The dash and flexible List layout have
-been visually approved in Docker; the added filter-panel refinement is not covered by that approval.
+The implementation committed in `54f947b` uses a small outline `mountButton`, calls its `update`
+handle with `disabled: !next`, retains the same button across states, and removes the separately
+sized idle span from `panel/index.html`. Its idle SVG is a horizontal dash. The dash and flexible
+List layout have been visually approved in Docker, as has the filter-panel treatment. The reopened
+change must finish automated test reconciliation and live focus verification before completion.
 
 The installed SDK's `API.md`, UI button implementation and theme mappings confirm that outline and
 disabled are existing public properties. There is no upstream defect or workaround here.
@@ -20,9 +21,8 @@ name/labels wrapper. `mountAreaBadges` measures that allocation, shows ordered w
 complete `+N`, hides the preview when even its count cannot fit, and recovers through its existing
 resize/typography handling.
 
-The outer `.label-filter-dropdown` uses an ordinary theme border and has no shadow. The pinned SDK's
-native `.oc-sdk-popup` instead uses floating edge/shadow properties. The picker already owns its
-sizing, placement, scrolling and focus lifecycle; none of that needs replacing.
+The outer `.label-filter-dropdown` reuses the pinned SDK's native popup floating edge/shadow
+properties. The picker retains its existing sizing, placement, scrolling and focus lifecycle.
 
 ## Goals / Non-Goals
 
@@ -32,8 +32,8 @@ outline/disabled appearance. Make the outer Labels filter panel visibly float ab
 existing native dropdown treatment.
 
 **Non-Goals:** No alternate button primitive, status model, idle-session destination, new host
-operation, custom disabled style, progress/More adjustment, Card/Compact redesign, new sizing engine
-or automated test work.
+operation, custom disabled style, progress/More adjustment, Card/Compact redesign, new sizing
+engine, test framework, helper or unrelated test refactor.
 
 ## Decisions
 
@@ -52,6 +52,11 @@ or change Copy/stage-badge placement.
 Keeping a ghost button plus a custom idle placeholder would retain the confusing invisible footprint
 and duplicate sizing. A custom bordered wrapper would duplicate the SDK's styling. Neither is
 needed.
+
+If a focused activity button becomes disabled when its session goes idle, use the Board's existing
+focus fallback to the same change's name. The exception matches only
+`.session-activity button:disabled`, not all disabled controls. Busy workflow arrows and toolbar
+controls must retain their existing native focus behaviour. Hidden-control recovery stays unchanged.
 
 ### Change only the idle glyph
 
@@ -113,7 +118,28 @@ rules that conflict with this custom multi-selection panel. Do not copy shadow l
 another theme palette. Replacing the panel with a menu or host popover would add lifecycle and
 interaction changes to solve a surface-only problem.
 
-### Use manual Docker verification only
+### Reconcile automated checks and finish live Docker verification
+
+The original Docker-only restriction is replaced by the user's approval to finish verification. Keep
+the existing visual evidence and approvals, but do not treat them as automated-test or live
+active-to-idle evidence.
+
+Use `test/panel.test.mjs` and its existing fake SDK host. Rebuild the panel bundle before focused
+panel runs. Update obsolete `.activity-idle`, idle-button-hiding, 28ch-budget and blanket
+narrow-label expectations to assert the approved disabled dash and capacity-driven labels instead.
+Keep meaningful alignment, accessibility, folding, recovery, native action and Card/Compact checks;
+do not simply remove failing assertions.
+
+Extend existing activity-transition, launch-guard and toolbar-state cases at that same seam. Check a
+representative retained activity-to-idle focus path and distinguish it from busy-disabled workflow
+and toolbar controls, without a separate presentation-by-state matrix. Preserve the distinct List
+allocation checks. Confirm the condensed assertions detect the missing and over-broad focus fixes,
+using existing fixtures without new test cases, helpers or files.
+
+Run affected focused cases while editing, then `npm run check` to check the repository's lint,
+formatting, types, tests and builds. Record exact results. Resolve failures caused by this change;
+surface unrelated failures rather than broadening the work silently. A failing required check is
+unfinished verification, not a warning to carry into another archive.
 
 Rebuild the panel bundle, update/reinstall the local `/extension` installation in the loopback
 Docker development host, then Disable/Enable it and confirm Enabled, following `AGENTS.md`. Review
@@ -136,13 +162,11 @@ Obtain approval of this added treatment and record the new page revision/hash se
 approved dash/List baseline.
 
 Use existing authorised linked sessions for active-state checks if available. Ask before creating
-any real session/worktree or sending a prompt; record unavailable activity coverage rather than
-manufacturing evidence.
-
-`test/panel.test.mjs` includes `.activity-idle` selectors and expectations that idle hides its
-button, along with a 28ch probe and assertions that narrow List hides labels. The user explicitly
-selected Docker review only. Do not edit or run those tests, add a helper, or represent manual
-approval as an automated pass. This is not a release plan.
+any real session/worktree or sending a prompt. Verify the served build includes the scoped focus
+correction, observe focused running/waiting activity become the disabled dash, and confirm focus
+moves to the same name without navigation. Check that pending workflow controls are not redirected.
+Record unavailable coverage as a blocker and leave its task unchecked. Do not replace live evidence
+with a simulated host result. This is not a release plan or permission to push.
 
 ## Risks / Trade-offs
 
@@ -150,20 +174,20 @@ approval as an automated pass. This is not a release plan.
   retain SDK styling rather than introducing a local contrast workaround.
 - A shared renderer also styles Change's active control → manually confirm its placement and idle
   hiding remain intact.
-- Automated expectations contradict the new idle contract → record the mismatch as known
-  verification debt, including fixed-budget and cutoff assertions affected by the List refinement.
-  Any test reconciliation or release verification needs separate authorisation.
+- Automated expectations contradict the new idle/List contract → reconcile those expectations with
+  the approved behaviour and require passing checks before completing the reopened change.
 - Intrinsic sizing can accidentally give labels priority or retain empty spacing → manually review
   long names, complete preview disappearance and recovery while preserving native controls.
-- Live running/waiting/failed states may be unavailable without new sessions → request permission
-  before generating them and report the precise coverage obtained.
+- Live activity may be unavailable without new sessions → request permission before generating it,
+  report precise coverage and do not mark the required transition check complete without evidence.
 - Native floating edge/shadow properties are internal SDK styling → keep their use local to the
   outer filter, retain the SDK pin and verify the coupling during SDK upgrades.
 
 ## Migration Plan
 
-No stored data, permissions or protocol changes are needed. Preserve the approved uncommitted
-dash/List baseline and its recorded bundle evidence. Apply the extra filter CSS separately and
-deploy only to the development host for review, recording the updated page revision and hash. If the
-added treatment is rejected, roll back only its stylesheet declarations, preserving the approved
-baseline and unrelated work. Do not commit, publish or promote a release as part of this change.
+No stored data, permissions or protocol changes are needed. Preserve implementation commit
+`54f947b`, the synced main specs and the prior visual evidence. The change folder is restored from
+the archive to its original active name; no history is rewritten. Update test expectations and
+regression coverage, rebuild any affected tracked bundle, and deploy only to the development host
+for the required live check. Keep follow-up work uncommitted pending authorisation; do not archive,
+push, publish or promote a release as part of this planning update.

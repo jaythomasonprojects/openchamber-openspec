@@ -1,11 +1,14 @@
 # Tasks
 
-Verification is manual Docker review only. Do not add, edit or run automated tests. Existing
-passive-circle, 28ch name-budget and narrow-label-cutoff test expectations remain known verification
-debt; this checklist is not release verification or publication approval.
+The change is reopened to finish verification. The user authorised updating and running automated
+tests, replacing the earlier Docker-only restriction. Reconcile the passive-circle, 28ch name-budget
+and narrow-label-cutoff expectations, cover the focus regressions and verify the live transition.
+Required failing or unavailable checks leave this change incomplete. No push or release is approved.
 
 The eight completed tasks cover the approved dash/List baseline. The added filter-panel styling is
-implemented, Docker-reviewed and separately visually approved.
+implemented, Docker-reviewed and separately visually approved. Commit `54f947b` and the synced main
+specs remain intact. The completed entries and evidence below record that baseline; section 5
+records the separate verification required beyond the earlier visual approvals.
 
 ## 1. Finish the reviewed native activity control
 
@@ -71,6 +74,33 @@ implemented, Docker-reviewed and separately visually approved.
       focus/caret, label selection/removal/clearing and condition-menu-before-picker Escape. Record
       the served page revision/hash, actual browser/device coverage and any unavailable checks;
       obtain approval of the new filter treatment without implying release authorisation.
+
+## 5. Finish test reconciliation and focus verification
+
+- [x] 5.1 Rebuild `panel/main.js` and run affected existing cases in `test/panel.test.mjs` to record
+      the obsolete idle/List failures. At the existing fake SDK host seam, replace passive-slot,
+      idle-button-hiding, 28ch-budget and blanket narrow-label-cutoff expectations with the native
+      disabled dash and name-first capacity contract. Preserve meaningful Card/Compact, archived,
+      accessibility, folding/recovery, native-target and filter-surface checks. Run the affected
+      cases again and require them to pass; do not add a test file or helper.
+- [x] 5.2 Extend existing cases in `test/panel.test.mjs` through the existing fake host. Verify a
+      representative retained activity button transitions from enabled running activity to a
+      disabled dash, moves focus to its own change name without navigation, and remains outside
+      sequential keyboard navigation. Separately verify activity recovery does not redirect focused
+      busy-disabled workflow destinations or toolbar controls. Demonstrate the checks detect the
+      missing and over-broad focus predicates, then pass with the scoped correction. Keep any
+      implementation fix minimal and rebuild the tracked panel bundle if it changes.
+- [x] 5.3 Run `npm run check` after focused cases pass. Resolve failures attributable to this
+      change, without dropping meaningful checks or refactoring unrelated work. Record the command
+      and actual results; surface unrelated blockers explicitly. Keep this task unchecked until the
+      required check passes.
+- [x] 5.4 Update/reinstall `/extension` in the loopback Docker host and Disable/Enable it. Confirm
+      the served bundle contains the scoped focus correction. With authorised linked activity,
+      observe a focused running/waiting button become the disabled dash and focus move to the same
+      change name without navigation; confirm pending workflow controls are not redirected. Ask
+      before any real session/worktree creation or prompt. Record browser, served build and observed
+      transitions. If activity or access is unavailable, report the blocker and leave this task
+      unchecked; do not substitute fake-host evidence or re-archive.
 
 ## Dash and List baseline verification evidence
 
@@ -178,3 +208,119 @@ implemented, Docker-reviewed and separately visually approved.
   priority over optional labels. Left disabled hover tooltips to the native SDK behaviour; idle
   retains its accessible name. Left `panel/status.js` unchanged because its indicator never renders
   the idle glyph.
+
+## Reopened automated verification evidence
+
+This section records the pre-trim run; the condensed coverage is recorded below.
+
+- Rebuilt the panel and reproduced seven failures in nine affected cases, including obsolete
+  passive-slot selectors, the fixed name budget and blanket narrow-label hiding. The first full run
+  exposed three more obsolete List assertions: narrow preview visibility, the display cutoff and an
+  archived name button filling its row. Those assertions follow capacity and the retained identity
+  allocation instead; action, accessibility, folding and overflow checks remain.
+- Updated only `test/panel.test.mjs` at the existing fake SDK host seam. The List case covers
+  natural and overlong names, ordered badges, complete `+N` alone, total disappearance before name
+  truncation, recovery, active/archived rows, 311–1200px widths and 14px/24px text. The existing
+  filter case compares its outer edge, shadow and background clipping with the real SDK condition
+  menu in light and dark themes.
+- Added regression checks for focused running/waiting activity becoming idle in Card, Compact and
+  List, retaining the button, restoring its own name's focus without navigation and skipping the
+  disabled dash during sequential navigation. Separate checks cover busy workflow destinations and
+  disabled board utilities.
+- Restored the missing focus fallback temporarily in the generated test bundle: the idle-focus check
+  failed at `Card view restores focus after idle`. Repeated with the over-broad `:disabled`
+  predicate: the busy-workflow check failed because focus moved to the name. Rebuilt from the
+  unchanged scoped source after each experiment. No mutant bundle was installed in Docker.
+- Native browser disabling may blur a workflow arrow to the document body. The regression check
+  permits that native result or retained-arrow focus, but rejects the extension redirecting it to
+  the name. This does not introduce a new workflow focus policy.
+- Focused command:
+  `node --test --test-name-pattern="^(idle activity|list indicator|list taskless|List labels follow|board card activity|Compact label capacity|board filtering retains)" test/panel.test.mjs`
+  passed all 12 cases. The three further affected cases passed with
+  `node --test --test-name-pattern="^list view (responsive labels|accessible retained focus|archived identities)" test/panel.test.mjs`.
+- `npm run check` passed lint, formatting, typecheck, tests and final builds: 474 tests, 422 passed,
+  zero failed and 52 skipped by the existing feature flags. Log:
+  `/tmp/opencode/refine-full-check-final.log`. The earlier failed full run is retained at
+  `/tmp/opencode/refine-full-check.log`. The final build also regenerates the status bundle's shared
+  idle-path constant; its idle indicator behaviour remains unchanged.
+
+## Reopened live verification evidence
+
+- Reinstalled `/extension` at `http://127.0.0.1:57124`, disabled and enabled OpenSpec, and confirmed
+  Enabled. Chromium `159.0.8154.58` served the scoped `.session-activity button:disabled`
+  correction. Served and checkout `panel/main.js` SHA-256:
+  `af1f38984708e93848f31a6c601f59bb22e0da9edb1620fc524905e07aa77d64`.
+- Used the one authorised disposable Docker chat, `ses_d8cbaef98ffezkR10h3MJr6bj7`, linked to
+  `active-labels` in `/workspace/four-ui-acceptance`. Before each activity prompt, a fresh SDK
+  session snapshot confirmed its directory, root, planning identity, change and active collection.
+  No worktree or installed-host session was created.
+- The initial native New chat launch submitted its normal Apply prompt despite an attempted
+  inspection-time payload edit. Stopped that run when discovered; its launch is not focus evidence.
+  Inspection found no recently modified fixture files. Later prompts explicitly prohibited Apply,
+  file inspection and changes, and requested only one `sleep` command and a short completion reply.
+- A second SDK client injected for inspection interfered with the panel's native subscription.
+  Reopened the panel and replaced it with passive message observation and uniquely named read-only
+  snapshot requests. Discarded the interrupted-subscription attempts. A mutation-time focus attempt
+  also failed to establish focus and is not accepted as focus evidence.
+- The final live check waited for the native enabled running button, explicitly focused it and
+  confirmed `focused: true`, `disabled: false`, `state: running` before waiting for idle. The native
+  `oc-6` subscription reported running followed by idle/completed. The same button stayed connected,
+  became disabled, showed `M6 12h12` and transferred focus to its own `active-labels` name. Change
+  stayed hidden and the chat URL stayed unchanged. Evidence:
+  `/tmp/opencode/refine-live-focus-passed.log`.
+- Separately opened that row's native destination menu by keyboard and selected New chat with its
+  read-only service preflight held by a browser route. The pending arrow was disabled and retained
+  focus; `nameFocused` was false. Aborted that read before creation, observed the arrow re-enable,
+  and removed the route. No session-creation or prompt request occurred during this check. This
+  exercises the installed panel's pending state without another chat or workflow submission.
+- Live focus coverage is desktop Card in Chromium, running to ordinarily idle. Waiting/failed
+  activity, representative-session priority, other presentations and physical devices were not
+  exercised live in this run. The automated regressions cover running/waiting focus recovery in
+  Card, Compact and List; that broader fake-host coverage is separate from this live evidence.
+- Closed the review browser and its keeper, removed temporary browser authentication state, and
+  cleared remembered secrets (none remained when cleanup ran).
+
+## Reopened artefact verification
+
+- Completeness: all 14 tasks are complete.
+  `openspec instructions apply --change refine-session-status-button --json` reports `all_done`;
+  `openspec validate refine-session-status-button` passes.
+- Correctness: all ten added/modified requirements map to implementation. Native activity and live
+  classification are in `src/panel/activity.ts:13–148`, the dash in `src/panel/button-icon.ts:23`,
+  retained identity/focus in `src/panel/board-view.ts:295–306` and `393–427`, List allocation in
+  `panel/index.html:262–345`, and the filter surface in `panel/index.html:130–148`. No missing
+  implementation or conflicting behaviour was found.
+- Scenario review used the reconciled List/activity/filter cases, the integrated focus assertions,
+  and existing Card/Compact folding, literal-label, session-scope/urgency and retained-focus tests
+  in `test/panel.test.mjs`. The pre-trim full check passed; live evidence and its narrower coverage
+  are recorded separately above.
+- Coherence: the implementation follows the native-button, CSS-first retained-wrapper and
+  outer-filter-only design, without new permissions, protocol, test helpers or frameworks.
+  `panel/status.js` differs only in its generated unused idle path. No critical issue, design
+  divergence or additional test change was identified.
+- `git diff --check` and targeted Prettier checks pass. The inspection subscription gotcha is
+  recorded under Live-host checks in `AGENTS.md`. Verification was handed over without committing or
+  archiving; unrelated change-tracking work is untouched.
+
+## User-approved test reduction
+
+- Removed the three standalone focus tests. The existing activity-transition test covers retained
+  running-to-idle focus recovery, skipped idle tab navigation and no unintended navigation. Existing
+  More launch guards cover busy-arrow focus; the existing Archive all loading case covers toolbar
+  non-redirection. No new test cases, fixtures or helpers remain.
+- Removed repeated shared-path state/presentation combinations and duplicate idle-glyph assertions.
+  The List allocation case samples 1200, 640 and 360px plus recovery, at 14px/24px text; existing
+  narrow-action and Card/Compact tests retain their separate coverage. The overlong-name check runs
+  once rather than inside every width/font combination.
+- `test/panel.test.mjs` is 99 net lines larger than the committed baseline, down from 231. This
+  deliberately reduces repeated automated coverage, not the supported behaviour.
+- The condensed activity assertion fails with the missing fallback; the condensed launch-guard
+  assertion fails with the over-broad `:disabled` fallback. Logs:
+  `/tmp/opencode/refine-lean-missing-red.log` and `/tmp/opencode/refine-lean-broad-red.log`. Rebuilt
+  the correct bundle after each temporary mutation; Docker was not reinstalled.
+- Final command:
+  `node --test --test-name-pattern="^(list indicator|list taskless|List labels follow|board card activity|Compact label capacity|board filtering retains|list view (responsive labels|accessible retained focus|archived identities)|(card|detail) More retains launch guards|archive all disables loading|review-ui activity transitions)" test/panel.test.mjs`
+  passed all 16 selected cases, with zero failures or skips. Log:
+  `/tmp/opencode/refine-lean-final.log`. Targeted Prettier, `git diff --check` and OpenSpec
+  validation pass. The full suite was not rerun after this test-only reduction; its pre-trim result
+  remains recorded above. Runtime source and the approved Docker bundle are unchanged.

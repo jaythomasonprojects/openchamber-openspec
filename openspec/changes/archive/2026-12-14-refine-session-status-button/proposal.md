@@ -26,7 +26,9 @@ into the cards beneath it because it lacks the native dropdown's floating edge a
   dropdown menus, without changing its dimensions, placement, radius or interaction.
 - Leave More buttons, progress bars, their colours, Work Status and data-loading behaviour
   unchanged.
-- Verify manually in the Docker development host only, as selected by the user.
+- Reconcile the existing automated tests with the approved visuals, cover activity-to-idle focus
+  recovery without redirecting busy workflow controls, and verify the live transition in Docker. The
+  user authorised this verification work when reopening the change.
 
 ## Capabilities
 
@@ -57,10 +59,14 @@ None.
 - Add the filter treatment only in `panel/index.html`, reusing the pinned SDK's floating edge and
   shadow properties rather than copying shadow constants or introducing another popup component.
   These internal styling properties need checking on SDK upgrades.
-- The uncommitted dash and flexible List implementation has been visually approved. That baseline
-  approval does not cover the additional filter-panel styling, which still needs implementation and
-  Docker review.
-- Existing panel tests explicitly expect the passive cue, protected 28ch name allocation and
-  narrow-width label cutoff. Automated test edits and execution are outside this agreed change, so
-  Docker acceptance will not establish a passing automated suite.
+- The dash, flexible List layout, filter styling and scoped focus correction are committed in
+  `54f947b`. Both visual refinements were approved in Docker. The change is reopened to finish
+  verification; the existing implementation commit and synced main specs remain intact.
+- Update the existing panel tests that expect the passive cue, protected 28ch name allocation and
+  narrow-width label cutoff. Add focused regression coverage at that same seam, then run
+  `npm run check`. No new test file, helper, framework or unrelated test rewrite is needed.
+- Live activity-to-idle focus recovery is required before completion, with actual coverage recorded
+  in `tasks.md`. Ask before creating a real session/worktree or sending a prompt; unavailable access
+  is a blocker, not completed verification. Do not archive or push while verification tasks remain
+  open.
 - Classification: improvement. Intended release target: 1.5.0, not release or publication approval.

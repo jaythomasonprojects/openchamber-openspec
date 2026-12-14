@@ -261,6 +261,15 @@ preserve shared-control focus or move it to a visible equivalent without activat
 - **THEN** focus moves to its visible equivalent or the change name without triggering it
 - **WHEN** the focused activity button becomes disabled because its session becomes idle
 - **THEN** it ceases to be a sequential keyboard target without activating any action
+- **AND** focus moves to the same change's name without opening Change or a session
+
+#### Scenario: Busy workflow and toolbar controls are not idle activity
+
+- **WHEN** a focused workflow destination, New change or Archive all control becomes disabled or
+  busy during an ordinary update
+- **THEN** activity-specific focus recovery does not move focus to the change name, toolbar overflow
+  or presentation controls
+- **AND** the control retains its existing native focus behaviour
 
 #### Scenario: Enlarged text on a phone
 
