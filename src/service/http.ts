@@ -3,6 +3,8 @@ import { rm } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { createOpenSpecAdapter } from "./openspec.js";
 import {
+  actionMenuSelectionTopic,
+  decodeActionMenuSelection,
   decodeBoardScope,
   decodeBoardAction,
   decodeRequestId,
@@ -101,6 +103,51 @@ export function createOpenSpecService(
     try {
       const path = new URL(request.url, "http://localhost").pathname;
       const deadline = Date.now() + (options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+      const withinDeadline = <T>(work: Promise<T>, failure: () => ServiceFault): Promise<T> => {
+        let timer: NodeJS.Timeout | undefined;
+        return Promise.race([
+          work,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(failure()), Math.max(0, deadline - Date.now()));
+          }),
+        ]).finally(() => clearTimeout(timer));
+      };
+      const validated = <T>(decode: (value: unknown) => T, value: unknown): T => {
+        try {
+          return decode(value);
+        } catch {
+          throw serviceError("BAD_REQUEST", "Request fields are invalid.");
+        }
+      };
+      const notificationFailure = (code: string) =>
+        serviceError(
+          code,
+          "The service could not deliver the notification. Do not retry automatically.",
+          502,
+        );
+      const notify = async (topic: string, data: Json, code: string) => {
+        try {
+          if (!options.notify) throw new Error("Host callback is unavailable.");
+          await options.notify(topic, data);
+        } catch {
+          throw notificationFailure(code);
+        }
+      };
+      const body = await withinDeadline(requestBody(request), () => {
+        request.destroy();
+        return serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
+      });
+      if (path === "/action-menu/select") {
+        const selection = validated(decodeActionMenuSelection, body);
+        await withinDeadline(
+          notify(actionMenuSelectionTopic, selection, "NOTIFICATION_FAILED"),
+          () => notificationFailure("NOTIFICATION_FAILED"),
+        );
+        return send(response, 200, { notified: true });
+      }
+      const directory = requiredString(body, "directory");
+      if (!isAbsolute(directory) || directory.length > 4096 || directory.includes("\0"))
+        throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
       const beforeMutation = () => {
         if (Date.now() >= deadline)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
@@ -127,22 +174,6 @@ export function createOpenSpecService(
         beforeMutation,
         metadataWrites,
       );
-      let bodyTimer: NodeJS.Timeout | undefined;
-      const body = await Promise.race([
-        requestBody(request),
-        new Promise<never>((_, reject) => {
-          bodyTimer = setTimeout(
-            () => {
-              request.destroy();
-              reject(serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504));
-            },
-            Math.max(0, deadline - Date.now()),
-          );
-        }),
-      ]).finally(() => clearTimeout(bodyTimer));
-      const directory = requiredString(body, "directory");
-      if (!isAbsolute(directory) || directory.length > 4096 || directory.includes("\0"))
-        throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
       const expectedRoot =
         body.expectedRoot === undefined ? undefined : requiredString(body, "expectedRoot");
       const expectedPlanning =
@@ -152,25 +183,6 @@ export function createOpenSpecService(
       const root = () => requiredString(body, "expectedRoot");
       const change = () => requiredString(body, "change");
       const planning = () => requiredString(body, "expectedPlanning");
-      const validated = <T>(decode: (value: unknown) => T, value: unknown): T => {
-        try {
-          return decode(value);
-        } catch {
-          throw serviceError("BAD_REQUEST", "Request fields are invalid.");
-        }
-      };
-      const notify = async (topic: string, data: Json, code: string) => {
-        try {
-          if (!options.notify) throw new Error("Host callback is unavailable.");
-          await options.notify(topic, data);
-        } catch {
-          throw serviceError(
-            code,
-            "The service could not deliver the notification. Do not retry automatically.",
-            502,
-          );
-        }
-      };
       const settingsNotify = async (): Promise<CliResult> => {
         const notification = validated(decodeSettingsNotification, body);
         await notify("settings-changed", notification, "NOTIFICATION_FAILED");
@@ -297,7 +309,12 @@ export function createOpenSpecService(
         (path === "/changes"
           ? adapter.changes(directory, expectedRoot, expectedPlanning)
           : path === "/summaries"
-            ? adapter.summaries(directory, requiredString(body, "expectedRoot"), expectedPlanning)
+            ? adapter.summaries(
+                directory,
+                requiredString(body, "expectedRoot"),
+                expectedPlanning,
+                body.changeIds,
+              )
             : path === "/tasks"
               ? adapter.tasks(
                   directory,
@@ -338,16 +355,9 @@ export function createOpenSpecService(
                         ok: false as const,
                         error: serviceError("NOT_FOUND", "Route not found.", 404),
                       }));
-      let timer: NodeJS.Timeout | undefined;
-      const result = await Promise.race([
-        work,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)),
-            Math.max(0, deadline - Date.now()),
-          );
-        }),
-      ]).finally(() => clearTimeout(timer));
+      const result = await withinDeadline(work, () =>
+        serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504),
+      );
       if (result.ok) send(response, 200, result.value, mutationDispatched);
       else {
         const issue =

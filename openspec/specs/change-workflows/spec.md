@@ -17,7 +17,10 @@ Core SHALL mean OpenSpec's core workflow set, regardless of a stored custom work
 #### Scenario: Core without Verify
 
 - **WHEN** the profile is core and Verify's skill is not installed
-- **THEN** In progress offers Apply and Update, and Complete offers Archive without More
+- **THEN** In progress offers Apply and Update, and Archive is the only Complete workflow
+- **AND** an active Complete change linked to the current chat may still offer More for
+  `Untrack in this chat`
+- **AND** More is absent when neither secondary workflows nor Untrack are available
 - **AND** Project does not warn that Verify is missing
 
 #### Scenario: Installed skill outside the profile
@@ -99,17 +102,18 @@ candidate". Default sets, primary first, SHALL remain: Planning `Propose`, `Expl
 Display labels SHALL not change lowercase workflow identifiers, skills or prompt text. Fast-forward
 SHALL display as `Fast-forward` for the `ff` workflow. Active cards and detail SHALL show only the
 first available stage candidate as a labelled primary split button. Card, Compact, List and detail
-SHALL retain one secondary `More` menu at every width when secondary workflows exist. No More SHALL
-appear when none exist, and archived cards/rows SHALL have no workflows. Workflow allocations SHALL
-remain trailing-aligned, with `More` before primary in visual and keyboard order. Only unavoidable
-constrained List action-strip overflow SHALL scroll locally, with full-button panning and keyboard
-reveal; captions SHALL remain exact and single-line, never renamed or replaced by icon-only
-primaries. More SHALL remain a single icon-only horizontal three-dot button without a disclosure
-arrow or internal separator, named `More`, with a preference-aware tooltip. Detail's footer SHALL
-preserve its existing delete and refresh controls separately from workflow controls. Stage headings
-and badges SHALL use Planning, Ready, In progress and Complete. Refresh on every view SHALL be
-icon-only, named `Refresh`. Standard artefact labels SHALL remain Proposal, Specs, Design and Tasks;
-custom artefact identifiers SHALL remain supported.
+SHALL retain one secondary `More` menu at every width when secondary workflows or Untrack in this
+chat are available. No More SHALL appear when neither is available, and archived cards/rows SHALL
+have no workflow or Untrack controls. Workflow allocations SHALL remain trailing-aligned, with
+`More` before primary in visual and keyboard order. Only unavoidable constrained List action-strip
+overflow SHALL scroll locally, with full-button panning and keyboard reveal; captions SHALL remain
+exact and single-line, never renamed or replaced by icon-only primaries. More SHALL remain a single
+icon-only horizontal three-dot button without a disclosure arrow or internal separator, named
+`More`, with a preference-aware tooltip. Detail's footer SHALL preserve its delete and refresh
+controls separately from workflow controls. Stage headings and badges SHALL use Planning, Ready, In
+progress and Complete. Refresh on every view SHALL be icon-only, named `Refresh`. Standard artefact
+labels SHALL remain Proposal, Specs, Design and Tasks; custom artefact identifiers SHALL remain
+supported.
 
 #### Scenario: Match actions across board and detail
 
@@ -124,8 +128,7 @@ custom artefact identifiers SHALL remain supported.
 #### Scenario: Match secondary-before-primary placement
 
 - **WHEN** a user views active Card, Compact, List or detail with the default action sets
-- **THEN** the horizontal-ellipsis More trigger precedes the primary split button at the row's right
-  allocation
+- **THEN** applicable More precedes the primary split button at the row's right allocation
 - **AND** tab order follows that visual order without horizontal page overflow
 - **AND** More and primary retain the shared positive 6px border-to-border gap in Card, Compact,
   List and the Change footer at every width, text size and scroll position, with More closed or
@@ -133,11 +136,12 @@ custom artefact identifiers SHALL remain supported.
 - **AND** primary is Propose for Planning, Apply for Ready and In progress, and Archive for Complete
 - **AND** More lists Explore for Planning, Update then Explore for Ready, Verify then Update for In
   progress, and Verify for Complete
+- **AND** applicable Untrack in this chat is separate from those unchanged workflow groups
 
 #### Scenario: Disclose More without splitting it
 
 - **WHEN** a user activates More by pointer, touch or keyboard
-- **THEN** one focusable horizontal three-dot button named `More` opens the secondary-workflow menu
+- **THEN** one focusable horizontal three-dot button named `More` opens the menu
 - **AND** it has no visible More text, disclosure arrow or divider
 - **AND** the primary split button keeps its existing arrow and divider
 
@@ -151,8 +155,8 @@ custom artefact identifiers SHALL remain supported.
 - **WHEN** the compact icon trigger is used with a coarse pointer, or its change is pending or
   replaced
 - **THEN** its visible target remains at least 44×44px where interactive
-- **AND** the existing disabled, captured-menu, context and workflow-availability guards still apply
-- **AND** opening or dismissing More neither composes nor launches a workflow
+- **AND** disabled, captured-menu, context, link-membership and workflow-availability guards apply
+- **AND** opening or dismissing More neither composes nor launches a workflow nor untracks a change
 
 #### Scenario: Compact and narrow List retain secondary controls
 
@@ -166,10 +170,13 @@ custom artefact identifiers SHALL remain supported.
 
 #### Scenario: No secondary or archived workflows
 
-- **WHEN** the current profile/stage offers only one workflow
+- **WHEN** the current profile/stage offers only one workflow and Untrack is unavailable
 - **THEN** its primary and destination arrow remain without More or reserved More space
+- **WHEN** the current profile/stage offers only one workflow and the current chat links to the
+  change
+- **THEN** More remains available for Untrack in this chat
 - **WHEN** an archived change is shown in any presentation
-- **THEN** neither primary, More nor a workflow destination is offered
+- **THEN** neither primary, More, Untrack nor a workflow destination is offered
 
 #### Scenario: Reach full actions through exceptional List scrolling
 
@@ -191,11 +198,11 @@ custom artefact identifiers SHALL remain supported.
   action-strip scroll
 - **THEN** that first activation waits for the strip's actual scroll event and is honoured only
   while the captured context, control, focus and enabled state remain valid
-- **AND** an obsolete deferred activation neither opens a menu nor dispatches a workflow
+- **AND** an obsolete deferred activation neither opens a menu nor dispatches a workflow or Untrack
 - **AND** the native menu remains visible and interactive outside the strip's clipping boundary
 - **AND** native Escape, outside-scroll and resize dismissal remain without global scroll
   suppression, timing guesses or automatic menu reopening
-- **AND** existing availability, pending, disabled and captured-menu guards remain unchanged
+- **AND** availability, pending, disabled and captured-menu guards remain unchanged
 
 ### Requirement: Propose completes the existing scaffold
 
@@ -298,38 +305,39 @@ files through workflow actions. Only the destinations `New chat` and `New worktr
 
 ### Requirement: Choose a workflow destination from its arrow
 
-The stage-default primary workflow button on both surfaces SHALL have an arrow opening a menu named
-`Run <display label> in`. Every workflow SHALL offer New chat; only Apply SHALL also offer New
-worktree, after New chat. Tooltips SHALL describe current-chat preparation and only the destinations
-actually offered.
+Workflow destination arrows and per-change More in Board Card, Compact and List and in Change SHALL
+use the pinned SDK dropdown when the host reports desktop and the existing host popover on phone,
+tablet or unknown form factor.
 
-On cards and detail, More SHALL open one flat menu for the remaining workflows, in stage order. Each
-group SHALL contain its current-chat entry then new-chat entry, separated from other groups. There
-SHALL be no nested submenus or More new-worktree entries.
-
-Menus SHALL use host-consistent controls with keyboard operation and dismissal. Opening or
-dismissing a menu SHALL NOT compose, create or send anything. Unavailable changes and repeated
-launches while pending SHALL be disabled.
+The stage-default primary arrow SHALL open `Run <display label> in` with New chat, then New worktree
+for Apply only. Tooltips SHALL describe current-chat preparation and only offered destinations. More
+SHALL preserve existing labels and list remaining workflows in stage order, current chat then new
+chat in separated groups, with no submenus or worktree entries. These choices SHALL be the same on
+both surfaces. Opening or dismissing SHALL NOT compose, create or send. Unavailable or pending
+launches SHALL be disabled.
 
 #### Scenario: Choose the current chat
 
-- **WHEN** the user activates the primary workflow or a secondary current-chat entry
+- **WHEN** the user activates the main-panel primary workflow or a secondary current-chat entry
 - **THEN** that workflow replaces the composer draft without creating a session or worktree
 - **AND** the prompt remains editable and unsent
 
 #### Scenario: Dismiss or use the keyboard
 
-- **WHEN** the user opens a workflow menu with the keyboard and dismisses it without selecting
-- **THEN** focus returns to its trigger and no workflow request occurs
+- **WHEN** the user opens a main-panel workflow destination or More menu with the keyboard on either
+  surface and dismisses without selecting
+- **THEN** the menu offers native controls for keyboard navigation, selection and dismissal
+- **AND** focus returns to its trigger and no workflow request occurs
 
 #### Scenario: Reject stale selection
 
-- **WHEN** a retained menu belongs to a removed change or replaced context or stage
+- **WHEN** a retained main-panel menu belongs to a removed change or replaced context or stage
 - **THEN** selecting an entry does not dispatch the obsolete action
 
 #### Scenario: Choose a secondary launch destination
 
-- **WHEN** an In progress card uses the default sets and More is opened
+- **WHEN** an In progress change uses the default sets and its More menu is opened in any Board
+  presentation or in Change, on either surface
 - **THEN** Verify's current-chat and new-chat entries precede Update's entries with a separator
 - **AND** new-chat entries retain existing launch semantics and guards
 
@@ -348,6 +356,16 @@ launches while pending SHALL be disabled.
   destination
 - **AND** Apply offers New chat then New worktree in both surfaces
 - **AND** all offered workflows retain current-chat preparation and new-chat launch
+
+#### Scenario: Select from a host popover on a phone
+
+- **WHEN** a phone user opens a main-panel workflow menu
+- **THEN** the host presents a native bottom sheet
+- **AND** selecting an offered destination closes that opening and the existing owner dispatches the
+  selected action at most once
+- **AND** current-chat composition remains unsent
+- **AND** explicit New chat and Apply's New worktree preserve existing launch and uncertain-outcome
+  safeguards
 
 ### Requirement: Delegate worktree creation to the host
 
@@ -719,3 +737,111 @@ scope, workflow prompt, launch destination or partial-outcome behaviour.
   workflow
 - **THEN** its session reference identifies that build's declared panel
 - **AND** this identity fix does not itself enable project authoring
+
+### Requirement: More offers current-chat Untrack separately from workflows
+
+For an active change linked to the current chat, the shared change More menu SHALL include
+`Untrack in this chat` independently of secondary workflow availability. It SHALL be a separate
+non-workflow entry without launch destinations, after the workflow groups when present. It SHALL
+obey current-link, readiness, pending and captured-context guards and be absent for unlinked or
+archived changes.
+
+#### Scenario: Linked single-workflow change
+
+- **WHEN** an active linked change has a profile with only one workflow
+- **THEN** More contains Untrack in this chat without inventing a secondary workflow
+- **AND** primary and its supported destinations remain available in the layout for that surface
+
+#### Scenario: Linked change with secondary workflows
+
+- **WHEN** a linked change offers secondary workflows and the user opens More
+- **THEN** the existing workflow groups retain their stage and destination order
+- **AND** Untrack in this chat follows them as a separated non-workflow entry
+- **AND** opening or dismissing More changes no link or draft
+
+#### Scenario: Stale or unlinked change
+
+- **WHEN** a change is unlinked, archived, unavailable or replaced before Untrack dispatches
+- **THEN** no obsolete Untrack request is issued
+- **AND** unrelated workflow availability is not inferred from a link
+
+### Requirement: Work Status reuses per-change workflow semantics
+
+Work Status rows SHALL use the same stage/profile availability, exact captions, primary selection,
+secondary workflow order and destination rules as the main List. Current-chat actions SHALL prepare
+unsent drafts and track through the same owned operation as Track in this chat; only explicit New
+chat or Apply's New worktree SHALL create sessions. Shared context, pending, partial-outcome and
+no-automatic-retry safeguards SHALL apply.
+
+#### Scenario: Work Status menu presentation
+
+- **WHEN** the user opens More in Work Status
+- **THEN** one host popover lists the primary workflow's New chat, then New worktree for Apply only
+- **AND** destination labels name the workflow, for example `Apply in new chat`
+- **AND** applicable secondary workflows follow in their existing order and destination groups
+- **AND** applicable `Untrack in this chat` is the final, separate non-workflow entry
+- **AND** the main panel retains its split buttons and separate More choices
+
+#### Scenario: Prepare Apply from Work Status
+
+- **WHEN** a ready current-chat Work Status row offers Apply and the user selects its main action
+- **THEN** the normal named workflow prompt replaces the current composer draft, editable and unsent
+- **AND** the existing exact link is retained without attaching a composer chip or sending
+- **AND** no session/worktree is created or task completed merely by composition
+
+#### Scenario: Choose an explicit destination
+
+- **WHEN** the user chooses New chat or Apply's New worktree from Work Status's More menu
+- **THEN** the normal workflow launch targets the originating project and checkout as applicable
+- **AND** its automatic change link, first-message submission, guarded navigation and partial or
+  uncertain outcome handling match the main panel
+- **AND** the host popover selection is validated in its originating context and dispatched at most
+  once, rather than trusting a child frame's captured data as current authority
+
+#### Scenario: Change state or chat changes before dispatch
+
+- **WHEN** the stage, availability, current chat or planning context changes after a row renders
+- **THEN** its obsolete workflow action is not composed or launched into the replacement context
+
+### Requirement: Workflow menu selections retain owner authority
+
+A menu selection SHALL act at most once through its live owner if the captured opening, trigger,
+view, reported form factor, workflow context and stage still apply and the choice is still offered
+and enabled. Desktop dropdown selections SHALL reach the owner directly. Host popovers SHALL retain
+the existing selection relay; child data SHALL NOT independently authorise composition or launch.
+
+#### Scenario: Chat or planning context changes while a menu is open
+
+- **WHEN** the project, chat, directory, OpenSpec root, planning target or installation changes
+  before dispatch
+- **THEN** the old menu's selection cannot compose, create, send or navigate in the replacement
+  context
+- **AND** a late response does not reopen or redispatch that selection
+
+#### Scenario: Choice becomes unavailable
+
+- **WHEN** a change is removed, archived, unavailable, changes stage, loses an offered workflow or
+  begins a pending launch before selection dispatch
+- **THEN** the old selection does not act
+- **AND** cached menu choices are not treated as current availability
+
+#### Scenario: Duplicate, unknown or replacement selection
+
+- **WHEN** a selection repeats, names an unoffered choice, arrives after dismissal or belongs to a
+  replaced opening
+- **THEN** it performs no workflow operation
+- **AND** another live opening and its captured actions remain unaffected
+
+#### Scenario: Select a desktop workflow action
+
+- **WHEN** a user selects an enabled destination or More item in a valid desktop Board or Change
+  dropdown
+- **THEN** the live owner accepts it once using the same action and guards as the host popover
+- **AND** no host popover frame or selection relay is used
+
+#### Scenario: Child loading is presentation only
+
+- **WHEN** the host loads or rethemes a workflow popover
+- **THEN** it renders only the captured menu presentation
+- **AND** it does not independently load the board, infer a workflow target, prepare a prompt,
+  create a session or submit a message

@@ -2302,6 +2302,61 @@ test("summaries batch isolates CLI diagnostics, paths and metadata with one invo
   }
 });
 
+test("selected summaries read only named changes and preserve per-change errors", async () => {
+  const root = await mockProject("openspec-selected-");
+  const folder = join(root, "openspec", "changes");
+  const calls = [];
+  for (const id of ["good", "bad", "ignored"]) await mkdir(join(folder, id));
+  await writeFile(join(folder, "bad", ".openspec.yaml"), "affected_areas: not-an-array\n");
+  try {
+    await withService(
+      async (url) => {
+        const read = async (changeIds, extra = {}) => {
+          const response = await fetch(`${url}/summaries`, {
+            method: "POST",
+            headers: { authorization: "Bearer test-token" },
+            body: JSON.stringify({ directory: root, expectedRoot: root, changeIds, ...extra }),
+          });
+          return { status: response.status, body: await response.json() };
+        };
+        const { status, body } = await read(["bad", "good"]);
+        assert.equal(status, 200);
+        assert.deepEqual(
+          body.changes.map((entry) => entry.id),
+          ["bad", "good"],
+        );
+        assert.equal(body.changes[0].error.code, "BAD_CLI_OUTPUT");
+        assert.equal(body.changes[1].summary.id, "good");
+        assert.deepEqual(calls, [
+          ["status", "--change", "bad"],
+          ["status", "--change", "good"],
+        ]);
+        assert.deepEqual((await read([])).body.changes, []);
+        assert.deepEqual(calls.at(-1), ["context"]);
+        for (const invalid of [null, "good", ["../good"], ["archive"], ["good", "good"]])
+          assert.equal((await read(invalid)).status, 400);
+        assert.equal((await read(["good"], { expectedPlanning: "replaced" })).status, 409);
+        assert.equal(calls.length, 3);
+      },
+      async (_directory, args) => {
+        calls.push(args);
+        return {
+          ok: true,
+          value: {
+            root: { path: root },
+            changeRoot: join(folder, args[2] ?? "good"),
+            artifacts: [],
+            applyRequires: [],
+            artifactPaths: {},
+          },
+        };
+      },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("summaries accepts real CLI exit one while keeping a good change", async () => {
   await withProjects(async (root) => {
     await fixtureChange(root, "good");
@@ -4651,8 +4706,8 @@ test("manifest declares the host-managed OpenSpec service", async () => {
   const manifest = await readFile(new URL("../package.json", import.meta.url), "utf8");
   assert.equal(parseManifestJson(manifest).ok, true);
   const source = JSON.parse(manifest);
-  assert.equal(source.dependencies["@openchamber/sdk"], "2.7.3");
-  assert.equal(source.openchamber.engines.openchamber, ">=2.7.3");
+  assert.equal(source.dependencies["@openchamber/sdk"], "2.9.0");
+  assert.equal(source.openchamber.engines.openchamber, ">=2.9.0");
   const parsed = parseManifestJson(manifest);
   assert.equal(parsed.ok, true);
   for (const contributes of [source.openchamber.contributes, parsed.manifest.contributes]) {
@@ -4673,6 +4728,58 @@ test("manifest declares the host-managed OpenSpec service", async () => {
   }
   assert.equal(source.openchamber.contributes.panel.mobile, true);
   assert.deepEqual(source.openchamber.contributes.capabilities, ["prompt", "sessions", "model"]);
+});
+
+test("action-menu selection authenticates and notifies once without a project or CLI work", async () => {
+  const selection = { ownerId: "o_1", openingId: "menu-2", itemId: "list" };
+  const calls = [];
+  let deliveryFails = false;
+  await withService(
+    async (url) => {
+      const post = (body, token, path = "/action-menu/select") =>
+        fetch(`${url}${path}`, {
+          method: "POST",
+          headers: { authorization: token ?? "Bearer test-token" },
+          body: JSON.stringify(body),
+        });
+      assert.equal((await post(selection, "Bearer wrong-token")).status, 401);
+      for (const invalid of [
+        { ...selection, itemId: "" },
+        { ...selection, itemId: {} },
+        { ...selection, openingId: "x".repeat(81) },
+        { ...selection, ownerId: "owner/escape" },
+        { ...selection, directory: "/project" },
+      ]) {
+        const response = await post(invalid);
+        assert.equal(response.status, 400);
+        assert.equal((await response.json()).error.code, "BAD_REQUEST");
+      }
+      assert.equal((await post({}, undefined, "/changes")).status, 400);
+      const badDirectory = await post({ directory: "relative" }, undefined, "/changes");
+      assert.equal((await badDirectory.json()).error.code, "BAD_DIRECTORY");
+      assert.deepEqual(calls, []);
+      const success = await post(selection);
+      assert.equal(success.status, 200);
+      assert.deepEqual(await success.json(), { notified: true });
+      assert.deepEqual(calls, [["action-menu-selection", selection]]);
+      deliveryFails = true;
+      const failure = await post(selection);
+      assert.equal(failure.status, 502);
+      assert.equal((await failure.json()).error.code, "NOTIFICATION_FAILED");
+      assert.deepEqual(calls, [
+        ["action-menu-selection", selection],
+        ["action-menu-selection", selection],
+      ]);
+    },
+    () => assert.fail("notification-only routes must not reach the CLI"),
+    {
+      remove: () => assert.fail("notification-only routes must not remove files"),
+      notify: async (...args) => {
+        calls.push(args);
+        if (deliveryFails) throw Error("Host callback failed");
+      },
+    },
+  );
 });
 
 test("hosted service emits native SDK notifications with its service token", async () => {

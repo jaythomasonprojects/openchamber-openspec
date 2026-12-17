@@ -4,11 +4,11 @@
 
 ### Requirement: List activity remains separate from accessible task completion
 
-List SHALL expose exact task meaning such as `6 of 10 tasks complete`, or `No tasks`, accessibly
-without visible counts or progress graphics. Qualifying activity SHALL retain native outline green
-play, yellow pause or red filled-square buttons. Otherwise the slot SHALL offer Track for the
-current existing chat. Neither choice SHALL imply tasklessness or completion, and no
-activity-dependent row border or task ring SHALL be added.
+List SHALL expose exact task counts or `No tasks` accessibly without visible counts or progress
+graphics. Qualifying activity SHALL retain outline green play, yellow pause or red filled-square
+buttons. Otherwise the outline button SHALL show a neutral chain-link icon named
+`Track in this chat`. Neither state SHALL imply tasklessness or completion, add a row border or show
+a task ring.
 
 #### Scenario: Running partially complete change
 
@@ -35,6 +35,8 @@ activity-dependent row border or task ring SHALL be added.
 - **WHEN** a taskless change has no qualifying current activity
 - **THEN** `No tasks` remains accessible and the Track slot retains name alignment
 - **AND** Track is named accessibly and keyboard-reachable when its current-chat context is ready
+- **AND** its accessible name and enabled tooltip read `Track in this chat`, using the chain-link
+  icon
 - **AND** unavailable Track uses native disabled behaviour
 - **AND** no task progress or failed activity is invented
 
@@ -204,6 +206,14 @@ shared-control focus or move it to a visible equivalent without activating an ac
 - **THEN** focus remains without activating Track
 - **WHEN** Track becomes unavailable because the current context is not ready
 - **THEN** it is disabled without activating any action
+
+#### Scenario: Busy workflow and toolbar controls are not idle activity
+
+- **WHEN** a focused workflow destination, New change or Archive all control becomes disabled or
+  busy during an ordinary update
+- **THEN** activity-specific focus recovery does not move focus to the change name, toolbar overflow
+  or presentation controls
+- **AND** the control retains its existing native focus behaviour
 
 #### Scenario: Enlarged text on a phone
 

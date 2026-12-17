@@ -245,13 +245,32 @@
     }
   };
 
+  // node_modules/@openchamber/sdk/dist/navigation.js
+  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
+  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
+  var GUEST_WALKTHROUGH_BASE_MAX = 255;
+  var guestNavigationCalls = (request, nextId2, refuse) => ({
+    openSurface: (surfaceId, options) => request({
+      channel: OPENCHAMBER_SDK_CHANNEL,
+      v: OPENCHAMBER_SDK_API_VERSION,
+      type: "open-surface",
+      id: nextId2(),
+      payload: options === void 0 ? { surfaceId } : { surfaceId, options }
+    }),
+    openCommit: (sha) => isGuestCommitSha(sha) ? request({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "open-commit", id: nextId2(), payload: { sha } }) : refuse("Commit id must be 7 to 64 hex characters."),
+    openWalkthrough: ({ base }) => {
+      const trimmed = base.trim();
+      if (!trimmed || trimmed.length > GUEST_WALKTHROUGH_BASE_MAX)
+        return refuse(`Base must contain 1 to ${GUEST_WALKTHROUGH_BASE_MAX} characters.`);
+      return request({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "open-walkthrough", id: nextId2(), payload: { base: trimmed } });
+    }
+  });
+
   // node_modules/@openchamber/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
   var isPromptResult = (value) => Boolean(value && "sent" in value && !("sessionId" in value));
-  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
-  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
   var GUEST_TOAST_MAX = 500;
   var GUEST_CLIPBOARD_TEXT_MAX = 32e3;
   var GUEST_COMPOSE_TEXT_MAX = 16e3;
@@ -375,10 +394,10 @@
       return null;
     return Math.min(GUEST_BADGE_MAX, Math.max(0, Math.round(count2)));
   };
-  var clampFrameHeight = (height2) => {
-    if (!Number.isFinite(height2))
+  var clampFrameHeight = (height) => {
+    if (!Number.isFinite(height))
       return 0;
-    return Math.min(GUEST_FRAME_HEIGHT_MAX, Math.max(0, Math.ceil(height2)));
+    return Math.min(GUEST_FRAME_HEIGHT_MAX, Math.max(0, Math.ceil(height)));
   };
   var isGuestFilePath = (value) => value.length > 0 && value.length <= GUEST_FILE_PATH_MAX && !value.includes("\0") && !value.includes("\\");
   var isGuestRequestPath = (value) => {
@@ -464,6 +483,91 @@
     return wire;
   };
 
+  // node_modules/@openchamber/sdk/dist/session-links.js
+  var guestSessionLinkCalls = (request, nextId2, refuse, hostSupportsTargets) => {
+    const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
+    const badTarget = (sessionId) => sessionId !== void 0 && (!sessionId.trim() || sessionId.length > 1024);
+    const unsupported = () => refuse("UNSUPPORTED", "This OpenChamber cannot target a session or remove a link.");
+    return {
+      sessionLink: (payload) => {
+        if (badTarget(payload.sessionId))
+          return refuse("HOST_REJECTED", "Identity must contain 1 to 1024 characters.");
+        if (payload.sessionId !== void 0 && !hostSupportsTargets())
+          return unsupported();
+        return request({ ...envelope, type: "session-link", id: nextId2(), payload: { ...clampAttachRequest(payload), sessionId: payload.sessionId } });
+      },
+      sessionUnlink: ({ url, sessionId }) => {
+        if (badTarget(sessionId))
+          return refuse("HOST_REJECTED", "Identity must contain 1 to 1024 characters.");
+        if (!hostSupportsTargets())
+          return unsupported();
+        const address = url.trim().slice(0, GUEST_ATTACH_URL_MAX);
+        if (!address)
+          return refuse("BAD_PATH", "A link URL is required.");
+        return request({ ...envelope, type: "session-unlink", id: nextId2(), payload: { url: address, sessionId } });
+      }
+    };
+  };
+
+  // node_modules/@openchamber/sdk/dist/project-icon.js
+  var isGuestProjectIcon = (value) => {
+    if (!value || Object(value) !== value)
+      return false;
+    const icon2 = value;
+    if (icon2.kind === "image") {
+      const mime = String(icon2.mime);
+      const dataUrl = String(icon2.dataUrl);
+      const background = icon2.background === null ? null : String(icon2.background);
+      return mime === icon2.mime && mime.length > 0 && dataUrl === icon2.dataUrl && dataUrl.startsWith("data:") && (background === null || background === icon2.background);
+    }
+    if (icon2.kind === "symbol") {
+      const symbol = String(icon2.symbol);
+      const color = icon2.color === null ? null : String(icon2.color);
+      return symbol === icon2.symbol && symbol.length > 0 && (color === null || color === icon2.color);
+    }
+    return false;
+  };
+
+  // node_modules/@openchamber/sdk/dist/workspace-client.js
+  var guestWorkspaceCalls = (send, nextId2, requireIdentity, refuse) => {
+    const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
+    const readWorkspace = async (query) => {
+      if (query.kind !== "projects")
+        requireIdentity(query.projectId);
+      const result = await send({ ...envelope, type: "workspace-read", id: nextId2(), payload: query });
+      if (!result || !("kind" in result) || !("state" in result) || result.kind !== query.kind)
+        return refuse("Host did not return workspace data.");
+      return result;
+    };
+    return {
+      listProjects: async () => {
+        const result = await readWorkspace({ kind: "projects" });
+        if (result.kind !== "projects")
+          return refuse("Expected projects.");
+        return result;
+      },
+      getProjectIcon: async (projectId) => {
+        requireIdentity(projectId);
+        const result = await send({ ...envelope, type: "project-icon", id: nextId2(), payload: { projectId } });
+        if (!isGuestProjectIcon(result))
+          return refuse("Host did not return a project icon.");
+        return result;
+      },
+      listWorktrees: async (projectId) => {
+        const result = await readWorkspace({ kind: "worktrees", projectId });
+        if (result.kind !== "worktrees")
+          return refuse("Expected worktrees.");
+        return result;
+      },
+      listSessions: async (projectId) => {
+        const result = await readWorkspace({ kind: "sessions", projectId });
+        if (result.kind !== "sessions")
+          return refuse("Expected sessions.");
+        return result;
+      }
+    };
+  };
+
   // node_modules/@openchamber/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
@@ -519,7 +623,7 @@
     const pending = /* @__PURE__ */ new Map();
     const workspaceListeners = /* @__PURE__ */ new Map();
     const shellsListeners = /* @__PURE__ */ new Map();
-    let disposed = false;
+    let disposed2 = false;
     const ids = { value: 0 };
     let lastReady = null;
     let lastLifecycle = null;
@@ -539,7 +643,7 @@
       target.parent.postMessage(message, "*");
     };
     const listenForLateGenerate = () => {
-      if (disposed || target.parent === target || lateGenerateListeners.size === 0 || lastReady?.features?.lateGenerateResults !== true)
+      if (disposed2 || target.parent === target || lateGenerateListeners.size === 0 || lastReady?.features?.lateGenerateResults !== true)
         return;
       post({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "generate-late-listen" });
     };
@@ -656,6 +760,9 @@
           lastReady = { ...lastReady, item: message.payload.item };
         }
         emit(itemListeners, message.payload.item);
+        const receipt = event.ports[0];
+        receipt?.postMessage(null);
+        receipt?.close();
         return;
       }
       if (message.type === "status-control-event") {
@@ -668,7 +775,7 @@
       }
       if (message.type === "action") {
         const answer = (payload) => {
-          if (!disposed)
+          if (!disposed2)
             post({
               channel: OPENCHAMBER_SDK_CHANNEL,
               v: OPENCHAMBER_SDK_API_VERSION,
@@ -702,7 +809,7 @@
       }
       if (message.type === "file-snapshot") {
         const answer = (payload) => {
-          if (!disposed)
+          if (!disposed2)
             post({
               channel: OPENCHAMBER_SDK_CHANNEL,
               v: OPENCHAMBER_SDK_API_VERSION,
@@ -769,7 +876,7 @@
       type: "hello"
     });
     const send = (message, timeoutMs = requestTimeoutMs) => {
-      if (disposed || target.parent === target) {
+      if (disposed2 || target.parent === target) {
         return Promise.reject(new HostRequestError("HOST_UNAVAILABLE", "No host frame. This page is not in an iframe."));
       }
       return new Promise((resolve, reject) => {
@@ -784,12 +891,12 @@
     const request = (message) => send(message).then(() => void 0);
     const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
     const notify = (message) => {
-      if (!disposed && target.parent !== target)
+      if (!disposed2 && target.parent !== target)
         post(message);
     };
     const requestFileSave = () => notify({ ...envelope, type: "file-save" });
     const postMicrophoneClose = () => {
-      if (!disposed && target.parent !== target)
+      if (!disposed2 && target.parent !== target)
         post({ ...envelope, type: "microphone-close", id: nextId(ids) });
     };
     const openMicrophone = async () => {
@@ -908,15 +1015,6 @@
       if (!value.trim() || value.length > maximum)
         throw new HostRequestError("HOST_REJECTED", `Identity must contain 1 to ${maximum} characters.`);
     };
-    const readWorkspace = async (query) => {
-      if (query.kind !== "projects")
-        requireIdentity(query.projectId);
-      const result = await send({ ...envelope, type: "workspace-read", id: nextId(ids), payload: query });
-      if (!result || !("kind" in result) || !("state" in result) || result.kind !== query.kind) {
-        throw new HostRequestError("HOST_REJECTED", "Host did not return workspace data.");
-      }
-      return result;
-    };
     const subscribeWorkspace = async (query, listener) => {
       if (query.kind !== "projects")
         requireIdentity(query.projectId);
@@ -926,12 +1024,12 @@
         await request({ ...envelope, type: "workspace-subscribe", id: nextId(ids), payload: { subscriptionId, query } });
       } catch (error) {
         workspaceListeners.delete(subscriptionId);
-        if (!disposed)
+        if (!disposed2)
           post({ ...envelope, type: "workspace-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
         throw error;
       }
       return () => {
-        if (!workspaceListeners.delete(subscriptionId) || disposed)
+        if (!workspaceListeners.delete(subscriptionId) || disposed2)
           return;
         post({ ...envelope, type: "workspace-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
       };
@@ -947,12 +1045,12 @@
         await request({ ...envelope, type: "shells-subscribe", id: nextId(ids), payload: { subscriptionId, scope } });
       } catch (error) {
         shellsListeners.delete(subscriptionId);
-        if (!disposed)
+        if (!disposed2)
           post({ ...envelope, type: "shells-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
         throw error;
       }
       return () => {
-        if (!shellsListeners.delete(subscriptionId) || disposed)
+        if (!shellsListeners.delete(subscriptionId) || disposed2)
           return;
         post({ ...envelope, type: "shells-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
       };
@@ -991,24 +1089,7 @@
             actionHandler = null;
         };
       },
-      listProjects: async () => {
-        const result = await readWorkspace({ kind: "projects" });
-        if (result.kind !== "projects")
-          throw new HostRequestError("HOST_REJECTED", "Expected projects.");
-        return result;
-      },
-      listWorktrees: async (projectId) => {
-        const result = await readWorkspace({ kind: "worktrees", projectId });
-        if (result.kind !== "worktrees")
-          throw new HostRequestError("HOST_REJECTED", "Expected worktrees.");
-        return result;
-      },
-      listSessions: async (projectId) => {
-        const result = await readWorkspace({ kind: "sessions", projectId });
-        if (result.kind !== "sessions")
-          throw new HostRequestError("HOST_REJECTED", "Expected sessions.");
-        return result;
-      },
+      ...guestWorkspaceCalls(send, () => nextId(ids), requireIdentity, (message) => Promise.reject(new HostRequestError("HOST_REJECTED", message))),
       onProjects: (listener) => subscribeWorkspace({ kind: "projects" }, (snapshot) => {
         if (snapshot.kind === "projects")
           listener(snapshot);
@@ -1046,9 +1127,9 @@
           throw new HostRequestError("HOST_REJECTED", "Host did not stop the shell.");
         return { stopped: true };
       },
-      openSession: async (sessionId) => {
+      openSession: async (sessionId, options2) => {
         requireIdentity(sessionId);
-        await request({ ...envelope, type: "open-session", id: nextId(ids), payload: { sessionId } });
+        await request({ ...envelope, type: "open-session", id: nextId(ids), payload: { sessionId, messageId: options2?.messageId } });
       },
       storage: {
         get: async (key, options2) => {
@@ -1216,26 +1297,13 @@
         id: nextId(ids),
         payload: { url }
       }),
-      openCommit: (sha) => isGuestCommitSha(sha) ? request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "open-commit",
-        id: nextId(ids),
-        payload: { sha }
-      }) : Promise.reject(new HostRequestError("HOST_REJECTED", "Commit id must be 7 to 64 hex characters.")),
+      ...guestNavigationCalls(request, () => nextId(ids), (message) => Promise.reject(new HostRequestError("HOST_REJECTED", message))),
       answerBlock: (text) => request({
         channel: OPENCHAMBER_SDK_CHANNEL,
         v: OPENCHAMBER_SDK_API_VERSION,
         type: "block-answer",
         id: nextId(ids),
         payload: { text: text.trim().slice(0, GUEST_BLOCK_ANSWER_MAX) }
-      }),
-      openSurface: (surfaceId) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "open-surface",
-        id: nextId(ids),
-        payload: { surfaceId }
       }),
       writeClipboard: (text) => request({
         channel: OPENCHAMBER_SDK_CHANNEL,
@@ -1296,13 +1364,7 @@
         }
         return result;
       }),
-      sessionLink: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "session-link",
-        id: nextId(ids),
-        payload: clampAttachRequest(payload)
-      }),
+      ...guestSessionLinkCalls(request, () => nextId(ids), (code, message) => Promise.reject(new HostRequestError(code, message)), () => lastReady?.features?.sessionLinks === true),
       close: () => request({
         channel: OPENCHAMBER_SDK_CHANNEL,
         v: OPENCHAMBER_SDK_API_VERSION,
@@ -1460,12 +1522,12 @@
         id: nextId(ids),
         payload: { count: clampBadgeCount(count2) }
       }),
-      setHeight: (height2) => request({
+      setHeight: (height) => request({
         channel: OPENCHAMBER_SDK_CHANNEL,
         v: OPENCHAMBER_SDK_API_VERSION,
         type: "resize",
         id: nextId(ids),
-        payload: { height: clampFrameHeight(height2) }
+        payload: { height: clampFrameHeight(height) }
       }),
       onFileOpen: (listener) => {
         fileOpenListeners.add(listener);
@@ -1509,7 +1571,7 @@
           microphone.release();
           microphone = null;
         }
-        disposed = true;
+        disposed2 = true;
         resolveHandler = null;
         actionHandler = null;
         fileSnapshotHandler = null;
@@ -1975,6 +2037,11 @@ ${GUEST_UI_LOOK_CSS}`;
 
   // node_modules/@openchamber/sdk/dist/ui/dom.js
   var STYLE_ID = "oc-sdk-ui-style";
+  var clearNode = (node) => {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  };
   var ensureStyle = (css) => {
     const existing = document.getElementById(STYLE_ID);
     if (existing instanceof HTMLStyleElement) {
@@ -2006,6 +2073,25 @@ ${GUEST_UI_LOOK_CSS}`;
     if (node.textContent !== next) {
       node.textContent = next;
     }
+  };
+  var setAttr = (node, name, value) => {
+    if (value === void 0 || value === null || value === "") {
+      node.removeAttribute(name);
+    } else if (node.getAttribute(name) !== value) {
+      node.setAttribute(name, value);
+    }
+  };
+  var onOutsideClick = (node, handler) => {
+    const listener = (event) => {
+      if (event.target instanceof Node && node.contains(event.target)) {
+        return;
+      }
+      handler();
+    };
+    document.addEventListener("pointerdown", listener, true);
+    return () => {
+      document.removeEventListener("pointerdown", listener, true);
+    };
   };
 
   // node_modules/@openchamber/sdk/dist/ui/button.js
@@ -2056,9 +2142,350 @@ ${GUEST_UI_LOOK_CSS}`;
     };
   };
 
+  // node_modules/@openchamber/sdk/dist/ui/icons.js
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var ICON_PATH = {
+    search: "M18.031 16.617l4.283 4.282-1.415 1.415-4.282-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617zm-2.006-.742A6.977 6.977 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.977 6.977 0 0 0 4.875-1.975l.15-.15z",
+    chevron: "M12 13.172l4.95-4.95 1.414 1.414L12 16 5.636 9.636 7.05 8.222z",
+    check: "M10 15.172l9.192-9.193 1.415 1.414L10 18l-6.364-6.364 1.414-1.414z",
+    close: "M12 10.586l4.95-4.95 1.414 1.414-4.95 4.95 4.95 4.95-1.414 1.414-4.95-4.95-4.95 4.95-1.414-1.414 4.95-4.95-4.95-4.95L7.05 5.636z"
+  };
+  var icon = (name, size, className) => {
+    const node = document.createElementNS(SVG_NS, "svg");
+    node.setAttribute("viewBox", "0 0 24 24");
+    node.setAttribute("width", String(size));
+    node.setAttribute("height", String(size));
+    node.style.width = len(size);
+    node.style.height = len(size);
+    node.setAttribute("aria-hidden", "true");
+    node.setAttribute("fill", "currentColor");
+    if (className) {
+      node.setAttribute("class", className);
+    }
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", ICON_PATH[name]);
+    node.append(path);
+    return node;
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/navigation.js
+  var navigationKey = (event, axis = "vertical") => {
+    const [next, previous] = axis === "vertical" ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
+    if (event.key === next || event.ctrlKey && event.key.toLowerCase() === "n")
+      return "next";
+    if (event.key === previous || event.ctrlKey && event.key.toLowerCase() === "p")
+      return "previous";
+    if (event.key === "Home")
+      return "first";
+    if (event.key === "End")
+      return "last";
+    return null;
+  };
+  var moveListSelection = (items, currentId, key) => {
+    const enabled2 = items.filter((item) => !item.disabled);
+    if (enabled2.length === 0) {
+      return null;
+    }
+    const first = enabled2[0];
+    const last = enabled2[enabled2.length - 1];
+    if (key === "first" || !first || !last) {
+      return first?.id ?? null;
+    }
+    if (key === "last") {
+      return last.id;
+    }
+    const index = enabled2.findIndex((item) => item.id === currentId);
+    if (index === -1) {
+      return key === "next" ? first.id : last.id;
+    }
+    const target = enabled2[Math.min(enabled2.length - 1, Math.max(0, index + (key === "next" ? 1 : -1)))];
+    return target?.id ?? null;
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/option.js
+  var optionId = (uid, id) => `${uid}-${id ?? ""}`;
+  var createOption = (uid, role, spec, on) => {
+    const node = button("oc-sdk-option");
+    node.id = optionId(uid, spec.id);
+    node.setAttribute("role", role);
+    node.tabIndex = -1;
+    node.disabled = Boolean(spec.disabled);
+    if (role === "option") {
+      node.setAttribute("aria-selected", spec.selected ? "true" : "false");
+    }
+    node.dataset.destructive = spec.destructive ? "true" : "false";
+    const label = el("span", "oc-sdk-option-label");
+    label.textContent = spec.label;
+    node.append(label);
+    if (spec.hint) {
+      const hint = el("span", "oc-sdk-option-hint");
+      hint.textContent = spec.hint;
+      node.append(hint);
+    }
+    if (role === "option") {
+      node.dataset.mark = "check";
+      const check = el("span", "oc-sdk-option-check");
+      check.append(icon("check", 14));
+      node.append(check);
+    }
+    node.addEventListener("pointerenter", on.hover);
+    node.addEventListener("click", on.pick);
+    return node;
+  };
+  var highlightOption = (container, focusOwner, uid, id) => {
+    const target = optionId(uid, id);
+    for (const child of Array.from(container.children)) {
+      if (child instanceof HTMLElement && child.classList.contains("oc-sdk-option")) {
+        child.dataset.active = child.id === target ? "true" : "false";
+      }
+    }
+    setAttr(focusOwner, "aria-activedescendant", id ? target : null);
+    container.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/popup.js
+  var placePopup = (popup, trigger) => {
+    const rect = trigger.getBoundingClientRect();
+    popup.style.minWidth = `${Math.round(rect.width)}px`;
+    popup.style.left = `${Math.round(rect.left)}px`;
+    popup.style.top = `${Math.round(rect.bottom + 4)}px`;
+    const height = popup.offsetHeight;
+    const roomBelow = window.innerHeight - rect.bottom - 8;
+    if (height > roomBelow && rect.top - 8 > roomBelow) {
+      popup.style.top = `${Math.max(8, Math.round(rect.top - 4 - height))}px`;
+    }
+    const overflow = rect.left + popup.offsetWidth - window.innerWidth + 8;
+    if (overflow > 0) {
+      popup.style.left = `${Math.max(8, Math.round(rect.left - overflow))}px`;
+    }
+  };
+  var openPopup = (host2, trigger, popup, close) => {
+    host2.append(popup);
+    placePopup(popup, trigger);
+    const stopOutside = onOutsideClick(host2, close);
+    const onResize = () => {
+      close();
+    };
+    const onScroll = (event) => {
+      if (event.target instanceof Node && popup.contains(event.target)) {
+        return;
+      }
+      close();
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      stopOutside();
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll, true);
+      popup.remove();
+    };
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/badge.js
+  var applyTone = (node, tone2) => {
+    setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/progress.js
+  var clampProgress = (value) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.floor(value))) : 0;
+  var mountProgress = (root2, initial) => {
+    ensureStyle(UI_CSS);
+    let props = initial;
+    const node = el("div", "oc-sdk oc-sdk-progress");
+    const caption = el("div", "oc-sdk-progress-label");
+    const label = el("span");
+    const percent = el("span", "oc-sdk-progress-value");
+    const percentText = el("span");
+    const doneMark = icon("check", 14);
+    percent.append(doneMark, percentText);
+    caption.append(label, percent);
+    const track = el("div", "oc-sdk-progress-track");
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    const fill = el("div", "oc-sdk-progress-fill");
+    track.append(fill);
+    node.append(caption, track);
+    root2.append(node);
+    const paint = () => {
+      const value = clampProgress(props.value);
+      applyTone(fill, props.tone);
+      fill.style.transform = `scaleX(${value / 100})`;
+      track.setAttribute("aria-valuenow", String(value));
+      if (props.label)
+        track.setAttribute("aria-label", props.label);
+      else
+        track.removeAttribute("aria-label");
+      setText(label, props.label);
+      setText(percentText, `${value}%`);
+      const done = value === 100 && (!props.tone || props.tone === "neutral");
+      setAttr(node, "data-done", done ? "true" : null);
+      doneMark.style.display = done ? "" : "none";
+      caption.hidden = !props.label;
+    };
+    paint();
+    return {
+      update: (next) => {
+        props = { ...props, ...next };
+        paint();
+      },
+      dispose: () => {
+        node.remove();
+      }
+    };
+  };
+
+  // node_modules/@openchamber/sdk/dist/ui/menu.js
+  var actions = (items) => items.filter((item) => !("separator" in item));
+  var menuCount = 0;
+  var mountMenu = (root2, initial) => {
+    ensureStyle(UI_CSS);
+    let props = initial;
+    const uid = `oc-sdk-menu-${menuCount += 1}`;
+    const wrap = el("div", "oc-sdk oc-sdk-menu");
+    root2.append(wrap);
+    const popup = el("div", "oc-sdk oc-sdk-popup");
+    popup.setAttribute("role", "menu");
+    popup.tabIndex = -1;
+    let closePopup = null;
+    let activeId = null;
+    const trigger = mountButton(wrap, {
+      label: props.label,
+      variant: props.variant,
+      size: props.size,
+      onClick: () => {
+        if (closePopup)
+          close();
+        else
+          open();
+      }
+    });
+    const triggerNode = wrap.querySelector("button");
+    triggerNode?.setAttribute("aria-haspopup", "menu");
+    const setActive = (id) => {
+      activeId = id;
+      highlightOption(popup, popup, uid, id);
+    };
+    const paintItems = () => {
+      clearNode(popup);
+      for (const item of props.items) {
+        if ("separator" in item) {
+          const line = el("div", "oc-sdk-separator");
+          line.dataset.labeled = "false";
+          popup.append(line);
+          continue;
+        }
+        popup.append(createOption(uid, "menuitem", item, {
+          hover: () => setActive(item.id),
+          pick: () => pick(item.id)
+        }));
+      }
+      setActive(actions(props.items).some((item) => item.id === activeId) ? activeId : null);
+    };
+    const close = () => {
+      const dispose = closePopup;
+      closePopup = null;
+      dispose?.();
+      activeId = null;
+      triggerNode?.setAttribute("aria-expanded", "false");
+    };
+    const open = () => {
+      if (closePopup || !triggerNode) {
+        return;
+      }
+      paintItems();
+      closePopup = openPopup(wrap, triggerNode, popup, close);
+      triggerNode.setAttribute("aria-expanded", "true");
+      popup.focus();
+    };
+    const pick = (id) => {
+      close();
+      triggerNode?.focus();
+      props.onSelect(id);
+    };
+    const onPopupKey = (event) => {
+      const step = navigationKey(event);
+      if (step) {
+        event.preventDefault();
+        setActive(moveListSelection(actions(props.items), activeId, step));
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        if (activeId)
+          pick(activeId);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        triggerNode?.focus();
+      }
+    };
+    const onFocusOut = (event) => {
+      if (closePopup && !(event.relatedTarget instanceof Node && wrap.contains(event.relatedTarget)))
+        close();
+    };
+    popup.addEventListener("keydown", onPopupKey);
+    wrap.addEventListener("focusout", onFocusOut);
+    return {
+      update: (next) => {
+        props = { ...props, ...next };
+        trigger.update({ label: props.label, variant: props.variant, size: props.size });
+        if (closePopup)
+          paintItems();
+      },
+      dispose: () => {
+        close();
+        popup.removeEventListener("keydown", onPopupKey);
+        wrap.removeEventListener("focusout", onFocusOut);
+        trigger.dispose();
+        wrap.remove();
+      }
+    };
+  };
+
   // src/model.ts
+  function requiredArtifactIds(change) {
+    const byId = new Map(change.artifacts.map((artifact) => [artifact.id, artifact]));
+    const required = /* @__PURE__ */ new Set();
+    const visit = (id) => {
+      if (required.has(id)) return;
+      required.add(id);
+      byId.get(id)?.requires.forEach(visit);
+    };
+    change.applyRequires.forEach(visit);
+    return required;
+  }
+  function deriveChange(change) {
+    const required = requiredArtifactIds(change);
+    const applicable = change.artifacts.filter((artifact) => required.has(artifact.id));
+    const completedArtifacts = applicable.filter(
+      (artifact) => artifact.status === "done" || artifact.status === "skipped"
+    ).length;
+    const pendingCondition = applicable.some(
+      (artifact) => artifact.status !== "done" && artifact.status !== "skipped"
+    );
+    const stage = pendingCondition ? "planning" : change.totalTasks === 0 || change.completedTasks === 0 ? "ready" : change.completedTasks === change.totalTasks ? "complete" : "progress";
+    return {
+      ...change,
+      stage,
+      completedArtifacts,
+      totalArtifacts: applicable.length,
+      pendingCondition
+    };
+  }
   function isChangeName(value) {
     return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+  }
+  function changeProgress(change) {
+    const totalArtifacts = change.totalArtifacts ?? 0;
+    const completedArtifacts = change.completedArtifacts ?? 0;
+    const artifacts = totalArtifacts > 0 && (completedArtifacts < totalArtifacts || !change.totalTasks);
+    const total = artifacts ? totalArtifacts : change.totalTasks;
+    const completed = artifacts ? completedArtifacts : change.completedTasks;
+    return {
+      artifacts,
+      value: total ? Math.round(100 * completed / total) : 0,
+      label: total ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete` : void 0
+    };
   }
 
   // src/contracts.ts
@@ -2083,6 +2510,7 @@ ${GUEST_UI_LOOK_CSS}`;
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
   var discoveredSkills = [...workflowSkills, ...configSkills];
+  var actionMenuSelectionTopic = "action-menu-selection";
   var documentKey = (artifactId, selector) => JSON.stringify([artifactId, selector]);
   function record(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid data.");
@@ -2203,10 +2631,10 @@ ${GUEST_UI_LOOK_CSS}`;
     if (value === null) return null;
     const input = record(value);
     const name = string(input.name);
-    const workflows = names(input.workflows);
-    if ([name, ...workflows].some((item) => item.length > 64) || workflows.length > 64 || new Set(workflows).size !== workflows.length)
+    const workflows2 = names(input.workflows);
+    if ([name, ...workflows2].some((item) => item.length > 64) || workflows2.length > 64 || new Set(workflows2).size !== workflows2.length)
       throw new Error("Invalid profile.");
-    return { name, workflows };
+    return { name, workflows: workflows2 };
   }
   function decodeSettingsConfig(value) {
     const input = record(value);
@@ -2268,6 +2696,20 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   function decodeRequestId(value) {
     return boundedString(value, 512);
+  }
+  function decodeActionMenuId(value) {
+    const id = boundedString(value, 80);
+    if (/[^a-zA-Z0-9_-]/.test(id)) throw new Error("Invalid action menu identity.");
+    return id;
+  }
+  function decodeActionMenuSelection(value) {
+    const item = record(value);
+    if (Object.keys(item).length !== 3) throw new Error("Invalid action menu selection.");
+    return {
+      ownerId: decodeActionMenuId(item.ownerId),
+      openingId: decodeActionMenuId(item.openingId),
+      itemId: decodeActionMenuId(item.itemId)
+    };
   }
   function decodeBoardAction(value) {
     const item = record(value);
@@ -2488,6 +2930,11 @@ ${GUEST_UI_LOOK_CSS}`;
         const value = record2(await request("/settings/notify", { directory, key }));
         if (value.notified !== true) throw invalid();
       },
+      selectActionMenu: async (selection2) => {
+        const input = decode(selection2, decodeActionMenuSelection);
+        const value = record2(await request("/action-menu/select", input));
+        if (value.notified !== true) throw invalid();
+      },
       setBoardRequest: async (scope, requestId, action) => mutation("/board-request", { ...boardScope(scope), requestId, ...action }, (value) => {
         if (record2(value).requestId !== requestId) throw invalid();
       }),
@@ -2534,9 +2981,9 @@ ${GUEST_UI_LOOK_CSS}`;
         return update;
       }),
       settingsConfig: async (directory) => decode(await request("/settings/telemetry", { directory }), decodeSettingsConfig),
-      workflows: async (directory, workflows, scope) => mutation(
+      workflows: async (directory, workflows2, scope) => mutation(
         "/settings/workflows",
-        { directory, workflows, ...scope ? scoped(scope) : {} },
+        { directory, workflows: workflows2, ...scope ? scoped(scope) : {} },
         decodeWorkflowSave
       ),
       projectVersion: async (scope) => decode(await request("/project/version", scoped(scope)), decodeVersion),
@@ -2564,12 +3011,13 @@ ${GUEST_UI_LOOK_CSS}`;
           throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
         return listing;
       },
-      summaries: async (scope, entries) => {
+      summaries: async (scope, entries, { selected = false } = {}) => {
         const value = decode(
           await request("/summaries", {
             directory: scope.directory,
             expectedRoot: scope.root,
-            expectedPlanning: scope.planning
+            expectedPlanning: scope.planning,
+            ...selected ? { changeIds: entries.map(({ id }) => id) } : {}
           }),
           decodeSummaries
         );
@@ -2744,6 +3192,79 @@ ${GUEST_UI_LOOK_CSS}`;
       );
     return owners[0];
   }
+  async function inspectWorktreeDestination(host2, directory, name) {
+    const project = await inspectChatDestination(host2, directory);
+    const [trees, sessions] = await Promise.all([
+      ready(
+        () => host2.listWorktrees(project.id),
+        (listener) => host2.onWorktrees(project.id, listener)
+      ),
+      ready(
+        () => host2.listSessions(project.id),
+        (listener) => host2.onSessions(project.id, listener)
+      )
+    ]);
+    if (sessions.coverage.some((item) => item.state !== "ready"))
+      throw new Error("Session inspection is incomplete. Inspect the project before trying again.");
+    const collision = trees.worktrees.find((tree) => tree.name === name || tree.branch === name);
+    const session = sessions.sessions.find(
+      (session2) => session2.worktree?.name === name || session2.worktree?.branch === name
+    );
+    if (collision || session)
+      throw new Error(
+        `Worktree or session for ${name} already exists${collision ? ` at ${collision.directory}` : ` (session ${session.id})`}. Inspect it instead of creating another worktree.`
+      );
+    return project;
+  }
+
+  // src/panel/collapse.ts
+  function identityHash(value) {
+    let hash = 0xcbf29ce484222325n;
+    for (const byte of new TextEncoder().encode(value))
+      hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+    return hash.toString(16).padStart(16, "0");
+  }
+
+  // package.json
+  var openchamber = {
+    apiVersion: 1,
+    engines: {
+      openchamber: ">=2.9.0"
+    },
+    contributes: {
+      panel: {
+        id: "openspec-board",
+        name: "OpenSpec",
+        icon: "assets/openspec-logo.svg",
+        entry: "panel/index.html",
+        mobile: true
+      },
+      page: true,
+      statusSection: {
+        entry: "panel/status.html",
+        title: "OpenSpec",
+        height: 160,
+        requiresProject: true
+      },
+      capabilities: [
+        "prompt",
+        "sessions",
+        "model"
+      ],
+      service: {
+        entry: "service/main.js",
+        runtime: "host",
+        permissions: {
+          exec: [
+            "openspec"
+          ]
+        }
+      }
+    }
+  };
+
+  // src/panel/panel-id.ts
+  var PANEL_ID = openchamber.contributes.panel.id;
 
   // src/panel/tracked-change.ts
   function contextKey(scope) {
@@ -2755,20 +3276,84 @@ ${GUEST_UI_LOOK_CSS}`;
       scope.sessionId
     ]);
   }
-  function inferredTracking(scope, snapshot, active2) {
-    if (!scope.sessionId) return [];
-    if (!snapshot || snapshot.projectId !== scope.projectId || snapshot.coverage.find((item) => item.directory === scope.directory)?.state !== "ready")
-      return null;
-    const session = snapshot.sessions.find(
-      (item) => item.id === scope.sessionId && item.projectId === scope.projectId && item.directory === scope.directory
+  function trackingItem(scope, change) {
+    const id = identityHash(
+      JSON.stringify([PANEL_ID, scope.directory, scope.root, scope.planning, change])
     );
-    for (const item of session?.items ?? []) {
-      const data = item.data;
-      if (data && typeof data === "object" && !Array.isArray(data) && data.directory === scope.directory && data.root === scope.root && data.planning === scope.planning && data.collection === "active" && typeof data.change === "string" && item.id === data.change && active2.has(data.change))
-        return [data.change];
+    return {
+      providerId: PANEL_ID,
+      id: `change:v1:${id}`,
+      title: change,
+      url: `https://openspec.dev/docs/quickstart#openchamber-change-v1-${id}`,
+      data: {
+        directory: scope.directory,
+        root: scope.root,
+        planning: scope.planning,
+        change,
+        collection: "active"
+      }
+    };
+  }
+  function matchesTrackingItem(scope, item, change) {
+    const data = item.data;
+    return !!data && typeof data === "object" && !Array.isArray(data) && data.kind !== "project" && data.directory === scope.directory && data.root === scope.root && data.planning === scope.planning && data.collection === "active" && data.change === change && item.id === trackingItem(scope, change).id;
+  }
+  function currentTrackedSession(scope, snapshot) {
+    if (!covered(scope, snapshot)) return null;
+    return snapshot.sessions.find(
+      (item) => item.id === scope.sessionId && item.projectId === scope.projectId && item.directory === scope.directory && !item.archivedAt
+    ) ?? null;
+  }
+  function covered(scope, snapshot) {
+    return snapshot !== null && snapshot.projectId === scope.projectId && snapshot.coverage.find((item) => item.directory === scope.directory)?.state === "ready";
+  }
+  function trackedChanges(scope, snapshot, active2) {
+    if (!scope.sessionId) return [];
+    if (!covered(scope, snapshot)) return null;
+    const session = currentTrackedSession(scope, snapshot);
+    if (!session) return [];
+    return [...active2].filter(
+      (id) => session.items.some((item) => matchesTrackingItem(scope, item, id))
+    );
+  }
+  async function changeTracking(host2, client, notify, scope, change, link, current, canDispatch) {
+    const action = link ? "track" : "untrack";
+    const uncertain = `Could not confirm ${action} for this chat. Inspect its links before trying again.`;
+    const item = trackingItem(scope, change);
+    const membership = async () => {
+      const session = currentTrackedSession(scope, await host2.listSessions(scope.projectId));
+      return session ? session.items.some((entry) => matchesTrackingItem(scope, entry, change)) : null;
+    };
+    let dispatched = false;
+    let rejected;
+    try {
+      const listing = await client.list(scope.directory, scope.root, scope.planning);
+      if (!current()) return;
+      if (!listing.changes.some(({ id }) => id === change))
+        throw new Error("This change is no longer available. Refresh before changing tracking.");
+      const before = await membership();
+      if (!current() || !canDispatch()) return;
+      if (before === null) throw new Error("Current chat link coverage is unavailable.");
+      if (before === link) return;
+      dispatched = true;
+      try {
+        if (link) await host2.sessionLink({ ...item, sessionId: scope.sessionId });
+        else await host2.sessionUnlink({ url: item.url, sessionId: scope.sessionId });
+      } catch (error) {
+        if (error instanceof HostRequestError && ["NOT_GRANTED", "NOT_FOUND", "UNSUPPORTED", "DISABLED", "NO_SESSION"].includes(error.code))
+          rejected = error;
+      }
+      const confirmed = await membership();
+      if (!current()) return;
+      if (confirmed !== link) void notify("error", rejected?.message ?? uncertain);
+      else if (!link) void notify("success", "Change untracked from this chat.");
+    } catch (caught) {
+      if (current())
+        void notify(
+          "error",
+          dispatched ? rejected?.message ?? uncertain : caught instanceof Error ? caught.message : `Could not ${action} this change.`
+        );
     }
-    const name = session?.worktree?.name;
-    return name && active2.has(name) ? [name] : [];
   }
 
   // src/panel/status-cache.ts
@@ -2782,8 +3367,8 @@ ${GUEST_UI_LOOK_CSS}`;
       memory.set(key, snapshot);
       if (memory.size > 50) memory.delete(memory.keys().next().value);
     };
-    async function load(device) {
-      if (!device) return;
+    async function load(device2) {
+      if (!device2) return;
       return loaded ??= host2.storage.get("work-status:rows", { scope: "device" }).then((value) => {
         if (!Array.isArray(value)) return;
         const recent = [...memory.values()];
@@ -2808,13 +3393,13 @@ ${GUEST_UI_LOOK_CSS}`;
       get(scope) {
         return memory.get(contextKey(scope))?.rows;
       },
-      async restore(scope, device) {
-        await load(device);
+      async restore(scope, device2) {
+        await load(device2);
         return memory.get(contextKey(scope))?.rows;
       },
-      set(identity, rows, device) {
+      set(identity, rows, device2) {
         remember({ identity, rows });
-        if (!device) return;
+        if (!device2) return;
         writing = writing.then(async () => {
           await load(true);
           const entries = [...memory.values()];
@@ -2867,6 +3452,7 @@ ${GUEST_UI_LOOK_CSS}`;
     failed: "M4 4h16v16H4z",
     warning: "m12 3 10 18H2zM12 9v5M12 17v1",
     idle: "M6 12h12",
+    link: "M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7M14 11a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7",
     open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
     github: "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4"
   };
@@ -2874,19 +3460,18 @@ ${GUEST_UI_LOOK_CSS}`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
     svg.setAttribute("stroke-width", "1.8");
     svg.setAttribute("stroke-linecap", "round");
     svg.setAttribute("stroke-linejoin", "round");
-    if (name === "failed") {
-      svg.setAttribute("fill", "currentColor");
-      svg.setAttribute("stroke", "none");
-    }
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", paths[name]);
-    svg.append(path);
+    svg.append(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+    updateIcon(svg, name);
     return svg;
+  }
+  function updateIcon(svg, name) {
+    const filled = name === "failed";
+    svg.setAttribute("fill", filled ? "currentColor" : "none");
+    svg.setAttribute("stroke", filled ? "none" : "currentColor");
+    svg.querySelector("path").setAttribute("d", paths[name]);
   }
   var iconStyles;
   function addButtonIcon(root2, name) {
@@ -2902,7 +3487,9 @@ ${GUEST_UI_LOOK_CSS}`;
     }
     root2.classList.add("loading-action");
     if (!root2.querySelector("button").textContent?.trim()) root2.classList.add("icon-control");
-    root2.querySelector("button").prepend(createIcon(name));
+    const icon2 = createIcon(name);
+    root2.querySelector("button").prepend(icon2);
+    return icon2;
   }
 
   // src/panel/activity.ts
@@ -2914,84 +3501,6 @@ ${GUEST_UI_LOOK_CSS}`;
     return null;
   }
 
-  // src/panel/change-indicator.ts
-  var styles;
-  function mountChangeIndicator(parent) {
-    if (!styles) {
-      styles = document.createElement("style");
-      styles.textContent = `
-      .change-indicator { display: inline-flex; position: relative; width: 2rem; height: 2rem; flex: none; align-items: center; justify-content: center; color: var(--oc-muted); }
-      .change-indicator > svg { width: 100%; height: 100%; overflow: visible; }
-      .indicator-track { stroke: var(--oc-border); }
-      .indicator-arc { stroke: var(--oc-fg); transform: rotate(-90deg); transform-origin: center; }
-      .indicator-glyph { position: absolute; width: .75rem; height: .75rem; }
-      .indicator-glyph > svg { width: 100%; height: 100%; }
-      .change-indicator[data-state="running"] .indicator-glyph { color: var(--oc-success-text); }
-      .change-indicator[data-state="waiting"] .indicator-glyph { color: var(--oc-warning-text); }
-      .change-indicator[data-state="failed"] .indicator-glyph { color: var(--oc-error-text); }
-      .indicator-progress { position: absolute; inset: 0; }
-    `;
-      document.head.append(styles);
-    }
-    const element = document.createElement("span");
-    element.className = "change-indicator";
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 32 32");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("fill", "none");
-    const circle = (className, radius2) => {
-      const node = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      node.setAttribute("class", className);
-      node.setAttribute("cx", "16");
-      node.setAttribute("cy", "16");
-      node.setAttribute("r", String(radius2));
-      node.setAttribute("stroke-width", "2");
-      svg.append(node);
-      return node;
-    };
-    circle("indicator-track", 10);
-    const arc = circle("indicator-arc", 10);
-    arc.setAttribute("pathLength", "100");
-    const progress = document.createElement("span");
-    progress.className = "indicator-progress";
-    progress.setAttribute("role", "progressbar");
-    progress.setAttribute("aria-valuemin", "0");
-    const glyph = document.createElement("span");
-    glyph.className = "indicator-glyph";
-    glyph.setAttribute("role", "img");
-    element.append(svg, progress, glyph);
-    parent.append(element);
-    return {
-      element,
-      update(state) {
-        const taskLabel = state.totalTasks ? `${state.completedTasks} of ${state.totalTasks} tasks complete` : "No tasks";
-        progress.hidden = !state.totalTasks;
-        arc.style.display = state.totalTasks ? "" : "none";
-        progress.setAttribute("aria-label", taskLabel);
-        progress.setAttribute("aria-valuenow", String(state.completedTasks));
-        progress.setAttribute("aria-valuemax", String(state.totalTasks));
-        arc.setAttribute(
-          "stroke-dasharray",
-          `${state.totalTasks ? 100 * state.completedTasks / state.totalTasks : 0} 100`
-        );
-        if (element.dataset.state !== state.activity) {
-          element.dataset.state = state.activity;
-          glyph.replaceChildren();
-          if (state.activity !== "idle" && state.activity !== "unknown")
-            glyph.append(createIcon(state.activity));
-        }
-        glyph.setAttribute(
-          "aria-label",
-          state.totalTasks ? state.activityLabel : `${taskLabel}. ${state.activityLabel}`
-        );
-        tooltip(element, [taskLabel, state.activityLabel].filter(Boolean).join(". "));
-      },
-      dispose() {
-        element.remove();
-      }
-    };
-  }
-
   // src/panel/presentation.ts
   function createNotifier(host2) {
     return async (kind, message) => {
@@ -2999,12 +3508,12 @@ ${GUEST_UI_LOOK_CSS}`;
       });
     };
   }
-  function mountIconButton(root2, icon2, label, onClick) {
+  function mountIconButton(root2, icon2, label, onClick, size = "sm") {
     root2.classList.add("icon-button");
     const handle = mountButton(root2, {
       label: "",
       variant: "ghost",
-      size: "sm",
+      size,
       onClick
     });
     addButtonIcon(root2, icon2);
@@ -3014,56 +3523,796 @@ ${GUEST_UI_LOOK_CSS}`;
     return handle;
   }
 
-  // package.json
-  var openchamber = {
-    apiVersion: 1,
-    engines: {
-      openchamber: ">=2.7.3"
-    },
-    contributes: {
-      panel: {
-        id: "openspec-board",
-        name: "OpenSpec",
-        icon: "assets/openspec-logo.svg",
-        entry: "panel/index.html",
-        mobile: true
+  // src/panel/action-menus.ts
+  var visibleActionTrigger = (button2) => button2.isConnected && !button2.disabled && button2.getClientRects().length > 0 && getComputedStyle(button2).visibility === "visible";
+  var signature = ({ label, identity, items }) => JSON.stringify([label, identity, items]);
+  var sameActionMenu = (current, captured) => !!current && signature(current) === signature(captured);
+  function mountActionMenu(root2, menus, read, decorate, initial) {
+    let props = initial;
+    let trigger;
+    let control;
+    const expanded = () => trigger.getAttribute("aria-expanded") === "true";
+    const currentMenu = () => {
+      const content = read();
+      return content && {
+        ...content,
+        identity: JSON.stringify([content.identity, props.formFactor])
+      };
+    };
+    function mountTrigger() {
+      const { label, variant, size, disabled } = props;
+      root2.classList.toggle("desktop-action-menu", props.formFactor === "desktop");
+      if (props.formFactor !== "desktop") {
+        const button3 = mountButton(root2, {
+          label,
+          variant,
+          size,
+          disabled,
+          onClick: () => menus.open(trigger, currentMenu)
+        });
+        return {
+          update: ({ label: label2, variant: variant2, size: size2, disabled: disabled2 }) => button3.update({ label: label2, variant: variant2, size: size2, disabled: disabled2 }),
+          obsolete: () => false,
+          dispose() {
+            menus.retire(trigger);
+            button3.dispose();
+          }
+        };
+      }
+      let opening = null;
+      let selectionEvent = null;
+      const events = new AbortController();
+      const { signal } = events;
+      const current = (content) => visibleActionTrigger(trigger) && sameActionMenu(currentMenu(), content);
+      const menu = mountMenu(root2, {
+        label,
+        variant,
+        size,
+        items: [],
+        onSelect: (id) => {
+          const captured = opening;
+          const choice = captured?.choices.get(id);
+          const liveEvent = selectionEvent && selectionEvent.eventPhase !== Event.NONE;
+          selectionEvent = null;
+          if (!liveEvent || !captured || choice === void 0 || !current(captured.content)) return;
+          opening = null;
+          captured.content.select(choice);
+        }
+      });
+      const button2 = root2.querySelector("button");
+      const observer = new MutationObserver(() => {
+        if (!expanded()) replace();
+      });
+      const capture = (event) => {
+        if (expanded()) return;
+        const content = currentMenu();
+        if (!content?.items.length || !visibleActionTrigger(button2)) {
+          event.stopImmediatePropagation();
+          return;
+        }
+        button2.focus({ preventScroll: true });
+        const anchor = button2.getBoundingClientRect();
+        const room = Math.max(anchor.top, window.innerHeight - anchor.bottom) - 8;
+        root2.style.setProperty("--action-menu-room", `${Math.max(0, room)}px`);
+        const choices = /* @__PURE__ */ new Map();
+        const items = content.items.map((item, index) => {
+          if ("separator" in item) return item;
+          const id = String(index);
+          if (!item.disabled) choices.set(id, item.id);
+          return { ...item, id };
+        });
+        opening = { content, choices };
+        menu.update({ items });
+        observer.observe(button2, { attributes: true, attributeFilter: ["aria-expanded"] });
+      };
+      const accept = (event) => {
+        const selector = event instanceof KeyboardEvent ? '[role="menu"]' : '[role="menuitem"]';
+        if (!expanded() || !(event.target instanceof Element) || !event.target.closest(selector) || event instanceof KeyboardEvent && event.key !== "Enter" && event.key !== " ")
+          return;
+        selectionEvent = event;
+      };
+      root2.addEventListener("click", accept, { capture: true, signal });
+      root2.addEventListener("keydown", accept, { capture: true, signal });
+      button2.addEventListener("click", capture, { capture: true, signal });
+      button2.addEventListener(
+        "click",
+        () => root2.querySelector('[role="menu"]')?.setAttribute("aria-label", props.name),
+        { signal }
+      );
+      return {
+        update: ({ label: label2, variant: variant2, size: size2 }) => menu.update({ label: label2, variant: variant2, size: size2 }),
+        obsolete: () => !!opening && !current(opening.content),
+        dispose() {
+          opening = null;
+          observer.disconnect();
+          events.abort();
+          menu.dispose();
+        }
+      };
+    }
+    function mount() {
+      control = mountTrigger();
+      trigger = root2.querySelector("button");
+      trigger.setAttribute("aria-haspopup", "menu");
+      trigger.setAttribute("aria-expanded", "false");
+      decorate(trigger);
+      paint();
+    }
+    function paint() {
+      trigger.disabled = !!props.disabled;
+      trigger.setAttribute("aria-label", props.name);
+      tooltip(trigger, props.hint ?? props.name);
+    }
+    function replace(restoreFocus = root2.contains(document.activeElement)) {
+      control.dispose();
+      mount();
+      if (restoreFocus && visibleActionTrigger(trigger)) trigger.focus({ preventScroll: true });
+    }
+    mount();
+    return {
+      get trigger() {
+        return trigger;
       },
-      page: true,
-      capabilities: [
-        "prompt",
-        "sessions",
-        "model"
-      ],
-      service: {
-        entry: "service/main.js",
-        runtime: "host",
-        permissions: {
-          exec: [
-            "openspec"
-          ]
+      expanded,
+      retire() {
+        if (!expanded()) return;
+        if (props.formFactor === "desktop") replace();
+        else menus.retire(trigger);
+      },
+      reconcile() {
+        if (control.obsolete()) replace();
+      },
+      update(next) {
+        const previous = props;
+        props = { ...props, ...next };
+        const changedButton = previous.label !== props.label || previous.variant !== props.variant || previous.size !== props.size;
+        if (previous.formFactor === "desktop" !== (props.formFactor === "desktop") || control.obsolete() || props.formFactor === "desktop" && expanded() && changedButton)
+          replace();
+        else {
+          if (changedButton || previous.disabled !== props.disabled) control.update(props);
+          paint();
+        }
+      },
+      dispose() {
+        control.dispose();
+        root2.classList.remove("desktop-action-menu");
+      }
+    };
+  }
+  function mountActionMenus(host2, notify) {
+    const ownerId = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0")
+    ).join("");
+    let sequence = 0;
+    let supported = false;
+    let active2 = null;
+    function current(opening) {
+      return supported && visibleActionTrigger(opening.trigger) && sameActionMenu(opening.read(), opening.content);
+    }
+    function retire(opening, close, focus = false) {
+      if (active2 !== opening) return;
+      active2 = null;
+      opening.stop();
+      opening.trigger.setAttribute("aria-expanded", "false");
+      if (close) void host2.closePopover(opening.id).catch(() => {
+      });
+      if (focus && current(opening)) opening.trigger.focus({ preventScroll: true });
+    }
+    function reconcile() {
+      if (active2 && !current(active2)) retire(active2, true);
+    }
+    const offReady = host2.onReady((ready2) => {
+      supported = ready2.features?.popovers === true;
+      reconcile();
+    });
+    const offClosed = host2.onPopoverClosed(({ id, reason }) => {
+      if (active2?.id === id) retire(active2, false, reason === "escape");
+    });
+    const offSelection = host2.onServiceEvent(({ topic, data }) => {
+      if (!active2 || topic !== actionMenuSelectionTopic) return;
+      const opening = active2;
+      let selected;
+      try {
+        selected = decodeActionMenuSelection(data);
+      } catch {
+        return;
+      }
+      if (selected.ownerId !== ownerId || selected.openingId !== opening.id) return;
+      const choice = opening.choices.get(selected.itemId);
+      if (choice === void 0) return;
+      const applicable = current(opening);
+      retire(opening, true, applicable);
+      if (applicable && current(opening)) opening.content.select(choice);
+    });
+    return {
+      open(trigger, read) {
+        const content = read();
+        if (!content?.items.length || !visibleActionTrigger(trigger)) return;
+        if (active2) {
+          const same = active2.trigger === trigger && current(active2);
+          retire(active2, true);
+          if (same) return;
+        }
+        if (!supported) {
+          void notify("error", "Action menus require an OpenChamber host with popover support.");
+          return;
+        }
+        trigger.focus({ preventScroll: true });
+        const { x, y, width, height } = trigger.getBoundingClientRect();
+        const id = `${ownerId}-${++sequence}`;
+        const choices = /* @__PURE__ */ new Map();
+        const items = content.items.map((item, index) => {
+          if ("separator" in item) return item;
+          const key = String(index);
+          if (!item.disabled) choices.set(key, item.id);
+          return { id: key, label: item.label, disabled: item.disabled ?? false };
+        });
+        const data = { ownerId, label: content.label, items };
+        if (JSON.stringify(data).length > 16e3) {
+          void notify("error", "The action menu is too large to open.");
+          return;
+        }
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        const observer = new MutationObserver(reconcile);
+        const opening = {
+          id,
+          trigger,
+          read,
+          content,
+          choices,
+          stop: () => {
+            listeners.abort();
+            observer.disconnect();
+          }
+        };
+        const dismiss = () => retire(opening, true);
+        const outside = (event) => {
+          if (!event.composedPath().includes(trigger)) dismiss();
+        };
+        const escape = (event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          retire(opening, true, true);
+        };
+        const anchorActivity = () => {
+          if (active2 === opening)
+            void host2.setPopoverAnchorActive(
+              id,
+              trigger.matches(":hover") || document.activeElement === trigger
+            ).catch(() => {
+            });
+        };
+        active2 = opening;
+        trigger.setAttribute("aria-expanded", "true");
+        document.addEventListener("scroll", dismiss, { capture: true, signal });
+        document.addEventListener("pointerdown", outside, { capture: true, signal });
+        document.addEventListener("focusin", outside, { capture: true, signal });
+        window.addEventListener("keydown", escape, { capture: true, signal });
+        window.addEventListener("resize", dismiss, { signal });
+        for (const event of ["pointerenter", "pointerleave", "focus", "blur"])
+          trigger.addEventListener(event, anchorActivity, { signal });
+        observer.observe(document.body, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ["hidden", "style", "class", "disabled"]
+        });
+        void host2.openPopover({
+          id,
+          anchor: { x, y, width, height },
+          width: 232,
+          height: Math.min(480, Math.max(48, 8 + items.length * 32)),
+          side: "bottom",
+          focus: true,
+          data
+        }).then(() => {
+          if (active2 === opening && current(opening)) anchorActivity();
+          else {
+            if (active2 === opening) retire(opening, false);
+            void host2.closePopover(id).catch(() => {
+            });
+          }
+        }).catch(() => {
+          if (active2 !== opening) return;
+          const applicable = current(opening);
+          retire(opening, true, applicable);
+          if (applicable) void notify("error", "Could not open the action menu.");
+        });
+      },
+      reconcile,
+      retire(trigger) {
+        if (active2?.trigger === trigger) retire(active2, true);
+      },
+      dispose() {
+        if (active2) retire(active2, true);
+        offReady();
+        offClosed();
+        offSelection();
+      }
+    };
+  }
+
+  // src/panel/workflow-button.ts
+  function mountWorkflowButton(root2, menus) {
+    const group = document.createElement("span");
+    group.className = "workflow-button";
+    const mainRoot = document.createElement("span");
+    const menuRoot = document.createElement("span");
+    group.append(mainRoot, menuRoot);
+    root2.append(group);
+    let props = null;
+    const main = mountButton(mainRoot, {
+      label: "",
+      size: "sm",
+      onClick: () => {
+        if (props && !props.disabled) props.activate();
+      }
+    });
+    mainRoot.querySelector("button").classList.add("workflow-main");
+    const menu = mountActionMenu(
+      menuRoot,
+      menus,
+      () => {
+        const captured = props;
+        if (!captured?.items.length || captured.disabled) return null;
+        return {
+          label: `Run ${captured.label} in`,
+          identity: captured.identity,
+          items: captured.items,
+          select: captured.select
+        };
+      },
+      (button2) => button2.classList.add("workflow-destination"),
+      { label: "\u25BE", name: "", size: "sm", variant: "default" }
+    );
+    return {
+      setSize(size) {
+        main.update({ size });
+        menu.update({ size });
+      },
+      update(next) {
+        props = next;
+        main.update({
+          label: next.label,
+          variant: next.variant ?? "default",
+          disabled: next.disabled
+        });
+        menu.update({
+          variant: next.variant ?? "default",
+          disabled: next.disabled,
+          formFactor: next.formFactor,
+          name: `Run ${next.label} in`,
+          hint: next.tooltip
+        });
+        tooltip(mainRoot.querySelector("button"), next.tooltip);
+      },
+      dispose() {
+        menu.dispose();
+        main.dispose();
+        group.remove();
+        props = null;
+      }
+    };
+  }
+
+  // src/panel/workflow.ts
+  var workflowDestinations = (workflow) => workflow === "apply" ? ["current", "chat", "worktree"] : ["current", "chat"];
+  var workflows = {
+    planning: ["propose", "explore"],
+    ready: ["apply", "update", "explore"],
+    progress: ["apply", "verify", "update"],
+    complete: ["archive", "verify"]
+  };
+  var candidates = {
+    planning: ["propose", "ff", "continue", "explore"],
+    ready: workflows.ready,
+    progress: workflows.progress,
+    complete: workflows.complete
+  };
+  var workflowSkills2 = {
+    propose: "openspec-propose",
+    ff: "openspec-ff-change",
+    continue: "openspec-continue-change",
+    explore: "openspec-explore",
+    apply: "openspec-apply-change",
+    update: "openspec-update-change",
+    verify: "openspec-verify-change",
+    archive: "openspec-archive-change"
+  };
+  function availableWorkflows(skills) {
+    const profile = skills?.profile;
+    if (!skills || !profile) return null;
+    return new Set(
+      Object.keys(workflowSkills2).filter(
+        (workflow) => profile.workflows.includes(workflow) || skills.skills.includes(workflowSkills2[workflow])
+      )
+    );
+  }
+  function stageWorkflows(stage, available) {
+    if (!available) return workflows[stage];
+    const offered = candidates[stage].filter((workflow) => available.has(workflow));
+    return offered.length ? offered : workflows[stage];
+  }
+
+  // src/panel/primary-action.ts
+  var actionLabel = (workflow) => workflow === "ff" ? "Fast-forward" : workflow[0].toUpperCase() + workflow.slice(1);
+  function mountPrimaryAction(root2, menus, { combined = false } = {}) {
+    root2.classList.add("workflow-actions");
+    const controls = /* @__PURE__ */ new Map();
+    let state = null;
+    let items = [];
+    const primaryRoot = document.createElement("span");
+    const primary2 = combined ? mountButton(primaryRoot, {
+      label: "",
+      size: "xs",
+      onClick: () => {
+        if (!state || state.disabled || state.pending) return;
+        const workflow = stageWorkflows(state.stage, state.available)[0];
+        if (workflow) state.action(`${workflow}:current`);
+      }
+    }) : null;
+    const primaryButton = primaryRoot.querySelector("button");
+    primaryButton?.classList.add("workflow-main");
+    const moreRoot = document.createElement("span");
+    moreRoot.className = "primary-more";
+    let moreSize = combined ? "xs" : "sm";
+    let revealScrollPending = false;
+    let revealedLayout = "";
+    let deferred = null;
+    const presentation = () => root2.closest(".board-shell")?.dataset.presentation ?? "";
+    const identity = (captured) => JSON.stringify([captured.context, captured.id, captured.stage, presentation()]);
+    const readMore = () => {
+      const captured = state;
+      if (!captured || captured.disabled || captured.pending) return null;
+      return {
+        label: "More",
+        identity: identity(captured),
+        items,
+        select: (id) => {
+          if (id === "untrack") captured.untrack?.();
+          else captured.action(id);
+        }
+      };
+    };
+    const more = mountActionMenu(
+      moreRoot,
+      menus,
+      readMore,
+      (button2) => {
+        button2.classList.add("workflow-more");
+        addButtonIcon(moreRoot, "more");
+      },
+      { label: "", name: "More", variant: combined ? "ghost" : "secondary", size: moreSize }
+    );
+    const ownedTrigger = (target) => target instanceof Element ? target.closest(".workflow-more, .workflow-main, .workflow-destination") : null;
+    const revealFocus = () => {
+      const style = getComputedStyle(root2);
+      if (style.getPropertyValue("--constrained-actions").trim() !== "1") return;
+      const button2 = ownedTrigger(document.activeElement);
+      if (!button2 || !root2.contains(button2) || !root2.clientWidth) return;
+      const viewport = root2.getBoundingClientRect();
+      const box = button2.getBoundingClientRect();
+      let right = viewport.right;
+      if (combined && button2 === primaryButton) {
+        right -= Math.min(parseFloat(style.paddingRight), Math.max(0, viewport.width - box.width));
+      }
+      const delta = box.left < viewport.left ? box.left - viewport.left : Math.max(0, box.right - right);
+      const previous = root2.scrollLeft;
+      root2.scrollLeft += delta;
+      if (root2.scrollLeft !== previous) revealScrollPending = true;
+    };
+    const deferMenu = (event) => {
+      const button2 = ownedTrigger(event.target);
+      if (!button2 || button2.disabled || button2.classList.contains("workflow-main")) return;
+      button2.focus({ preventScroll: true });
+      if (!revealScrollPending) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (state && !state.disabled && !state.pending && !button2.disabled)
+        deferred = { button: button2, state, presentation: presentation() };
+    };
+    const scrolled = (event) => {
+      if (event.target !== root2) return;
+      revealScrollPending = false;
+      const activation = deferred;
+      deferred = null;
+      if (activation && activation.state === state && activation.presentation === presentation() && root2.isConnected && root2.getClientRects().length && root2.contains(activation.button) && document.activeElement === activation.button && !activation.button.disabled && !state?.disabled && !state?.pending)
+        activation.button.click();
+    };
+    const focusLeft = () => {
+      deferred = null;
+    };
+    root2.addEventListener("focusin", revealFocus);
+    root2.addEventListener("focusout", focusLeft);
+    root2.addEventListener("click", deferMenu, true);
+    root2.addEventListener("scroll", scrolled);
+    return {
+      reconcileLayout() {
+        const style = getComputedStyle(root2);
+        const size = combined || style.getPropertyValue("--constrained-actions").trim() === "1" ? "xs" : "sm";
+        moreSize = size;
+        more.update({ size });
+        for (const control of controls.values()) control.handle.setSize(size);
+        if (deferred?.presentation !== presentation()) deferred = null;
+        const layout = JSON.stringify([presentation(), size, style.fontSize, root2.clientWidth]);
+        if (layout !== revealedLayout) {
+          revealedLayout = layout;
+          revealFocus();
+        }
+      },
+      update(next) {
+        deferred = null;
+        state = next;
+        const offered = stageWorkflows(next.stage, next.available);
+        const order = combined ? [] : offered.slice(0, 1);
+        const first = offered[0];
+        const hasMore = combined && !!first || offered.length > 1 || !!next.untrack;
+        if (primary2 && first) {
+          if (primaryRoot.parentElement !== root2) root2.append(primaryRoot);
+          const label = actionLabel(first);
+          primary2.update({ label, disabled: next.disabled || next.pending });
+          if (primaryButton) tooltip(primaryButton, `Prepare ${label} in the current chat.`);
+        } else primaryRoot.remove();
+        if (!hasMore) moreRoot.remove();
+        else if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
+        for (const [workflow, control] of controls)
+          if (!order.includes(workflow)) {
+            control.handle.dispose();
+            control.root.remove();
+            controls.delete(workflow);
+          }
+        for (const [index, workflow] of order.entries()) {
+          let control = controls.get(workflow);
+          if (!control) {
+            const target = document.createElement("span");
+            control = { root: target, handle: mountWorkflowButton(target, menus) };
+            controls.set(workflow, control);
+          }
+          const label = actionLabel(workflow);
+          const destinations = workflowDestinations(workflow);
+          const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+          control.handle.update({
+            label,
+            variant: workflow === offered[0] ? "default" : "secondary",
+            tooltip: hint,
+            disabled: next.disabled || next.pending,
+            formFactor: next.formFactor,
+            identity: identity(next),
+            activate: () => next.action(`${workflow}:current`),
+            items: destinations.filter((destination) => destination !== "current").map((destination) => ({
+              id: destination,
+              label: destination === "chat" ? "New chat" : "New worktree",
+              disabled: next.disabled || next.pending
+            })),
+            select: (id) => {
+              const destination = destinations.find((item) => item !== "current" && item === id);
+              if (destination) next.action(`${workflow}:${destination}`);
+            }
+          });
+          const position = index + (hasMore ? 1 : 0);
+          if (root2.children[position] !== control.root)
+            root2.insertBefore(control.root, root2.children[position] ?? null);
+        }
+        items = [];
+        for (const [index, workflow] of offered.entries()) {
+          if (index === 0 && !combined) continue;
+          const destinations = workflowDestinations(workflow).filter(
+            (destination) => index !== 0 || destination !== "current"
+          );
+          if (!destinations.length) continue;
+          if (items.length) items.push({ separator: true });
+          const label = actionLabel(workflow);
+          for (const destination of destinations) {
+            const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[destination];
+            items.push({
+              id: `${workflow}:${destination}`,
+              label: `${label} in ${place}`,
+              disabled: next.disabled || next.pending
+            });
+          }
+        }
+        if (next.untrack) {
+          if (items.length) items.push({ separator: true });
+          items.push({
+            id: "untrack",
+            label: "Untrack in this chat",
+            disabled: next.disabled || next.pending
+          });
+        }
+        more.update({ formFactor: next.formFactor, disabled: next.disabled || next.pending });
+      },
+      dispose() {
+        deferred = null;
+        revealScrollPending = false;
+        root2.removeEventListener("focusin", revealFocus);
+        root2.removeEventListener("focusout", focusLeft);
+        root2.removeEventListener("click", deferMenu, true);
+        root2.removeEventListener("scroll", scrolled);
+        state = null;
+        primary2?.dispose();
+        primaryRoot.remove();
+        more.dispose();
+        moreRoot.remove();
+        for (const control of controls.values()) {
+          control.handle.dispose();
+          control.root.remove();
+        }
+        controls.clear();
+      }
+    };
+  }
+
+  // src/panel/prompts.ts
+  function actionPrompt(change, workflow) {
+    const target = `OpenSpec change "${change.id}"`;
+    const goal = change.goal?.trim() ? `
+Goal: ${change.goal}` : "";
+    const start = `Use your skill tool to load and invoke the ${workflowSkills2[workflow]} skill for ${target}.`;
+    if (workflow === "explore")
+      return `${start}${goal}
+
+Investigate the goal, relevant code, options and trade-offs. Discuss findings without file changes or implementation. If no goal is recorded, inspect existing context and ask the user to clarify it if necessary; do not invent a goal.`;
+    if (workflow === "propose")
+      return `Use your skill tool to load and invoke the openspec-propose skill for ${target} (existing change).${goal}
+
+Inspect ${target}'s status and current metadata. Preserve existing decisions and any recorded goal; only if current metadata has no goal, establish and record a concise goal from existing change context. Ask the user for clarification if the goal is unclear. Finish planning this existing scaffold and complete missing planning artefacts using OpenSpec's artefact instructions. Do not create another change or implement code. If the skill requires new-change creation, explain the conflict rather than creating another change.`;
+    if (workflow === "ff")
+      return `${start}${goal}
+
+This change already exists. Skip the skill's steps for asking what to build and creating the change, and do not suggest continuing it instead: start at openspec status --change "${change.id}" --json and create its remaining planning artefacts in dependency order until it is ready to apply. Do not create another change or implement code.`;
+    if (workflow === "continue")
+      return `${start}${goal}
+
+This change already exists. Create the next ready planning artefact for this change, then stop. Do not create another change or implement code.`;
+    if (workflow === "update")
+      return `${start}${goal}
+
+Revise and reconcile this change's planning artefacts. Do not implement tasks or edit code.`;
+    if (workflow === "apply")
+      return `${start}${change.stage === "progress" ? `
+${change.completedTasks} of ${change.totalTasks} tasks complete. Pick up where implementation left off.` : ""}
+
+Complete all remaining tasks, then verify the implementation against its change artefacts. Resolve any issues found and verify again until all tasks are complete and verification passes. If blocked, report the blocker rather than marking unfinished work complete.`;
+    if (workflow === "verify")
+      return `${start}
+
+Compare implementation with its planning artefacts and report gaps. Do not archive.`;
+    return `${start}
+
+Check archival prerequisites, including verification and spec synchronisation; do not assume prior verification.`;
+  }
+
+  // src/panel/workflow-dispatch.ts
+  async function prepareChangePrompt(host2, notify, change, workflow, current) {
+    try {
+      await host2.compose({ text: actionPrompt(change, workflow), mode: "replace" });
+    } catch (caught) {
+      if (current())
+        await notify(
+          "error",
+          caught instanceof HostRequestError ? caught.message : "The workflow prompt could not be prepared."
+        );
+      return false;
+    }
+    if (!current()) return false;
+    void notify("success", "Workflow prompt prepared in the open composer.");
+    return true;
+  }
+  async function startWorkflow(host2, client, notify, scope, launch, current) {
+    const { workflow, change, name, item, text, destination } = launch;
+    let dispatched = false;
+    let knownSession = null;
+    try {
+      const project = destination === "worktree" ? await inspectWorktreeDestination(host2, scope.directory, name) : await inspectChatDestination(host2, scope.directory);
+      if (!current()) return;
+      const listing = await client.list(scope.directory, scope.root, scope.planning);
+      if (!current()) return;
+      if (change && !listing.changes.some(({ id }) => id === change))
+        throw new Error("This change is no longer available. Refresh before starting a workflow.");
+      dispatched = true;
+      const result = await host2.startSession({
+        ...item,
+        projectId: project.id,
+        ...destination === "worktree" ? { worktree: { kind: "new", name } } : scope.directory !== project.directory ? { worktree: { kind: "existing", directory: scope.directory } } : {},
+        navigation: "preserve",
+        text
+      });
+      knownSession = result.sessionId;
+      const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
+      if (destination === "worktree" && result.sessionId && (!result.directory || !result.worktree || result.worktree.name !== name || result.worktree.directory !== result.directory)) {
+        if (current(true))
+          await notify(
+            "error",
+            `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`
+          );
+        return;
+      }
+      let linkIssue = result.sessionId && result.linked === false ? " Its workflow reference could not be saved." : "";
+      if (destination === "worktree" && result.sessionId && result.directory && change) {
+        try {
+          const target = await client.list(result.directory);
+          if (!target.changes.some(({ id }) => id === change))
+            throw new Error("The change is not active in the new worktree.");
+          const sessionId = result.sessionId;
+          const targetScope = {
+            directory: target.directory,
+            root: target.root,
+            planning: target.planning,
+            projectId: project.id,
+            sessionId
+          };
+          const link = trackingItem(targetScope, change);
+          if (link.url !== item.url) {
+            let failure;
+            try {
+              await host2.sessionLink({ ...link, sessionId });
+            } catch (caught) {
+              failure = caught;
+            }
+            const readSession = async () => currentTrackedSession(targetScope, await host2.listSessions(project.id));
+            const session = await readSession();
+            if (!session?.items.some((entry) => matchesTrackingItem(targetScope, entry, change)))
+              throw failure ?? new Error("Could not confirm the new worktree's tracking link.");
+            const hasLaunchLink = (record2) => record2.items.some((entry) => matchesTrackingItem(scope, entry, change));
+            if (hasLaunchLink(session)) {
+              try {
+                await host2.sessionUnlink({ url: item.url, sessionId });
+              } catch (caught) {
+                const confirmed = await readSession();
+                if (!confirmed || hasLaunchLink(confirmed)) throw caught;
+              }
+            }
+            linkIssue = "";
+          }
+        } catch (caught) {
+          linkIssue = ` Could not finish tracking in the new worktree. ${caught instanceof Error ? caught.message : "Inspect its session links."}`;
         }
       }
+      if (!current(true)) return;
+      if (!result.sessionId || result.sent !== "sent") {
+        await notify(
+          "error",
+          result.sessionId ? `Session ${result.sessionId} exists, but ${workflow} submission was not confirmed (${result.sent}).${resource}${linkIssue} Inspect it before another attempt.` : `${workflow} creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`
+        );
+        return;
+      }
+      await notify(
+        linkIssue ? "info" : "success",
+        `${workflow} submitted in session ${result.sessionId}.${linkIssue}`
+      );
+      if (current()) await host2.openSession(result.sessionId);
+    } catch (caught) {
+      if (!current(dispatched)) return;
+      const refused = !knownSession && caught instanceof HostRequestError && ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY"].includes(caught.code);
+      await notify(
+        "error",
+        knownSession ? `${workflow} session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : refused ? `${workflow} launch refused: ${caught.message}` : dispatched ? `${workflow} launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
+      );
     }
-  };
-
-  // src/panel/panel-id.ts
-  var PANEL_ID = openchamber.contributes.panel.id;
+  }
 
   // src/panel/status-controller.ts
   function mountStatusController(host2, root2) {
     const client = createClient(host2);
     const notify = createNotifier(host2);
+    const menus = mountActionMenus(host2, notify);
     const cache = createStatusCache(host2);
     let directory = null;
     let sessionId = null;
     let scope = null;
-    let listing = null;
+    let listing;
     let snapshot = null;
+    let snapshotVersion = 0;
     let offSessions;
     let project = null;
-    let device = false;
+    let device2 = false;
+    let sessionLinks = false;
+    let skills = null;
     let epoch = 0;
-    let disposed = false;
+    let disposed2 = false;
     let reading = false;
     let queued = false;
     let scheduled;
@@ -3073,17 +4322,15 @@ ${GUEST_UI_LOOK_CSS}`;
     let error = "";
     let selected = [];
     let rows = [];
-    const mounted = /* @__PURE__ */ new Map();
-    const top = document.createElement("header");
-    top.className = "status-top";
-    const summary = document.createElement("span");
-    const utilities = document.createElement("span");
+    const pending = /* @__PURE__ */ new Set();
+    const mounted2 = /* @__PURE__ */ new Map();
+    const utilities = document.createElement("footer");
     utilities.className = "status-utilities";
     const icon2 = (parent, label, name, click) => {
       const target = document.createElement("span");
       target.className = "status-icon";
       parent.append(target);
-      const handle = mountIconButton(target, name, label, click);
+      const handle = mountIconButton(target, name, label, click, "xs");
       const node = target.querySelector("button");
       return { handle, node };
     };
@@ -3098,13 +4345,14 @@ ${GUEST_UI_LOOK_CSS}`;
       void readTooltips();
       queueRead();
     });
-    top.append(summary, utilities);
     const empty = document.createElement("p");
-    empty.textContent = "No changes tracked in this session.";
+    empty.setAttribute("role", "status");
+    empty.className = "status-message";
     const content = document.createElement("div");
-    root2.append(top, empty, content);
+    content.className = "status-rows";
+    root2.append(empty, content, utilities);
     function current(captured, generation = epoch) {
-      return !disposed && epoch === generation && scope === captured;
+      return !disposed2 && epoch === generation && scope === captured;
     }
     function activeRow(id) {
       return ready2 && listing?.changes.some((entry) => entry.id === id) && rows.some((row) => row.id === id && row.live);
@@ -3122,7 +4370,7 @@ ${GUEST_UI_LOOK_CSS}`;
       const generation = epoch;
       try {
         const value = await host2.storage.get("settings:tooltips");
-        if (!disposed && generation === epoch) setTooltips(value !== false);
+        if (!disposed2 && generation === epoch) setTooltips(value !== false);
       } catch {
       }
     }
@@ -3132,7 +4380,7 @@ ${GUEST_UI_LOOK_CSS}`;
       const requestId = `status-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       let attempted = false;
       let cancelling = false;
-      const valid = () => !disposed && epoch === generation && (!action || !!captured && current(captured, generation) && ready2 && (action.action === "create" || !!activeRow(action.change)));
+      const valid = () => !disposed2 && epoch === generation && (!action || !!captured && current(captured, generation) && ready2 && (action.action === "create" || !!activeRow(action.change)));
       const cancel = async () => {
         if (!attempted || !captured || cancelling) return;
         cancelling = true;
@@ -3157,6 +4405,83 @@ ${GUEST_UI_LOOK_CSS}`;
           notify("error", caught instanceof Error ? caught.message : "Could not open board.");
       }
     }
+    async function runRow(change, intent) {
+      const captured = scope;
+      if (!captured) return;
+      const generation = epoch;
+      const [workflow, destination] = intent.split(":");
+      const currentAction = () => current(captured, generation) && !!activeRow(change.id) && rows.some((row) => row.id === change.id && row.change?.stage === change.stage) && !!skills && stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) && workflowDestinations(workflow).includes(destination);
+      const key = JSON.stringify([generation, change.id]);
+      if (pending.has(key) || !currentAction()) return;
+      pending.add(key);
+      render();
+      try {
+        if (destination === "current") {
+          if (!await prepareChangePrompt(host2, notify, change, workflow, currentAction)) return;
+          if (!captured.sessionId || !sessionLinks) {
+            void notify("info", "The draft is ready, but tracking is unavailable in this chat.");
+            return;
+          }
+          await changeTracking(
+            host2,
+            client,
+            notify,
+            { ...captured, sessionId: captured.sessionId },
+            change.id,
+            true,
+            currentAction,
+            () => sessionLinks && !!currentTrackedSession(captured, snapshot)
+          );
+          return;
+        }
+        await startWorkflow(
+          host2,
+          client,
+          notify,
+          captured,
+          {
+            change: change.id,
+            workflow,
+            destination,
+            name: workflow === "apply" ? change.id : `${change.id}-${workflow}`,
+            item: {
+              ...trackingItem(captured, change.id),
+              title: `${workflow[0].toUpperCase()}${workflow.slice(1)} ${change.id}`
+            },
+            text: actionPrompt(change, workflow)
+          },
+          currentAction
+        );
+      } finally {
+        pending.delete(key);
+        if (!disposed2) render();
+      }
+    }
+    async function untrack(id) {
+      const captured = scope;
+      const generation = epoch;
+      if (!captured?.sessionId || !sessionLinks || !activeRow(id) || !selected.includes(id)) return;
+      const key = JSON.stringify([generation, id]);
+      if (pending.has(key)) return;
+      board.node.focus({ preventScroll: true });
+      pending.add(key);
+      render();
+      try {
+        await changeTracking(
+          host2,
+          client,
+          notify,
+          { ...captured, sessionId: captured.sessionId },
+          id,
+          false,
+          () => current(captured, generation),
+          () => sessionLinks && !!activeRow(id) && !!currentTrackedSession(captured, snapshot)
+        );
+      } finally {
+        pending.delete(key);
+        if (!disposed2) render();
+      }
+    }
     function mountRow(id) {
       const element = document.createElement("article");
       element.dataset.change = id;
@@ -3164,64 +4489,107 @@ ${GUEST_UI_LOOK_CSS}`;
       line.className = "status-row";
       const activity = document.createElement("span");
       activity.className = "status-activity";
-      const indicator = mountChangeIndicator(activity);
-      const name = document.createElement("span");
-      name.className = "status-name";
-      name.textContent = id;
+      activity.setAttribute("role", "img");
+      const title = document.createElement("span");
+      title.className = "status-title";
+      const open = mountButton(title, {
+        label: id,
+        size: "xs",
+        variant: "ghost",
+        onClick: () => void openBoard({ action: "change", change: id })
+      });
+      const name = title.querySelector("button");
+      name.classList.add("status-name");
       const lastKnown = document.createElement("span");
       lastKnown.className = "status-stale";
       lastKnown.textContent = "Last known";
       lastKnown.hidden = true;
-      line.append(activity, name, lastKnown);
-      const open = icon2(line, "Open", "open", () => void openBoard({ action: "change", change: id }));
-      open.node.setAttribute("aria-description", id);
-      tooltip(open.node, `Open ${id}`);
-      element.append(line);
+      const actions2 = document.createElement("span");
+      actions2.className = "status-actions";
+      const workflow = mountPrimaryAction(actions2, menus, { combined: true });
+      const track = document.createElement("div");
+      track.className = "status-progress";
+      const progress = mountProgress(track, { value: 0 });
+      line.append(activity, title, lastKnown, actions2);
+      element.append(line, track);
+      let glyph = "";
       return {
         element,
+        reconcileLayout: workflow.reconcileLayout,
         update(row) {
           const live = ready2 && row.live;
           element.dataset.stale = String(!live);
-          open.handle.update({ disabled: !live });
-          lastKnown.hidden = live;
-          indicator.element.setAttribute("aria-description", live ? "" : "Last known task counts");
+          open.update({ disabled: !live });
+          lastKnown.hidden = live || reading;
           const captured = scope;
-          const session = captured && snapshot?.projectId === captured.projectId && snapshot.coverage.find((entry) => entry.directory === captured.directory)?.state === "ready" ? snapshot.sessions.find(
-            (entry) => entry.id === sessionId && entry.projectId === captured.projectId && entry.directory === captured.directory
-          ) : void 0;
+          const session = captured && currentTrackedSession(captured, snapshot);
           const state = session ? activityState(session) ?? (session.activity === "idle" ? "idle" : "unknown") : "unknown";
           const label = state === "unknown" ? "Session activity unavailable" : state[0].toUpperCase() + state.slice(1);
-          indicator.update({
-            completedTasks: row.completedTasks,
-            totalTasks: row.totalTasks,
-            activity: state,
-            activityLabel: label
-          });
+          if (glyph !== state) {
+            glyph = state;
+            activity.dataset.state = state;
+            activity.replaceChildren(createIcon(state === "unknown" ? "idle" : state));
+          }
+          activity.setAttribute("aria-label", label);
+          tooltip(activity, label);
+          const metric = changeProgress(row.change ?? row);
+          track.hidden = !metric.label;
+          progress.update({ value: metric.value, tone: metric.artifacts ? "primary" : void 0 });
+          const bar = track.querySelector('[role="progressbar"]');
+          const counts = row.unavailable && !metric.label ? "Progress unavailable" : `${live ? "" : "Last known: "}${metric.label ?? "No tasks"}`;
+          bar.setAttribute("aria-label", counts);
+          tooltip(bar, counts);
+          name.setAttribute(
+            "aria-description",
+            row.unavailable ? `${counts}. Workflow data unavailable.` : counts
+          );
+          tooltip(name, id);
+          const change = row.change;
+          actions2.hidden = !change;
+          if (change)
+            workflow.update({
+              id,
+              context: JSON.stringify([epoch, scope, selected]),
+              stage: change.stage,
+              available: skills ? availableWorkflows(skills) : /* @__PURE__ */ new Set(),
+              disabled: !live || !!row.unavailable,
+              pending: pending.has(JSON.stringify([epoch, id])),
+              action: (intent) => void runRow(change, intent),
+              untrack: sessionLinks && selected.includes(id) ? () => void untrack(id) : void 0
+            });
+          workflow.reconcileLayout();
         },
         dispose() {
-          open.handle.dispose();
-          indicator.dispose();
+          open.dispose();
+          workflow.dispose();
+          progress.dispose();
           element.remove();
         }
       };
     }
     function render() {
       root2.hidden = !directory;
-      summary.textContent = rows.length ? `${rows.length} tracked` : error ? "Tracking unavailable" : ready2 ? "Nothing tracked" : "Loading tracked changes\u2026";
-      empty.hidden = !ready2 || !!error || !sessionId || rows.length > 0 || selected.length > 0;
+      if (rows.length) {
+        empty.hidden = true;
+      } else if (!reading || error) {
+        empty.textContent = error ? "Tracking unavailable" : "Nothing tracked";
+        empty.classList.toggle("status-message-muted", !error);
+        empty.hidden = !error && !ready2;
+      }
       create.handle.update({ disabled: !scope || !ready2 });
       board.handle.update({ disabled: !directory });
       refresh.handle.update({ disabled: !directory, loading: reading });
-      for (const [id, item] of mounted)
+      for (const [id, item] of mounted2)
         if (!rows.some((row) => row.id === id)) {
+          if (item.element.contains(document.activeElement)) board.node.focus();
           item.dispose();
-          mounted.delete(id);
+          mounted2.delete(id);
         }
       rows.forEach((row, index) => {
-        let item = mounted.get(row.id);
+        let item = mounted2.get(row.id);
         if (!item) {
           item = mountRow(row.id);
-          mounted.set(row.id, item);
+          mounted2.set(row.id, item);
         }
         if (content.children[index] !== item.element)
           content.insertBefore(item.element, content.children[index] ?? null);
@@ -3229,7 +4597,7 @@ ${GUEST_UI_LOOK_CSS}`;
       });
     }
     function queueRead() {
-      if (disposed || !directory) return;
+      if (disposed2 || !directory) return;
       if (reading) {
         queued = true;
         return;
@@ -3241,10 +4609,10 @@ ${GUEST_UI_LOOK_CSS}`;
       }, 0);
     }
     async function read() {
-      if (!directory || disposed) return;
+      if (!directory || disposed2) return;
       const generation = epoch;
       const capturedDirectory = directory;
-      const valid = () => !disposed && epoch === generation;
+      const valid = () => !disposed2 && epoch === generation;
       reading = true;
       error = "";
       ready2 = false;
@@ -3254,8 +4622,10 @@ ${GUEST_UI_LOOK_CSS}`;
         const next = await client.list(capturedDirectory);
         if (!valid()) return;
         const active2 = new Set(next.changes.map((item) => item.id));
+        const previousListing = listing;
         listing = next;
-        if (scope && (scope.directory !== next.directory || scope.root !== next.root || scope.planning !== next.planning)) {
+        if (previousListing === null || previousListing && (previousListing.directory !== next.directory || previousListing.root !== next.root || previousListing.planning !== next.planning)) {
+          empty.hidden = true;
           scope = null;
           rows = [];
           selected = [];
@@ -3271,10 +4641,11 @@ ${GUEST_UI_LOOK_CSS}`;
         }
         if (!offSessions) {
           const off = await host2.onSessions(project.id, (value) => {
-            if (!valid()) return;
+            if (!valid() || value.projectId !== project?.id) return;
             snapshot = value;
+            snapshotVersion++;
             if (scope) {
-              const names3 = inferredTracking(
+              const names3 = trackedChanges(
                 scope,
                 snapshot,
                 new Set((listing?.changes ?? []).map((item) => item.id))
@@ -3286,6 +4657,7 @@ ${GUEST_UI_LOOK_CSS}`;
                 reportMetadata();
               } else if (waitingCoverage || names3.join("\0") !== selected.join("\0")) {
                 waitingCoverage = false;
+                rows = rows.filter((row) => names3.includes(row.id));
                 queueRead();
               }
             }
@@ -3298,9 +4670,10 @@ ${GUEST_UI_LOOK_CSS}`;
           offSessions = off;
         }
         if (!snapshot || waitingCoverage || metadataFailed()) {
+          const version = snapshotVersion;
           const value = await host2.listSessions(project.id);
           if (!valid()) return;
-          snapshot = value;
+          if (version === snapshotVersion) snapshot = value;
         }
         const identity = {
           directory: next.directory,
@@ -3315,35 +4688,66 @@ ${GUEST_UI_LOOK_CSS}`;
           selected = [];
         }
         const captured = scope;
-        const names2 = inferredTracking(captured, snapshot, active2);
+        const names2 = trackedChanges(captured, snapshot, active2);
         waitingCoverage = names2 === null;
         if (names2 === null) {
           reportMetadata();
           return;
         }
-        selected = names2.filter((name) => active2.has(name));
+        selected = names2;
         rows = rows.filter((row) => selected.includes(row.id));
-        const restored = await cache.restore(captured, device);
+        const restored = await cache.restore(captured, device2);
         if (!current(captured, generation)) return;
-        const latest = inferredTracking(captured, snapshot, active2);
-        if (latest === null || latest.join("\0") !== names2.join("\0")) {
+        const matches = () => trackedChanges(captured, snapshot, active2)?.join("\0") === names2.join("\0");
+        if (!matches()) {
           queued = true;
           return;
         }
-        if (!rows.length && restored) {
-          rows = restored.filter((row) => selected.includes(row.id)).map((row) => ({ ...row, live: false }));
-          render();
+        const entries = next.changes.filter(({ id }) => selected.includes(id));
+        if (entries.length) {
+          const [summaries, profile] = await Promise.allSettled([
+            client.summaries(captured, entries, { selected: true }),
+            client.skills(captured)
+          ]);
+          if (!current(captured, generation)) return;
+          if (!matches()) {
+            queued = true;
+            return;
+          }
+          if (summaries.status === "rejected") {
+            const failure = summaries.reason;
+            const scopeLost = failure instanceof ServiceRequestError && ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
+            if (!rows.length && restored && !scopeLost)
+              rows = restored.filter((row) => names2.includes(row.id)).map((row) => ({ ...row, live: false, unavailable: true }));
+            throw failure;
+          }
+          skills = profile.status === "fulfilled" ? profile.value : null;
+          if (!skills)
+            void notify(
+              "error",
+              "Work Status could not read workflow skills. Use Refresh to try again."
+            );
+          rows = summaries.value.map((item) => {
+            const entry = entries.find(({ id }) => id === item.id);
+            if ("summary" in item)
+              return {
+                ...entry,
+                change: deriveChange(item.summary),
+                live: true,
+                unavailable: !skills
+              };
+            const previous = rows.find(({ id }) => id === item.id);
+            return { ...entry, change: previous?.change, live: false, unavailable: true };
+          });
+        } else {
+          rows = [];
         }
-        rows = selected.map((id) => ({
-          ...next.changes.find((entry) => entry.id === id),
-          live: true
-        }));
         ready2 = true;
         error = "";
         cache.set(
           captured,
           rows.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })),
-          device
+          device2
         );
       } catch (caught) {
         if (valid()) {
@@ -3376,9 +4780,10 @@ ${GUEST_UI_LOOK_CSS}`;
       directory = nextDirectory;
       sessionId = nextSession;
       scope = null;
-      listing = null;
+      listing = void 0;
       project = null;
       snapshot = null;
+      skills = null;
       offSessions?.();
       offSessions = void 0;
       rows = [];
@@ -3387,13 +4792,16 @@ ${GUEST_UI_LOOK_CSS}`;
       waitingCoverage = false;
       error = "";
       turnStarted = false;
+      empty.hidden = true;
       render();
       void readTooltips();
       queueRead();
     }
     const offReady = host2.onReady((value) => {
-      device = value.features?.deviceStorage === true;
+      device2 = value.features?.deviceStorage === true;
+      sessionLinks = value.features?.sessionLinks === true;
       context(value.directory, value.session?.id ?? null);
+      render();
     });
     const offDirectory = host2.onDirectory((value) => context(value, sessionId));
     const offSession = host2.onSession((value) => context(directory, value?.id ?? null));
@@ -3406,9 +4814,11 @@ ${GUEST_UI_LOOK_CSS}`;
     const offEvents = host2.onServiceEvent((event) => {
       if (event.topic === "settings-changed") void readTooltips();
     });
+    const reconcileLayout = () => mounted2.forEach((item) => item.reconcileLayout());
+    window.addEventListener("resize", reconcileLayout);
     render();
     return () => {
-      disposed = true;
+      disposed2 = true;
       epoch++;
       clearTimeout(scheduled);
       offReady();
@@ -3417,10 +4827,178 @@ ${GUEST_UI_LOOK_CSS}`;
       offLifecycle();
       offEvents();
       offSessions?.();
+      menus.dispose();
+      window.removeEventListener("resize", reconcileLayout);
       create.handle.dispose();
       board.handle.dispose();
       refresh.handle.dispose();
-      mounted.forEach((item) => item.dispose());
+      mounted2.forEach((item) => item.dispose());
+    };
+  }
+
+  // src/panel/action-menu-content.ts
+  function decodeContent(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new Error("Invalid action menu.");
+    const { ownerId, label, items } = value;
+    if (typeof label !== "string" || !label.trim() || label.length > 160 || !Array.isArray(items) || !items.length || items.length > 32)
+      throw new Error("Invalid action menu.");
+    const ids = /* @__PURE__ */ new Set();
+    const rows = items.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item))
+        throw new Error("Invalid action menu item.");
+      const row = item;
+      if (row.separator === true && Object.keys(row).length === 1) return { separator: true };
+      const id = decodeActionMenuId(row.id);
+      if (ids.has(id) || typeof row.label !== "string" || !row.label.trim() || row.label.length > 160 || row.disabled !== void 0 && typeof row.disabled !== "boolean")
+        throw new Error("Invalid action menu item.");
+      ids.add(id);
+      return { id, label: row.label, disabled: row.disabled === true };
+    });
+    return { ownerId: decodeActionMenuId(ownerId), label, items: rows };
+  }
+  function mountActionMenuContent(root2, host2, popover) {
+    const resize = new ResizeObserver(() => {
+      void host2.setHeight(Math.ceil(root2.getBoundingClientRect().height)).catch(() => {
+      });
+    });
+    resize.observe(root2);
+    let content;
+    let openingId;
+    try {
+      content = decodeContent(popover?.data);
+      openingId = decodeActionMenuId(popover?.id);
+    } catch {
+      root2.textContent = "This action menu is unavailable.";
+      root2.setAttribute("role", "alert");
+      return () => resize.disconnect();
+    }
+    const client = createClient(host2);
+    const menu = document.createElement("div");
+    menu.className = "action-menu-list";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", content.label);
+    menu.tabIndex = -1;
+    root2.append(menu);
+    const items = content.items.filter((row) => "id" in row);
+    const buttons = /* @__PURE__ */ new Map();
+    const handles = [];
+    let attempted = false;
+    let selected = null;
+    function focusItem(id) {
+      selected = id;
+      for (const [key, button2] of buttons) button2.tabIndex = key === id ? 0 : -1;
+      (id === null ? menu : buttons.get(id))?.focus();
+    }
+    function select(itemId) {
+      if (attempted) return;
+      attempted = true;
+      for (const handle of handles) handle.update({ disabled: true });
+      menu.focus({ preventScroll: true });
+      void client.selectActionMenu({ ownerId: content.ownerId, openingId, itemId }).catch(() => {
+        const message = "Could not confirm delivery of the menu selection.";
+        void host2.toast({ kind: "error", message }).catch(() => {
+          const alert = document.createElement("p");
+          alert.setAttribute("role", "alert");
+          alert.textContent = message;
+          root2.append(alert);
+        });
+      });
+    }
+    for (const row of content.items) {
+      if ("separator" in row) {
+        const separator = document.createElement("div");
+        separator.setAttribute("role", "separator");
+        menu.append(separator);
+        continue;
+      }
+      const handle = mountButton(menu, {
+        label: row.label,
+        variant: "ghost",
+        disabled: row.disabled,
+        onClick: () => select(row.id)
+      });
+      const button2 = menu.lastElementChild;
+      button2.setAttribute("role", "menuitem");
+      handles.push(handle);
+      buttons.set(row.id, button2);
+    }
+    const navigate = (event) => {
+      if (event.target === menu && (event.key === "Enter" || event.key === " ") && selected !== null && !attempted) {
+        event.preventDefault();
+        buttons.get(selected)?.click();
+        return;
+      }
+      const key = navigationKey(event, "vertical");
+      if (!key || attempted) return;
+      event.preventDefault();
+      focusItem(moveListSelection(items, selected, key));
+    };
+    menu.addEventListener("keydown", navigate);
+    focusItem(moveListSelection(items, null, "first"));
+    return () => {
+      resize.disconnect();
+      menu.removeEventListener("keydown", navigate);
+      for (const handle of handles) handle.dispose();
+      menu.remove();
+    };
+  }
+
+  // src/panel/device.ts
+  var SHRINK_TOLERANCE = 2;
+  function deviceLayout(device2, frame, closed, insetReserved = false) {
+    const keyboard = Math.max(0, device2?.keyboard ?? 0);
+    const sameWidth = (size) => size?.width === frame.width ? size : null;
+    const tallest = sameWidth(closed.tallest);
+    if (keyboard === 0) {
+      return {
+        insetBottom: insetReserved ? 0 : Math.max(0, device2?.insets.bottom ?? 0),
+        keyboard: 0,
+        closed: {
+          tallest: tallest && tallest.height > frame.height ? tallest : frame,
+          latest: frame
+        }
+      };
+    }
+    const latest = sameWidth(closed.latest) ?? tallest;
+    const unexplained = tallest && latest ? tallest.height - latest.height : 0;
+    const reference = unexplained >= keyboard - SHRINK_TOLERANCE ? tallest : latest;
+    const shrunk = reference ? Math.max(0, reference.height - frame.height) : 0;
+    return {
+      insetBottom: 0,
+      keyboard: Math.max(0, keyboard - shrunk),
+      closed: { tallest: reference, latest: reference }
+    };
+  }
+  function mountDevice() {
+    let device2;
+    let insetReserved = false;
+    const android = /\bAndroid\b/i.test(navigator.userAgent);
+    let layout = {
+      insetBottom: 0,
+      keyboard: 0,
+      closed: { tallest: null, latest: null }
+    };
+    function apply() {
+      layout = deviceLayout(
+        device2,
+        { width: window.innerWidth, height: window.innerHeight },
+        layout.closed,
+        insetReserved
+      );
+      document.documentElement.style.setProperty("--oc-keyboard", `${layout.keyboard}px`);
+      document.documentElement.style.setProperty("--oc-inset-bottom", `${layout.insetBottom}px`);
+    }
+    window.addEventListener("resize", apply);
+    return {
+      update(next, surface) {
+        device2 = next;
+        insetReserved = android && surface === "panel" && (next?.formFactor === "phone" || next?.formFactor === "tablet");
+        apply();
+      },
+      dispose() {
+        window.removeEventListener("resize", apply);
+      }
     };
   }
 
@@ -3428,26 +5006,45 @@ ${GUEST_UI_LOOK_CSS}`;
   var root = document.querySelector("#root");
   if (!root) throw new Error("Status section root is missing");
   var host = connectHost();
+  var device = mountDevice();
+  var mounted = false;
+  var disposed = false;
+  var unmount;
   var offTheme = host.onReady((ready2) => {
     applyHostReady(ready2, document.documentElement);
+    device.update(ready2.device, ready2.surface);
     root.style.visibility = "visible";
+    if (mounted) return;
+    mounted = true;
+    if (ready2.surface === "popover") {
+      unmount = mountActionMenuContent(root, host, ready2.popover);
+    } else if (ready2.surface === "status") {
+      queueMicrotask(() => {
+        if (disposed) return;
+        const dispose = mountStatusController(host, root);
+        let height = -1;
+        const resize = new ResizeObserver(() => {
+          const next = Math.ceil(root.getBoundingClientRect().height);
+          if (next === height) return;
+          height = next;
+          void host.setHeight(next).catch(() => {
+          });
+        });
+        resize.observe(root);
+        unmount = () => {
+          resize.disconnect();
+          dispose();
+        };
+      });
+    }
   });
-  var dispose = mountStatusController(host, root);
-  var height = -1;
-  var resize = new ResizeObserver(() => {
-    const next = Math.ceil(root.getBoundingClientRect().height);
-    if (next === height) return;
-    height = next;
-    void host.setHeight(next).catch(() => {
-    });
-  });
-  resize.observe(root);
   window.addEventListener(
     "pagehide",
     () => {
-      resize.disconnect();
+      disposed = true;
       offTheme();
-      dispose();
+      device.dispose();
+      unmount?.();
       host.dispose();
     },
     { once: true }

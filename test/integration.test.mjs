@@ -129,7 +129,7 @@ for (const shared of [false, true])
           connection: { connected: true, account: "" },
           settings: {},
           item: null,
-          features: { deviceStorage: true },
+          features: { deviceStorage: true, popovers: true },
           theme: {
             mode: "dark",
             tokens: {
@@ -147,8 +147,11 @@ for (const shared of [false, true])
        window.__requests = [];
        window.__completed = [];
        window.__hostRequests = [];
-       const storage = new Map();
-       const guests = new Set();
+        const storage = new Map();
+         const guests = new Set();
+         const subscriptions = new Set();
+        let popover = null;
+        const retiredPopovers = new Set();
        window.__serviceEvent = (topic, data) => {
          for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1, type: "service-event", payload: { topic, data } }, "*");
        };
@@ -160,14 +163,21 @@ for (const shared of [false, true])
                sessions: [{ id: ready.session.id, title: ready.session.title, projectId: query.projectId, directory: ready.directory,
                   parentId: null, createdAt: 1, updatedAt: 1, archivedAt: null, worktree: null, activity: "idle", outcome: null, items: window.__items ?? [] }] };
        addEventListener("message", async (event) => {
-        const message = event.data;
-        if (!message || message.channel !== "openchamber.sdk" || message.v !== 1) return;
+         const message = event.data;
+          if (!message || message.channel !== "openchamber.sdk" || message.v !== 1) return;
+           if (!event.source && ["popover-anchor", "popover-close"].includes(message.type) && retiredPopovers.has(message.payload.id)) return;
+           if (!event.source && ["hello", "resize"].includes(message.type) && retiredPopovers.size) return;
+           // A detached status frame's queued unsubscribe can arrive without a reply target.
+           if (!event.source && message.type === "workspace-unsubscribe" && subscriptions.delete(message.payload.subscriptionId)) return;
          const reply = (payload) => event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id, ok: true, payload }, "*");
-         if (message.type === "hello") {
+          if (message.type === "hello") {
            guests.add(event.source);
            const frame = [...document.querySelectorAll("iframe")].find(frame => frame.contentWindow === event.source);
-           event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload: {
-             ...ready, surface: frame?.title === "OpenSpec integration status" ? "status" : "panel"
+            event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload: {
+              ...ready,
+              ...(frame === popover?.frame
+                ? { surface: "popover", popover: popover.content }
+                : { surface: frame?.title === "OpenSpec integration status" ? "status" : "panel" })
            } }, "*"); return;
          }
          if (message.type !== "service-request") window.__hostRequests.push({ type: message.type, payload: message.payload });
@@ -181,14 +191,44 @@ for (const shared of [false, true])
            return;
          }
          if (message.type === "workspace-read") { reply(workspace(message.payload)); return; }
-         if (message.type === "workspace-subscribe") {
+          if (message.type === "workspace-subscribe") {
+            subscriptions.add(message.payload.subscriptionId);
            reply();
            event.source.postMessage({ channel: "openchamber.sdk", v: 1, type: "workspace", payload: {
              subscriptionId: message.payload.subscriptionId, snapshot: workspace(message.payload.query)
            } }, "*");
            return;
          }
-         if (message.type === "workspace-unsubscribe") { reply(); return; }
+           if (message.type === "workspace-unsubscribe") {
+             subscriptions.delete(message.payload.subscriptionId);
+             reply(); return;
+           }
+          if (message.type === "popover-open") {
+            const frame = document.createElement("iframe");
+            frame.title = "OpenSpec integration menu";
+            frame.src = "/panel/index.html";
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.style.cssText = "position:fixed;inset:0 0 auto auto;height:220px";
+            frame.style.width = message.payload.width + "px";
+            const { id, data } = message.payload;
+            popover = { frame, owner: event.source, content: { id, data } };
+            document.body.append(frame);
+            reply(); return;
+          }
+          if (message.type === "popover-close") {
+            reply();
+            if (popover && popover.content.id === message.payload.id) {
+              const { frame, owner, content } = popover;
+              popover = null;
+              retiredPopovers.add(content.id);
+              guests.delete(frame.contentWindow);
+              frame.remove();
+              owner.postMessage({ channel: "openchamber.sdk", v: 1, type: "popover-closed",
+                payload: { id: content.id, reason: message.payload.reason ?? "closed" } }, "*");
+            }
+            return;
+          }
+          if (message.type === "popover-anchor") { reply(); return; }
          if (message.type === "resize") {
            const frame = [...document.querySelectorAll("iframe")].find(frame => frame.contentWindow === event.source);
            if (frame) frame.style.height = Math.max(24, Math.min(480, message.payload.height)) + "px";
@@ -498,7 +538,8 @@ for (const shared of [false, true])
           ),
         );
         await completedCard.getByRole("button", { name: "More", exact: true }).click();
-        await panelFrame
+        await page
+          .frameLocator('iframe[title="OpenSpec integration menu"]')
           .getByRole("menuitem", { name: "Verify in current chat", exact: true })
           .click();
         await page.waitForFunction(() =>
@@ -764,8 +805,21 @@ for (const shared of [false, true])
             const beforeSection = await page.evaluate(() => window.__requests.length);
             await page.evaluate(
               ({ change, directory, root, planning }) => {
+                let hash = 0xcbf29ce484222325n;
+                const identity = JSON.stringify([
+                  "openspec-board",
+                  directory,
+                  root,
+                  planning,
+                  change,
+                ]);
+                for (const byte of new TextEncoder().encode(identity))
+                  hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
                 window.__items = [
-                  { id: change, data: { directory, root, planning, change, collection: "active" } },
+                  {
+                    id: `change:v1:${hash.toString(16).padStart(16, "0")}`,
+                    data: { directory, root, planning, change, collection: "active" },
+                  },
                 ];
                 const frame = document.createElement("iframe");
                 frame.src = "/panel/status.html";
@@ -786,24 +840,24 @@ for (const shared of [false, true])
               ),
             );
             const section = page.frameLocator('iframe[title="OpenSpec integration status"]');
-            await section.locator(`article[data-change="${change}"]`).waitFor();
+            await section.getByRole("progressbar", { name: "1 of 1 tasks complete" }).waitFor();
             const sectionReads = await page.evaluate(
               (start) => window.__requests.slice(start).map(({ path }) => path),
               beforeSection,
             );
             assert.equal(sectionReads.includes("/tasks"), false);
-            assert.equal(sectionReads.includes("/summaries"), false);
+            assert.equal(sectionReads.filter((path) => path === "/summaries").length, 1);
             assert.equal(sectionReads.includes("/section/summary"), false);
             assert.equal(sectionReads.filter((path) => path === "/changes").length, 1);
-            await section.getByText("1 of 1 tasks complete", { exact: true }).waitFor();
-            await section.getByRole("button", { name: "Open", exact: true }).click();
+            await section.getByRole("button", { name: change, exact: true }).click();
             await panelFrame.getByRole("button", { name: "Delete change", exact: true }).waitFor();
             await section.getByRole("button", { name: "New change", exact: true }).click();
             await panelFrame.getByLabel("Change name", { exact: true }).waitFor();
             await panelFrame.getByRole("button", { name: "Cancel", exact: true }).click();
-            await page
-              .locator('iframe[title="OpenSpec integration status"]')
-              .evaluate((frame) => frame.remove());
+            await page.locator('iframe[title="OpenSpec integration status"]').evaluate((frame) => {
+              guests.delete(frame.contentWindow);
+              frame.remove();
+            });
           },
         );
         assert.equal(await page.locator('iframe[title="OpenSpec integration status"]').count(), 0);

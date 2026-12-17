@@ -7935,6 +7935,7 @@ var workflowSkills = [
 ];
 var configSkills = ["openspec-create-config", "openspec-update-config"];
 var discoveredSkills = [...workflowSkills, ...configSkills];
+var actionMenuSelectionTopic = "action-menu-selection";
 var coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"];
 var allWorkflows = [
   "propose",
@@ -8058,6 +8059,20 @@ function decodeBoardScope(value) {
 }
 function decodeRequestId(value) {
   return boundedString(value, 512);
+}
+function decodeActionMenuId(value) {
+  const id = boundedString(value, 80);
+  if (/[^a-zA-Z0-9_-]/.test(id)) throw new Error("Invalid action menu identity.");
+  return id;
+}
+function decodeActionMenuSelection(value) {
+  const item = record(value);
+  if (Object.keys(item).length !== 3) throw new Error("Invalid action menu selection.");
+  return {
+    ownerId: decodeActionMenuId(item.ownerId),
+    openingId: decodeActionMenuId(item.openingId),
+    itemId: decodeActionMenuId(item.itemId)
+  };
 }
 function decodeBoardAction(value) {
   const item = record(value);
@@ -8726,7 +8741,36 @@ function createOpenSpecAdapter(run = runOpenSpec, remove = import_promises2.rm, 
       }
     };
   }
-  async function summaries(directory, expectedRoot, expectedPlanning) {
+  async function summaries(directory, expectedRoot, expectedPlanning, changeIds) {
+    if (changeIds !== void 0) {
+      if (!Array.isArray(changeIds) || changeIds.length > 1e4 || changeIds.some((id) => typeof id !== "string" || !isChangeName(id) || id === "archive") || new Set(changeIds).size !== changeIds.length)
+        return failure(serviceError("BAD_CHANGE", "Invalid change selection."));
+      const current2 = await planningScope(expectedRoot, expectedPlanning);
+      const changes3 = [];
+      if (!changeIds.length) {
+        const verified = await context(directory, expectedRoot, current2.planning);
+        if ("code" in verified) return failure(verified);
+      }
+      for (const id of changeIds) {
+        try {
+          await validateMetadata(current2, id);
+          const state = await changeState(directory, id, current2);
+          const summary = "code" in state ? failure(state) : await summaryFor(state, id);
+          if (!summary.ok) {
+            if (["ROOT_CHANGED", "NO_OPENSPEC_ROOT"].includes(summary.error.code)) return summary;
+            changes3.push({
+              id,
+              error: { code: summary.error.code, message: summary.error.message }
+            });
+          } else changes3.push({ id, summary: summary.value });
+        } catch (caught) {
+          const error = caught instanceof ServiceFault ? caught : serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec change data.", 502);
+          changes3.push({ id, error: { code: error.code, message: error.message } });
+        }
+      }
+      await planningScope(expectedRoot, current2.planning);
+      return { ok: true, value: { root: expectedRoot, planning: current2.planning, changes: changes3 } };
+    }
     const current = await planningScope(expectedRoot, expectedPlanning);
     const parent = (0, import_node_path2.join)(current.planningRoot, "changes");
     if ((await (0, import_promises2.lstat)(parent)).isSymbolicLink())
@@ -9594,6 +9638,50 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
     try {
       const path = new URL(request.url, "http://localhost").pathname;
       const deadline = Date.now() + (options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+      const withinDeadline = (work2, failure2) => {
+        let timer;
+        return Promise.race([
+          work2,
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(failure2()), Math.max(0, deadline - Date.now()));
+          })
+        ]).finally(() => clearTimeout(timer));
+      };
+      const validated = (decode, value) => {
+        try {
+          return decode(value);
+        } catch {
+          throw serviceError("BAD_REQUEST", "Request fields are invalid.");
+        }
+      };
+      const notificationFailure = (code) => serviceError(
+        code,
+        "The service could not deliver the notification. Do not retry automatically.",
+        502
+      );
+      const notify = async (topic, data, code) => {
+        try {
+          if (!options.notify) throw new Error("Host callback is unavailable.");
+          await options.notify(topic, data);
+        } catch {
+          throw notificationFailure(code);
+        }
+      };
+      const body = await withinDeadline(requestBody(request), () => {
+        request.destroy();
+        return serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
+      });
+      if (path === "/action-menu/select") {
+        const selection = validated(decodeActionMenuSelection, body);
+        await withinDeadline(
+          notify(actionMenuSelectionTopic, selection, "NOTIFICATION_FAILED"),
+          () => notificationFailure("NOTIFICATION_FAILED")
+        );
+        return send(response, 200, { notified: true });
+      }
+      const directory = requiredString(body, "directory");
+      if (!(0, import_node_path3.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
+        throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
       const beforeMutation = () => {
         if (Date.now() >= deadline)
           throw serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504);
@@ -9615,22 +9703,6 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         beforeMutation,
         metadataWrites
       );
-      let bodyTimer;
-      const body = await Promise.race([
-        requestBody(request),
-        new Promise((_, reject) => {
-          bodyTimer = setTimeout(
-            () => {
-              request.destroy();
-              reject(serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504));
-            },
-            Math.max(0, deadline - Date.now())
-          );
-        })
-      ]).finally(() => clearTimeout(bodyTimer));
-      const directory = requiredString(body, "directory");
-      if (!(0, import_node_path3.isAbsolute)(directory) || directory.length > 4096 || directory.includes("\0"))
-        throw serviceError("BAD_DIRECTORY", "Directory must be an absolute bounded path.");
       const expectedRoot = body.expectedRoot === void 0 ? void 0 : requiredString(body, "expectedRoot");
       const expectedPlanning = body.expectedPlanning === void 0 ? void 0 : requiredString(body, "expectedPlanning");
       if (expectedPlanning && (expectedPlanning.length > 4096 || expectedPlanning.includes("\0")))
@@ -9638,25 +9710,6 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
       const root = () => requiredString(body, "expectedRoot");
       const change = () => requiredString(body, "change");
       const planning = () => requiredString(body, "expectedPlanning");
-      const validated = (decode, value) => {
-        try {
-          return decode(value);
-        } catch {
-          throw serviceError("BAD_REQUEST", "Request fields are invalid.");
-        }
-      };
-      const notify = async (topic, data, code) => {
-        try {
-          if (!options.notify) throw new Error("Host callback is unavailable.");
-          await options.notify(topic, data);
-        } catch {
-          throw serviceError(
-            code,
-            "The service could not deliver the notification. Do not retry automatically.",
-            502
-          );
-        }
-      };
       const settingsNotify = async () => {
         const notification = validated(decodeSettingsNotification, body);
         await notify("settings-changed", notification, "NOTIFICATION_FAILED");
@@ -9737,7 +9790,12 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         root(),
         expectedPlanning
       ) : path === "/setup" ? adapter.setup(directory, expectedRoot, expectedPlanning) : path === "/settings/telemetry" ? adapter.telemetry(directory, body.enabled) : path === "/settings/version" ? adapter.settingsVersion(directory) : void 0);
-      const work = extraWork ?? (path === "/changes" ? adapter.changes(directory, expectedRoot, expectedPlanning) : path === "/summaries" ? adapter.summaries(directory, requiredString(body, "expectedRoot"), expectedPlanning) : path === "/tasks" ? adapter.tasks(
+      const work = extraWork ?? (path === "/changes" ? adapter.changes(directory, expectedRoot, expectedPlanning) : path === "/summaries" ? adapter.summaries(
+        directory,
+        requiredString(body, "expectedRoot"),
+        expectedPlanning,
+        body.changeIds
+      ) : path === "/tasks" ? adapter.tasks(
         directory,
         requiredString(body, "change"),
         requiredString(body, "expectedRoot"),
@@ -9769,16 +9827,10 @@ function createOpenSpecService(token2, runner = runOpenSpec, options = {}) {
         ok: false,
         error: serviceError("NOT_FOUND", "Route not found.", 404)
       }));
-      let timer;
-      const result = await Promise.race([
+      const result = await withinDeadline(
         work,
-        new Promise((_, reject) => {
-          timer = setTimeout(
-            () => reject(serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)),
-            Math.max(0, deadline - Date.now())
-          );
-        })
-      ]).finally(() => clearTimeout(timer));
+        () => serviceError("CLI_TIMEOUT", "OpenSpec request timed out.", 504)
+      );
       if (result.ok) send(response, 200, result.value, mutationDispatched);
       else {
         const issue = mutationDispatched && !isUnsupportedPreSpawn(result.error) ? serviceError(result.error.code, result.error.message, result.error.status, "unknown") : result.error;
@@ -9936,7 +9988,11 @@ var createServiceHost = ({ env }) => {
     emit: (topic, data) => call("panels.emit", { topic, data }),
     readSettings: () => call("settings.read", {}).then(({ settings }) => settings),
     needsConfiguration: (message) => call("status.set", { needsConfiguration: message }),
-    setMark: (target, mark) => call("marks.set", { target, mark })
+    setMark: (target, mark) => call("marks.set", { target, mark }),
+    providerAccounts: {
+      list: () => call("providerAccounts.list", {}).then(({ providers }) => providers),
+      activate: (input) => call("providerAccounts.activate", input)
+    }
   };
 };
 

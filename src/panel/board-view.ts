@@ -1,5 +1,6 @@
-import { mountButton, mountMenu, mountProgress, mountSearchField } from "@openchamber/sdk/ui";
-import type { DerivedChange } from "../model.js";
+import { mountButton, mountProgress, mountSearchField } from "@openchamber/sdk/ui";
+import type { HostDevice } from "@openchamber/sdk";
+import { changeProgress, type DerivedChange } from "../model.js";
 import { stages, type Workflow } from "./workflow.js";
 import { mountPrimaryAction } from "./primary-action.js";
 import { mountHelpButton } from "./help-button.js";
@@ -13,6 +14,8 @@ import type { PrimaryIntent } from "./primary-action.js";
 import { mountActivity, type Activity } from "./activity.js";
 import { mountAlert, mountIconButton, mountRefreshTime } from "./presentation.js";
 import { mountLabelFilter, type LabelFilter } from "./label-filter.js";
+import { mountActionMenu, type ActionMenus } from "./action-menus.js";
+import type { ActionMenuRow } from "./action-menu-content.js";
 
 export type BoardCard = {
   change: DerivedChange;
@@ -23,9 +26,13 @@ export type BoardCard = {
   archived?: boolean;
   activity?: Activity | null;
   openSession?: (id: string) => void;
+  track?: () => void;
+  untrack?: () => void;
   action: (intent: PrimaryIntent) => void;
 };
 export type BoardState = {
+  actionContext: string;
+  formFactor: HostDevice["formFactor"] | null;
   presentation: "board" | "list" | "compact";
   directory: string | null;
   canCreate: boolean;
@@ -51,6 +58,7 @@ export type BoardState = {
 
 export function mountBoardView(
   root: HTMLElement,
+  menus: ActionMenus,
   callbacks: {
     create: () => void;
     archive: () => void;
@@ -187,21 +195,31 @@ export function mountBoardView(
   const overflowRoot = document.createElement("span");
   overflowRoot.className = "toolbar-overflow";
   let presentation: BoardState["presentation"] = "board";
-  const overflow = mountMenu(overflowRoot, {
-    label: "",
-    variant: "outline",
-    items: [],
-    onSelect: (id) => {
-      if (!overflowButton.getClientRects().length) return;
-      if (id === "board" || id === "list" || id === "compact") callbacks.presentation(id);
-      else if (id === "collapse" || id === "expand")
-        callbacks.collapse?.(undefined, id === "collapse");
-    },
-  });
-  addButtonIcon(overflowRoot, "more");
-  const overflowButton = overflowRoot.querySelector("button")!;
-  overflowButton.setAttribute("aria-label", "View and section options");
-  tooltip(overflowButton, "View and section options");
+  const overflowLabel = "View and section options";
+  const overflowItems: ActionMenuRow[] = [
+    { id: "board", label: "Card view" },
+    { id: "compact", label: "Compact view" },
+    { id: "list", label: "List view" },
+    { separator: true },
+    { id: "collapse", label: "Collapse all" },
+    { id: "expand", label: "Expand all" },
+  ];
+  const overflow = mountActionMenu(
+    overflowRoot,
+    menus,
+    () => ({
+      label: overflowLabel,
+      identity: JSON.stringify([actionContext, presentation]),
+      items: overflowItems,
+      select: (id) => {
+        if (id === "board" || id === "list" || id === "compact") callbacks.presentation(id);
+        else if (id === "collapse" || id === "expand")
+          callbacks.collapse?.(undefined, id === "collapse");
+      },
+    }),
+    () => addButtonIcon(overflowRoot, "more"),
+    { label: "", name: overflowLabel, variant: "outline", size: "default" },
+  );
   toolbar.append(searchRoot, labelFilterRoot, presentations, headingActions, overflowRoot);
   const notices = document.createElement("div");
   const setupNotice = mountAlert(notices);
@@ -258,19 +276,11 @@ export function mountBoardView(
     }
   >();
   function paintProgress(entry: typeof cards extends Map<string, infer Entry> ? Entry : never) {
-    const change = entry.current.change;
-    const artifacts =
-      change.totalArtifacts > 0 &&
-      (change.completedArtifacts < change.totalArtifacts || !change.totalTasks);
-    const total = artifacts ? change.totalArtifacts : change.totalTasks;
-    const completed = artifacts ? change.completedArtifacts : change.completedTasks;
-    const label = total
-      ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete`
-      : undefined;
-    entry.progressRoot.hidden = !total;
+    const { artifacts, value, label } = changeProgress(entry.current.change);
+    entry.progressRoot.hidden = !label;
     entry.progressRoot.dataset.phase = artifacts ? "artifacts" : "tasks";
     entry.progress.update({
-      value: total ? Math.round((100 * completed) / total) : 0,
+      value,
       tone: artifacts ? "primary" : undefined,
       label: presentation === "board" ? label : undefined,
     });
@@ -281,15 +291,17 @@ export function mountBoardView(
   }
   let focusedControl: HTMLElement | null = null;
   const rememberFocus = (event: FocusEvent) => {
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    // The SDK can remove its focused popup before the board receives a resize.
-    focusedControl = target && overflowRoot.contains(target) ? overflowButton : target;
+    if (event.target instanceof HTMLElement)
+      focusedControl = overflowRoot.contains(event.target) ? overflowRoot : event.target;
   };
   const forgetFocus = (event: FocusEvent) => {
-    if (
-      event.relatedTarget ||
-      (event.target instanceof HTMLElement && event.target.getClientRects().length)
-    )
+    // The dropdown can disappear before the resize listener runs; its stable root supplies the
+    // focus origin when the wide toolbar replaces it.
+    const control =
+      event.target instanceof Node && overflowRoot.contains(event.target)
+        ? overflowRoot
+        : event.target;
+    if (event.relatedTarget || (control instanceof HTMLElement && control.getClientRects().length))
       focusedControl = null;
   };
   const restoreVisibleFocus = (candidate = focusedControl) => {
@@ -300,7 +312,7 @@ export function mountBoardView(
     )
       return;
     if (toolbar.contains(candidate)) {
-      if (overflowButton.getClientRects().length) overflowButton.focus();
+      if (overflow.trigger.getClientRects().length) overflow.trigger.focus();
       else presentationControls.find(({ value }) => value === presentation)?.button.focus();
     } else
       candidate.closest(".change-card")?.querySelector<HTMLButtonElement>(".card-main")?.focus();
@@ -314,9 +326,11 @@ export function mountBoardView(
       value: searchValue,
       placeholder: innerWidth <= 640 ? "Search" : "Search changes",
     });
-    const menuFocused = overflowButton.getAttribute("aria-expanded") === "true";
-    if (menuFocused && overflowButton.getClientRects().length) overflowButton.focus();
-    else restoreVisibleFocus(menuFocused ? overflowButton : focusedControl);
+    if (overflow.expanded()) {
+      overflow.retire();
+      if (overflow.trigger.getClientRects().length) overflow.trigger.focus({ preventScroll: true });
+      else restoreVisibleFocus(overflow.trigger);
+    } else restoreVisibleFocus();
   };
   main.addEventListener("focusin", rememberFocus);
   main.addEventListener("focusout", forgetFocus);
@@ -341,7 +355,7 @@ export function mountBoardView(
       const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
       const actionRoot = document.createElement("span");
       actionRoot.className = "card-actions";
-      const action = mountPrimaryAction(actionRoot);
+      const action = mountPrimaryAction(actionRoot, menus);
       title.addEventListener("click", () => cards.get(cardKey)?.current.open());
       const status = document.createElement("span");
       status.className = "stale-label";
@@ -351,7 +365,7 @@ export function mountBoardView(
       const activity = mountActivity(
         titleRow,
         (id) => cards.get(cardKey)?.current.openSession?.(id),
-        { passive: !item.archived },
+        { trackSlot: !item.archived },
       );
       titleRow.prepend(titleRow.querySelector(".session-activity")!);
       const identity = document.createElement("div");
@@ -399,7 +413,7 @@ export function mountBoardView(
     }
     entry.node.classList.toggle("archived", !!item.archived);
     entry.node.classList.toggle("has-labels", !!item.change.affectedAreas.length);
-    entry.activity.update(item.archived ? null : (item.activity ?? null));
+    entry.activity.update(item.archived ? null : (item.activity ?? null), item.track);
     const change = item.change;
     entry.title.setAttribute("aria-label", change.id);
     const completion = change.totalTasks
@@ -419,10 +433,13 @@ export function mountBoardView(
     else
       entry.action.update({
         id: change.id,
+        context: actionContext,
+        formFactor,
         stage: change.stage,
         disabled: item.unavailable,
         pending: item.pending,
         action: item.action,
+        untrack: item.untrack,
         available: currentAvailable,
       });
     entry.actionRoot.hidden = !!item.archived;
@@ -444,6 +461,8 @@ export function mountBoardView(
     return entry.node;
   }
   let currentAvailable: ReadonlySet<Workflow> | null = null;
+  let actionContext = "";
+  let formFactor: BoardState["formFactor"] = null;
   return {
     get scrollTop() {
       return body.scrollTop;
@@ -453,22 +472,20 @@ export function mountBoardView(
     },
     setVisible(visible: boolean) {
       if (!visible) labelFilter?.close();
+      if (main.hidden === !visible) return;
       main.hidden = !visible;
+      if (!visible) {
+        overflow.reconcile();
+        for (const entry of cards.values()) entry.action.reconcileLayout();
+      }
     },
     update(state: BoardState) {
+      actionContext = state.actionContext;
+      formFactor = state.formFactor;
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       main.dataset.presentation = state.presentation;
       presentation = state.presentation;
-      overflow.update({
-        items: [
-          { id: "board", label: "Card view" },
-          { id: "compact", label: "Compact view" },
-          { id: "list", label: "List view" },
-          { separator: true },
-          { id: "collapse", label: "Collapse all" },
-          { id: "expand", label: "Expand all" },
-        ],
-      });
+      overflow.update({ formFactor });
       for (const { value, button } of presentationControls)
         button.setAttribute("aria-pressed", String(value === state.presentation));
       projectName.textContent =

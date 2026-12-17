@@ -69,6 +69,12 @@ function hostHtml(status = false) {
     window.__releaseProjectReads = () => { holdProjectReads = false; pendingProjectReads.splice(0).forEach(finish=>finish()); };
     let worktrees = [];
     let sessions = JSON.parse(localStorage.getItem("fixture-sessions") || "[]");
+    const workflowLinks = location.search.includes("workflow-links");
+    if (workflowLinks) sessions = [{
+      id: "fixture-session", title: "Current chat", projectId: "origin-project", directory,
+      createdAt: 1, updatedAt: 1, activity: "idle", outcome: null, archivedAt: null,
+      parentId: null, worktree: null, items: [],
+    }];
     let holdWorkspaceReads = false;
     const pendingWorkspaceReads = [];
     window.__holdWorkspaceReads = () => { holdWorkspaceReads = true; };
@@ -133,7 +139,14 @@ function hostHtml(status = false) {
     window.__telemetryFailure = () => { telemetryFailure = true; };
     window.__updateCommand = (command, status = "available") => { updateCommand = command; updateStatus = status; };
     const pendingGeneration = [];
+    let finishMetadata;
     window.__finishedGenerations = 0;
+    window.__holdMetadata = () => { finishMetadata = null; };
+    window.__releaseMetadata = () => {
+      const finish = finishMetadata;
+      finishMetadata = undefined;
+      finish?.();
+    };
     window.__metadataUnknown = () => { metadataUnknown = true; };
     window.__metadataFailure = (code = "BAD_GOAL", outcome) => { metadataFailure = { code, outcome }; };
     window.__generation = (value, error = "") => { generated = value; generationError = error; };
@@ -178,17 +191,99 @@ function hostHtml(status = false) {
     window.__specFailure = () => { specFailure = true; };
     window.__storageFailure = value => { storageFailure = value; };
     window.__storage = (key, value) => { stored[key] = value; localStorage.setItem("extension-storage", JSON.stringify(stored)); };
-    window.__sessions = value => {
-      sessions = value; localStorage.setItem("fixture-sessions", JSON.stringify(value));
+    window.__sessions = (value, { fixtureItems = statusMode } = {}) => {
+      sessions = fixtureItems ? value.map(session => ({
+        ...session,
+        items: session.items.map(item => {
+          if (typeof item === "string") {
+            const data = { directory: session.directory, root: currentRoot, planning: currentPlanning,
+              change: item, collection: "active" };
+            return { id: trackingId(data), data };
+          }
+          return item.id === item.data?.change && !item.url
+            ? { ...item, id: trackingId(item.data) } : item;
+        }),
+      })) : value;
+      localStorage.setItem("fixture-sessions", JSON.stringify(sessions));
       for (const [subscriptionId, source] of subscriptions) source.postMessage({
         channel: "openchamber.sdk", v: 1, type: "workspace",
         payload: { subscriptionId, snapshot: { kind: "sessions", state: "ready", projectId: "origin-project", coverage: [{directory: ready.directory, state: coverageState}], sessions } },
       }, "*");
     };
+    const trackingId = (data, providerId = "openspec-board") => {
+      let hash = 0xcbf29ce484222325n;
+      const identity = JSON.stringify([providerId, data.directory, data.root, data.planning, data.change]);
+      for (const byte of new TextEncoder().encode(identity)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+      return "change:v1:" + hash.toString(16).padStart(16,"0");
+    };
+    let trackingReply = "ok";
+    let holdTracking = false;
+    const pendingTracking = [];
+    window.__trackingHostToasts = [];
+    window.__holdTracking = () => { holdTracking = true; };
+    window.__releaseTracking = () => { holdTracking = false; pendingTracking.splice(0).forEach(finish => finish()); };
+    window.__trackingReply = value => { trackingReply = value; };
     window.__projects = value => { projects = value; };
     window.__worktrees = value => { worktrees = value; };
     const guests = new Set();
     const disposedGuests = new Set();
+    let actionPopover = null;
+    const retiredPopovers = new Set();
+    window.__popoverMessages = [];
+    window.__menuRequests = [];
+    const pendingPopoverOpens = [];
+    const pendingMenuSelections = [];
+    let holdPopoverOpen = false;
+    let holdMenuSelection = false;
+    let popoverOpenFailure = false;
+    let menuSelectionFailure = false;
+    window.__holdPopoverOpen = () => { holdPopoverOpen = true; };
+    window.__releasePopoverOpen = () => { holdPopoverOpen = false; pendingPopoverOpens.splice(0).forEach(finish => finish()); };
+    window.__holdMenuSelection = () => { holdMenuSelection = true; };
+    window.__releaseMenuSelection = () => { holdMenuSelection = false; pendingMenuSelections.splice(0).forEach(finish => finish()); };
+    window.__popoverOpenFailure = () => { popoverOpenFailure = true; };
+    window.__menuSelectionFailure = () => { menuSelectionFailure = true; };
+    window.__popoverClosed = (id, reason = "closed", owner = document.querySelector("#panel").contentWindow) =>
+      owner.postMessage({ channel: "openchamber.sdk", v: 1, type: "popover-closed", payload: { id, reason } }, "*");
+    window.__dismissActionPopover = (reason = "outside", id = actionPopover?.request.id) => {
+      if (actionPopover?.request.id !== id || !actionPopover) return;
+      const { frame, owner } = actionPopover;
+      actionPopover = null;
+      retiredPopovers.add(id);
+      guests.delete(frame.contentWindow);
+      frame.remove();
+      __popoverClosed(id, reason, owner);
+    };
+    window.__mountActionPopover = (request, owner = document.querySelector("#panel").contentWindow) => {
+      __dismissActionPopover("replaced");
+      const frame = document.createElement("iframe");
+      frame.id = "action-popover";
+      frame.title = "Action popover";
+      frame.src = owner === document.querySelector("#status")?.contentWindow
+        ? "/panel/status.html" : "/panel/index.html";
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.style.cssText = "position:fixed;z-index:20;inset:0 0 auto auto;width:240px;height:140px";
+      if (request.data?.kind === "filter" || request.data?.kind === "metadata") {
+        const top = request.anchor.y + request.anchor.height;
+        frame.style.top = top + "px";
+        frame.style.width = "min(100vw, " + request.width + "px)";
+        frame.style.height = request.height + "px";
+        frame.style.maxHeight = "calc(100vh - " + top + "px)";
+      }
+      frame.dataset.placement = ready.device?.formFactor === "phone" ? "sheet" : "anchored";
+      document.body.append(frame);
+      actionPopover = { frame, owner, request };
+    };
+    function readyFor(source) {
+      if (source === actionPopover?.frame.contentWindow) {
+        const { id, data } = actionPopover.request;
+        return { ...ready, surface: "popover", popover: { id, data } };
+      }
+      if (source === document.querySelector("#status")?.contentWindow)
+        return { ...ready, surface: "status" };
+      return { ...ready, surface: source === document.querySelector("#board")?.contentWindow && ready.surface === "status"
+        ? "panel" : ready.surface };
+    }
     window.__subscriptionIds = () => [...subscriptions.keys()];
     window.__disposedUnsubscribes = 0;
     const statusMode = ${status};
@@ -307,7 +402,7 @@ function hostHtml(status = false) {
     window.__holdStart = () => { holdStart = true; };
     window.__releaseStart = () => { holdStart = false; pendingStarts.splice(0).forEach((finish) => finish()); };
     window.__surface = (surface) => { ready.surface = surface;
-      for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload: ready }, "*"); };
+      for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload: readyFor(guest) }, "*"); };
     const pendingCompose = [];
     const pending = [];
     window.__requests = [];
@@ -322,8 +417,8 @@ function hostHtml(status = false) {
     window.__addSameStage = () => { changes.push({ id: "alpha-change", goal: "Another goal", completedTasks: 1, totalTasks: 2 }); };
      window.__theme = (mode) => { ready.theme = ${themes}[mode];
        if (${status}) document.body.style.backgroundColor = ready.theme.tokens.background;
-       for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
-       type: "ready", payload: { ...ready } }, "*"); };
+         for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
+        type: "ready", payload: readyFor(guest) }, "*"); };
     window.__failSummary = () => { failSummary = true; };
     window.__failDocument = () => { failDocument = true; };
     window.__failTasks = () => { failTasks = true; };
@@ -352,7 +447,7 @@ function hostHtml(status = false) {
     window.__longArtifact = () => { longArtifact = true; };
     window.__readiness = (mode) => { readinessCase = mode; };
     window.__proposalStatus = (status) => { artifacts[0].status = status; };
-    window.__draft = () => draft;
+    window.__draft = (text = draft) => (draft = text);
     window.__session = (id) => { ready.session = id ? { id } : null;
       for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
         type: "session", payload: { session: ready.session } }, "*"); };
@@ -374,7 +469,7 @@ function hostHtml(status = false) {
     window.__item = item => { ready.item = item; for (const guest of guests) guest.postMessage({channel:"openchamber.sdk",v:1,type:"item",payload:{item}}, "*"); };
     window.__retainedItem = item => { ready.item = item; };
     const ready = { directory, theme, locale: "en-AU", session: { id: "fixture-session" },
-      surface: statusMode ? "status" : "panel", features: { deviceStorage: true },
+      surface: statusMode ? "status" : "panel", features: { deviceStorage: true, popovers: true, sessionLinks: true },
       connection: { connected: true, account: "" }, settings: {}, item: null };
     window.__features = value => { ready.features = value; __surface(ready.surface); };
     window.__device = (pointer, formFactor = pointer === "coarse" ? "phone" : "desktop", features = ready.features) => {
@@ -394,6 +489,9 @@ function hostHtml(status = false) {
         if (!message || message.channel !== "openchamber.sdk" || message.v !== 1) return;
         const source = event.source;
         if (!source) {
+          // A retired popover can lose its sender before a queued message reaches the host.
+          if (["popover-anchor", "popover-close"].includes(message.type) && retiredPopovers.has(message.payload.id)) return;
+          if (["hello", "resize"].includes(message.type) && retiredPopovers.size) return;
           const owner = message.type === "workspace-unsubscribe" && subscriptions.get(message.payload.subscriptionId);
           if (owner && disposedGuests.has(owner)) {
             subscriptions.delete(message.payload.subscriptionId);
@@ -405,19 +503,45 @@ function hostHtml(status = false) {
         const reply = (payload) => { if (message.type === "service-request") __completed.push(message.payload.path);
           source.postMessage({ channel: "openchamber.sdk", v: 1,
            type: "result", id: message.id, ok: true, payload }, "*"); };
+      if (source === actionPopover?.frame.contentWindow) __popoverMessages.push(message.type);
       if (message.type === "hello") {
         guests.add(source);
         const show = () => source.postMessage({ channel: "openchamber.sdk", v: 1, type: "ready", payload:
-          { ...ready, surface: source === document.querySelector("#board")?.contentWindow ? "panel" : ready.surface } }, "*");
-        if (location.search.includes("hold-ready")) window.__releaseReady = show;
+          readyFor(source) }, "*");
+        if (location.search.includes("hold-ready") && source !== actionPopover?.frame.contentWindow) window.__releaseReady = show;
         else show();
+        return;
+      }
+      if (message.type === "popover-open") {
+        __menuRequests.push({ path: message.type, body: message.payload });
+        if (popoverOpenFailure) {
+          source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id,
+            ok: false, code: "HOST_REJECTED", error: "Cannot open fixture popover" }, "*");
+          return;
+        }
+        __mountActionPopover(message.payload, source);
+        if (holdPopoverOpen) pendingPopoverOpens.push(reply); else reply();
+        return;
+      }
+      if (message.type === "popover-close") {
+        __menuRequests.push({ path: message.type, body: message.payload });
+        reply();
+        __dismissActionPopover(message.payload.reason ?? "closed", message.payload.id);
         return;
       }
       if (message.type === "service-request") {
         const path = message.payload.path;
         const body = JSON.parse(message.payload.body);
-        window.__requests.push({ path, body });
+        (path === "/action-menu/select" ? __menuRequests : __requests).push({ path, body });
         const send = (value, status = 200) => reply({ status, body: JSON.stringify(value && typeof value === "object" ? { planning: currentPlanning, planningRoot: currentRoot, ...value } : value) });
+        if (path === "/action-menu/select") {
+          const finish = () => {
+            if (menuSelectionFailure) { send({ error: { code: "NOTIFICATION_FAILED", message: "Callback unavailable" } }, 502); return; }
+            __serviceEvent("action-menu-selection", body); send({ notified: true });
+          };
+          if (holdMenuSelection) pendingMenuSelections.push(finish); else finish();
+          return;
+        }
         if (path === "/board-request") {
           boardRequest = { ...body, root: body.expectedRoot, planning: body.expectedPlanning };
           __serviceEvent("board-request", boardRequest);
@@ -521,7 +645,10 @@ function hostHtml(status = false) {
             else change.affectedAreas = [...new Set(body.value.map(value => value.trim().toLowerCase()))];
             if (metadataUnknown) { metadataUnknown = false; send({ error: { code: "MUTATION_UNKNOWN", message: "Unknown save", outcome: "unknown" } }, 503); return; }
           }
-          send({ goal: change.goal, affectedAreas: change.affectedAreas || [] }); return;
+          const finish = () => send({ goal: change.goal, affectedAreas: change.affectedAreas || [] });
+          if (path === "/metadata" && finishMetadata === null) finishMetadata = finish;
+          else finish();
+          return;
         }
         if (path === "/setup") {
           if (!noRoot) {send({error:{code:"SETUP_REFUSED",message:"An openspec path already exists."}},409);return;}
@@ -561,8 +688,10 @@ function hostHtml(status = false) {
            }
            if (failNextListing) { failNextListing = false;
              send({ error: { code: "CLI_UNAVAILABLE", message: "Cannot check listing" } }, 503); return; }
+           const launchedTree = workflowLinks && body.directory === startResult.worktree?.directory;
            const finish = () => send({ directory: body.directory, root: body.directory === directory ? currentRoot : body.directory + "/openspec",
-            changes: body.directory === directory ? changes.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })) : [] });
+            ...(launchedTree ? {planning: "fixture-worktree-planning"} : {}),
+            changes: body.directory === directory || launchedTree ? changes.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })) : [] });
           if (holdListing) pending.push(finish); else finish();
         }
         else if (path === "/summaries") {
@@ -575,7 +704,7 @@ function hostHtml(status = false) {
             return;
           }
           const finish = () => {
-            const results = changes.map((item) => {
+            const results = changes.filter(item => body.changeIds === undefined || body.changeIds.includes(item.id)).map((item) => {
               let result;
               respondSummary({ ...body, change: item.id }, (value) => { result = value.error ? { id: item.id, error: value.error } : { id: item.id, summary: value }; });
               return result;
@@ -654,11 +783,47 @@ function hostHtml(status = false) {
       }
       if (message.type === "start-session") {
         window.__requests.push({ path: "start-session", body: message.payload, directory: ready.directory });
-        const finish = () => startError
-          ? source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id,
-              ok: false, code: startError, error: "Launch refused" }, "*")
-          : reply(startResult);
+        const finish = () => {
+          if (startError) {
+            source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result", id: message.id,
+                ok: false, code: startError, error: "Launch refused" }, "*");
+            return;
+          }
+          if (workflowLinks && startResult.sessionId && message.payload.data?.change) {
+            const { id, data, url } = message.payload;
+            __sessions([...sessions, {
+              id: startResult.sessionId, title: message.payload.title, projectId: "origin-project",
+              directory: startResult.directory, createdAt: 2, updatedAt: 2, activity: "running",
+              outcome: null, archivedAt: null, parentId: null, worktree: startResult.worktree ?? null,
+              items: startResult.linked === false ? [] : [{id, data, url}],
+            }]);
+          }
+          reply(startResult);
+        };
         if (holdStart) pendingStarts.push(finish); else finish();
+        return;
+      }
+      if (message.type === "session-link" || message.type === "session-unlink") {
+        const { sessionId, url, id, data, providerId } = message.payload;
+        __requests.push({ path: message.type, body: message.payload });
+        const session = sessions.find(item => item.id === sessionId);
+        const finish = () => {
+          if (session && trackingReply !== "rejected") {
+            if (message.type === "session-link") {
+              if (id !== trackingId(data, providerId)) throw new Error("Invalid tracking identity");
+              if (!session.items.some(item => item.id === id)) session.items.push({ id, data, url });
+              __trackingHostToasts.push("Linked to this session.");
+            } else {
+              session.items = session.items.filter(item => item.url !== url);
+            }
+            __sessions(sessions);
+          }
+          if (session && trackingReply === "ok") reply();
+          else source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result",
+            id: message.id, ok: false, code: trackingReply === "lost" ? "TIMEOUT" : "NOT_FOUND",
+            error: "No confirmed link update" }, "*");
+        };
+        if (holdTracking) pendingTracking.push(finish); else finish();
         return;
       }
       if (message.type === "workspace-read") {
@@ -666,7 +831,10 @@ function hostHtml(status = false) {
         const query = message.payload;
         const value = query.kind === "projects" ? {kind:"projects",state:"ready",projects} :
            query.kind === "worktrees" ? {kind:"worktrees",projectId:query.projectId,state:"ready",worktrees} :
-           {kind:"sessions",projectId:query.projectId,state:"ready",coverage:[{ directory: ready.directory, state: coverageState }],sessions};
+           {kind:"sessions",projectId:query.projectId,state:"ready",coverage:[
+             { directory: ready.directory, state: coverageState },
+             ...(workflowLinks && startResult.worktree ? [{directory: startResult.worktree.directory, state: "ready"}] : []),
+           ],sessions};
         if (holdWorkspaceReads) pendingWorkspaceReads.push(() => reply(
           query.kind === "projects" ? {kind:"projects",state:"ready",projects} :
           query.kind === "worktrees" ? {kind:"worktrees",projectId:query.projectId,state:"ready",worktrees} :
@@ -711,11 +879,13 @@ function hostHtml(status = false) {
         return;
       }
       if (message.type === "resize") {
-        window.__requests.push({ path: "resize", body: message.payload });
         const frame = [...document.querySelectorAll("iframe")].find(frame => frame.contentWindow === source);
-        if (frame?.id === "status") frame.style.height = Math.min(480, Math.max(24, message.payload.height)) + "px";
+        (frame?.id === "action-popover" ? __menuRequests : __requests).push({ path: "resize", body: message.payload });
+        if (frame?.id === "status" || frame?.id === "action-popover")
+          frame.style.height = Math.min(480, Math.max(24, message.payload.height)) + "px";
         reply(); return;
       }
+      if (message.type === "popover-anchor") { reply(); return; }
       if (message.type === "open-surface") {
         window.__requests.push({ path: "open-surface", body: message.payload });
         if (openerFailure) source.postMessage({ channel: "openchamber.sdk", v: 1,
@@ -782,9 +952,9 @@ function hostHtml(status = false) {
            const item = changes.find((change) => change.id === body.change);
            if (stageCases[body.change]) {
              const stage = stageCases[body.change];
-             send({ id: item.id, goal: item.goal, root: currentRoot,
-               artifacts: artifacts.map(artifact => ({...artifact, status: stage === "planning" ? "ready" : "done"})),
-               applyRequires: ["tasks"], documents: [] }); return;
+              send({ id: item.id, goal: item.goal, root: currentRoot,
+                artifacts: artifacts.map(artifact => ({...artifact, status: stage === "planning" ? "ready" : "done"})),
+                applyRequires: artifacts.length ? ["tasks"] : [], documents: [] }); return;
            }
            if (!item || (unavailable && item.id === "first-change")) send({ error: { code: "CHANGE_UNAVAILABLE", message: "Removed" } }, 404);
           else if (failSummary && item.id === "first-change") { failSummary = false;
@@ -821,6 +991,724 @@ function hostHtml(status = false) {
     }
   </script><style>body{margin:0;${status ? "background:#15191c" : ""}}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe id="${status ? "status" : "panel"}" src="/panel/${status ? "status" : "index"}.html" title="OpenSpec test panel"></iframe>`;
 }
+
+test("action popover entry renders only a fitted native menu and preserves keyboard focus on theme changes", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    await page
+      .frameLocator("#panel")
+      .getByRole("button", { name: "first-change", exact: true })
+      .waitFor();
+    await page.evaluate(() =>
+      __mountActionPopover({
+        id: "test-opening",
+        data: {
+          ownerId: "test-owner",
+          label: "Run Apply in",
+          items: [
+            { id: "first", label: "New chat" },
+            { id: "disabled", label: "Disabled choice", disabled: true },
+            { separator: true },
+            { id: "last", label: "New worktree" },
+          ],
+        },
+      }),
+    );
+    const child = page.frameLocator("#action-popover");
+    const menu = child.getByRole("menu", { name: "Run Apply in", exact: true });
+    await menu.waitFor({ timeout: 3000 });
+    assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [
+      "New chat",
+      "Disabled choice",
+      "New worktree",
+    ]);
+    assert.equal(await menu.getByRole("separator").count(), 1);
+    assert.equal(await menu.getByRole("menuitem", { name: "Disabled choice" }).isDisabled(), true);
+    const first = menu.getByRole("menuitem", { name: "New chat", exact: true });
+    const last = menu.getByRole("menuitem", { name: "New worktree", exact: true });
+    assert.equal(await first.getAttribute("data-variant"), "ghost");
+    await first.press("ArrowDown");
+    assert.equal(await last.evaluate((el) => el === document.activeElement), true);
+    await last.press("Home");
+    assert.equal(await first.evaluate((el) => el === document.activeElement), true);
+    await page.evaluate(() => __theme("light"));
+    await child.locator('html[data-oc-theme="light"]').waitFor();
+    assert.equal(await first.evaluate((el) => el === document.activeElement), true);
+    const frame = await (await page.locator("#action-popover").elementHandle()).contentFrame();
+    const fit = (minimum) =>
+      frame
+        .waitForFunction(
+          (minimum) => {
+            const height = Math.ceil(
+              document.querySelector("#root").getBoundingClientRect().height,
+            );
+            return height > minimum && innerHeight === height ? height : false;
+          },
+          minimum,
+          { timeout: 5000 },
+        )
+        .then((value) => value.jsonValue());
+    const initialHeight = await fit(0);
+    assert.equal(
+      await page.evaluate(() => __menuRequests.some(({ path }) => path === "resize")),
+      true,
+    );
+    await page.evaluate(() => __fontSize("24px"));
+    const grown = await fit(initialHeight);
+    assert.ok(grown > initialHeight);
+    await first.press("End");
+    await last.press("Space");
+    await page.waitForFunction(() => __completed.includes("/action-menu/select"));
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __menuRequests.filter((req) => req.path === "/action-menu/select").map(({ body }) => body),
+      ),
+      [{ ownerId: "test-owner", openingId: "test-opening", itemId: "last" }],
+    );
+    assert.equal(await first.isDisabled(), true);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __popoverMessages.filter((type) => !["resize", "popover-anchor"].includes(type)),
+      ),
+      ["hello", "service-request"],
+    );
+  });
+});
+
+test("workflow popovers open on explicit pointer, touch and keyboard activation", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ hasTouch });
+      await page.goto(url);
+      if (hasTouch) await page.evaluate(() => __device("coarse"));
+      const panel = page.frameLocator("#panel");
+      const card = panel.locator(".change-card").filter({
+        has: panel.getByRole("button", { name: "first-change", exact: true }),
+      });
+      const more = card.getByRole("button", { name: "More", exact: true });
+      const child = page.frameLocator("#action-popover");
+      await more.waitFor();
+      if (!hasTouch) await more.hover();
+      await more.focus();
+      assert.equal(await page.locator("#action-popover").count(), 0);
+      if (hasTouch) await more.tap();
+      else await more.press("Enter");
+      const verify = child.getByRole("menuitem", { name: "Verify in current chat" });
+      await verify.waitFor({ timeout: 3000 });
+      if (hasTouch) {
+        const box = await verify.boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44);
+      }
+      assert.equal(
+        await page.locator("#action-popover").getAttribute("data-placement"),
+        hasTouch ? "sheet" : "anchored",
+      );
+      assert.deepEqual(await child.getByRole("menuitem").allTextContents(), [
+        "Verify in current chat",
+        "Verify in new chat",
+        "Update in current chat",
+        "Update in new chat",
+      ]);
+      if (hasTouch) await verify.tap();
+      else await verify.press("Enter");
+      await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
+      await page.locator("#action-popover").waitFor({ state: "detached" });
+      const directMenu = card.getByRole("button", { name: "Run Apply in" });
+      await directMenu.click();
+      await child.getByRole("menuitem", { name: "New worktree" }).waitFor();
+      assert.deepEqual(await child.getByRole("menuitem").allTextContents(), [
+        "New chat",
+        "New worktree",
+      ]);
+      assert.deepEqual(
+        await page.evaluate(() =>
+          __requests.filter(({ path }) => ["start-session", "prompt"].includes(path)),
+        ),
+        [],
+      );
+      await page.close();
+    }
+  });
+});
+
+test("Board and Change action menus use desktop SDK dropdowns and host placement on other devices", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 850 }, hasTouch: true });
+    await page.goto(url + "?hold-ready");
+    await page.evaluate(() => {
+      __device("coarse", "desktop");
+      __releaseReady();
+    });
+    const panel = page.frameLocator("#panel");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    const more = card.getByRole("button", { name: "More", exact: true });
+    const menu = card.getByRole("menu", { name: "More", exact: true });
+    const arrow = card.getByRole("button", { name: "Run Apply in", exact: true });
+    const destinations = card.getByRole("menu", { name: "Run Apply in", exact: true });
+    const popup = page.locator("#action-popover");
+    const host = page.frameLocator("#action-popover");
+    const choices = [
+      "Verify in current chat",
+      "Verify in new chat",
+      "Update in current chat",
+      "Update in new chat",
+    ];
+    const focusOnBoard = (trigger) =>
+      trigger.evaluate(async (button) => {
+        const body = button.closest(".board-body");
+        const before = body.scrollTop;
+        const listener = new AbortController();
+        const scrolled = new Promise((resolve) =>
+          body.addEventListener("scroll", resolve, { once: true, signal: listener.signal }),
+        );
+        // Bring the target into view before keyboard activation. WebKit can delay a focus scroll.
+        button.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        if (body.scrollTop !== before) await scrolled;
+        else listener.abort();
+        button.focus({ preventScroll: true });
+      });
+    await more.waitFor();
+    for (const [mode, label] of [
+      ["board", "Card"],
+      ["compact", "Compact"],
+      ["list", "List"],
+    ]) {
+      if (mode !== "board") {
+        await panel.getByRole("button", { name: "View and section options" }).click();
+        await panel.getByRole("menuitem", { name: `${label} view`, exact: true }).click();
+      }
+      await panel.locator(`.board-shell[data-presentation="${mode}"]`).waitFor();
+      const split = await card.locator(".card-actions").evaluate((node) => {
+        const more = node.querySelector(".workflow-more");
+        const main = node.querySelector(".workflow-main");
+        const arrow = node.querySelector(".workflow-destination");
+        return {
+          gap: main.getBoundingClientRect().left - more.getBoundingClientRect().right,
+          seam: arrow.getBoundingClientRect().left - main.getBoundingClientRect().right,
+          radii: [
+            getComputedStyle(main).borderTopRightRadius,
+            getComputedStyle(arrow).borderTopLeftRadius,
+          ],
+        };
+      });
+      assert.equal(split.gap, 6);
+      assert.equal(split.seam, 0);
+      assert.deepEqual(split.radii, ["0px", "0px"]);
+      await focusOnBoard(arrow);
+      await arrow.press("Enter");
+      await destinations.waitFor({ timeout: 2500 });
+      assert.equal(await popup.count(), 0);
+      assert.deepEqual(await destinations.getByRole("menuitem").allTextContents(), [
+        "New chat",
+        "New worktree",
+      ]);
+      await destinations.press("Escape");
+      await arrow.and(panel.locator(":focus")).waitFor();
+      const composeCount = await page.evaluate(
+        () => __requests.filter(({ path }) => path === "compose").length,
+      );
+      if (mode === "list") {
+        await card.getByRole("button", { name: "first-change", exact: true }).focus();
+        const revealed = await more.evaluate(async (trigger) => {
+          const strip = trigger.closest(".card-actions");
+          strip.style.maxInlineSize = "86px";
+          strip.scrollLeft = strip.scrollWidth;
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const panned = strip.scrollLeft;
+          trigger.focus({ preventScroll: true });
+          trigger.click();
+          return {
+            panned,
+            left: strip.scrollLeft,
+            expanded: trigger.getAttribute("aria-expanded"),
+          };
+        });
+        assert.ok(revealed.panned > revealed.left);
+        assert.equal(
+          revealed.expanded,
+          "false",
+          "wait for the strip's reveal scroll before opening",
+        );
+      } else {
+        await focusOnBoard(more);
+        assert.equal(await menu.count(), 0);
+        await more.press("Enter");
+      }
+      await menu.waitFor({ timeout: 2500 });
+      assert.equal(await popup.count(), 0);
+      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), choices);
+      assert.deepEqual(
+        await menu.evaluate((node) => [...node.children].map((n) => n.getAttribute("role"))),
+        ["menuitem", "menuitem", null, "menuitem", "menuitem"],
+      );
+      assert.ok(
+        await menu.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return (
+            box.left >= 0 &&
+            box.right <= innerWidth &&
+            box.top >= 0 &&
+            box.bottom <= innerHeight &&
+            [...node.querySelectorAll('[role="menuitem"]')].every((item) => {
+              const r = item.getBoundingClientRect();
+              return item.contains(
+                document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+              );
+            })
+          );
+        }),
+      );
+      await menu.press("End");
+      assert.equal(
+        await menu.evaluate(
+          (node) => document.getElementById(node.getAttribute("aria-activedescendant")).textContent,
+        ),
+        choices.at(-1),
+      );
+      await menu.press("Home");
+      assert.equal(
+        await menu.evaluate(
+          (node) => document.getElementById(node.getAttribute("aria-activedescendant")).textContent,
+        ),
+        choices[0],
+      );
+      await menu.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+      await more.and(panel.locator(":focus")).waitFor();
+      if (mode === "list") {
+        const revealed = await arrow.evaluate((trigger) => {
+          const strip = trigger.closest(".card-actions");
+          const before = strip.scrollLeft;
+          trigger.focus({ preventScroll: true });
+          trigger.click();
+          return [before, strip.scrollLeft, trigger.getAttribute("aria-expanded")];
+        });
+        assert.ok(revealed[1] > revealed[0]);
+        assert.equal(revealed[2], "false");
+        await destinations.waitFor();
+        await destinations.press("Escape");
+        await arrow.and(panel.locator(":focus")).waitFor();
+      }
+      assert.equal(
+        await page.evaluate(() => __requests.filter(({ path }) => path === "compose").length),
+        composeCount,
+      );
+    }
+    await more.evaluate((trigger) => {
+      trigger.closest(".card-actions").style.maxInlineSize = "";
+    });
+    await page.evaluate(() => {
+      const frame = document.querySelector("#panel").contentWindow;
+      window.__boardMoreResizes = [];
+      frame.addEventListener("resize", () =>
+        __boardMoreResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await page.setViewportSize({ width: 320, height: 430 });
+    await page.waitForFunction(() => __boardMoreResizes.at(-1) === "320x430");
+    await page.evaluate(() => __fontSize("24px"));
+    await panel.locator('html[style*="font-size: 24px"]').waitFor();
+    await more.evaluate(async (trigger) => {
+      const box = trigger.getBoundingClientRect();
+      trigger.closest(".board-body").scrollTop += (box.top + box.bottom - innerHeight) / 2;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      trigger.click();
+    });
+    await menu.waitFor();
+    assert.ok(
+      await menu.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight && node.scrollHeight > node.clientHeight;
+      }),
+    );
+    await menu.press("End");
+    assert.ok(
+      await menu.getByRole("menuitem", { name: choices.at(-1), exact: true }).evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        return node.contains(
+          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+        );
+      }),
+    );
+    await menu.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await page.evaluate(() => __fontSize("14px"));
+    await page.setViewportSize({ width: 1000, height: 850 });
+    await page.waitForFunction(() => __boardMoreResizes.at(-1) === "1000x850");
+    await card.getByRole("button", { name: "first-change", exact: true }).click();
+    const detail = panel.locator(".detail-footer");
+    for (const [name, rows] of [
+      ["More", choices],
+      ["Run Apply in", ["New chat", "New worktree"]],
+    ]) {
+      const trigger = detail.getByRole("button", { name, exact: true });
+      await trigger.click();
+      const menu = detail.getByRole("menu", { name, exact: true });
+      await menu.waitFor();
+      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), rows);
+      await menu.press("Escape");
+      await trigger.and(panel.locator(":focus")).waitFor();
+    }
+    assert.equal(await page.evaluate(() => __menuRequests.length), 0);
+    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    for (const [device, placement] of [
+      ["tablet", "anchored"],
+      ["phone", "sheet"],
+      [null, "anchored"],
+    ]) {
+      await page.evaluate((device) => {
+        if (device) __device("fine", device);
+        else __keyboard(null);
+      }, device);
+      await more.click();
+      const menu = host.getByRole("menu", { name: "More", exact: true });
+      await menu.waitFor();
+      assert.equal(await popup.getAttribute("data-placement"), placement);
+      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), choices);
+      assert.equal(await menu.getByRole("separator").count(), 1);
+      await menu.press("Escape");
+      await popup.waitFor({ state: "detached" });
+    }
+  });
+});
+
+test("Board More checks live desktop selections and invalidates obsolete openings", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 850 } });
+    await page.goto(url + "?hold-ready");
+    await page.evaluate(() => {
+      __device("fine", "desktop", { popovers: false });
+      __releaseReady();
+    });
+    const panel = page.frameLocator("#panel");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    const title = card.getByRole("button", { name: "first-change", exact: true });
+    const more = card.getByRole("button", { name: "More", exact: true });
+    const menu = card.getByRole("menu", { name: "More", exact: true });
+    const current = menu.getByRole("menuitem", { name: "Verify in current chat", exact: true });
+    const host = page.frameLocator("#action-popover");
+    const dispatches = () =>
+      page.evaluate(() =>
+        __requests
+          .filter(({ path }) => path === "compose" || path === "start-session")
+          .map(({ path }) => path),
+      );
+    await more.click();
+    await current.waitFor({ timeout: 2500 });
+    const former = await current.elementHandle();
+    await page.evaluate(() => __theme("light"));
+    await panel.locator('html[data-oc-theme="light"]').waitFor();
+    assert.equal(await former.evaluate((n) => n.isConnected), true);
+    await menu.press("Home");
+    await menu.press("Enter");
+    await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
+    await more.and(panel.locator(":focus")).waitFor();
+    await more.click();
+    await menu.waitFor();
+    await former.evaluate((n) => n.click());
+    assert.deepEqual(await dispatches(), ["compose"]);
+    assert.equal(
+      await menu.isVisible(),
+      true,
+      "late desktop selection must not close the replacement",
+    );
+    assert.equal(await page.evaluate(() => __menuRequests.length), 0);
+
+    const staleContext = await current.elementHandle();
+    await page.evaluate(() => __session("replacement"));
+    await menu.waitFor({ state: "hidden" });
+    await more.and(panel.locator(":focus")).waitFor();
+    await staleContext.evaluate((n) => n.click());
+    assert.deepEqual(await dispatches(), ["compose"]);
+
+    await more.click();
+    await current.waitFor();
+    const staleView = await current.elementHandle();
+    await panel
+      .getByRole("button", { name: "Compact view", exact: true })
+      .evaluate((n) => n.click());
+    await panel.locator('.board-shell[data-presentation="compact"]').waitFor();
+    await menu.waitFor({ state: "hidden" });
+    await more.and(panel.locator(":focus")).waitFor();
+    await staleView.evaluate((n) => n.click());
+    assert.deepEqual(await dispatches(), ["compose"]);
+
+    await more.click();
+    await current.waitFor();
+    const staleDevice = await current.elementHandle();
+    await page.evaluate(() => __device("fine", "tablet"));
+    await menu.waitFor({ state: "hidden" });
+    await more.and(panel.locator(":focus")).waitFor();
+    await more.click();
+    await page.waitForFunction(() =>
+      __requests.some(({ path, body }) => path === "toast" && /popover support/.test(body.message)),
+    );
+    await page.evaluate(() => __device("fine", "tablet", { popovers: true }));
+    await more.click();
+    await host.getByRole("menu", { name: "More", exact: true }).waitFor();
+    const opening = await page.evaluate(
+      () => __menuRequests.find(({ path }) => path === "popover-open").body,
+    );
+    await staleDevice.evaluate((n) => n.click());
+    assert.equal(await host.getByRole("menu").isVisible(), true);
+    await page.evaluate(() => __device("coarse", "phone"));
+    await page.locator("#action-popover").waitFor({ state: "detached" });
+    await page.evaluate(
+      ({ id, data }) =>
+        __serviceEvent("action-menu-selection", {
+          ownerId: data.ownerId,
+          openingId: id,
+          itemId: "0",
+        }),
+      opening,
+    );
+    assert.deepEqual(await dispatches(), ["compose"]);
+
+    await page.evaluate(() => {
+      __device("fine", "desktop");
+      __holdStart();
+    });
+    await more.click();
+    await current.waitFor();
+    const stalePending = await current.elementHandle();
+    await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
+    await card.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await more.and(panel.locator(":disabled")).waitFor();
+    await stalePending.evaluate((n) => n.click());
+    assert.deepEqual(await dispatches(), ["compose", "start-session"]);
+    await page.evaluate(() => __releaseStart());
+    await more.and(panel.locator(":enabled")).waitFor();
+
+    await more.click();
+    await current.waitFor();
+    const staleRoute = await current.elementHandle();
+    await title.evaluate((n) => n.click());
+    await menu.waitFor({ state: "hidden" });
+    await staleRoute.evaluate((n) => n.click());
+    await panel.getByRole("button", { name: "More", exact: true }).click();
+    await panel.getByRole("menu", { name: "More", exact: true }).waitFor();
+    assert.deepEqual(await dispatches(), ["compose", "start-session"]);
+  });
+});
+
+test("popover selection waits for live owner acceptance, ignores stale messages and retires removed triggers", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("#panel");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    const more = card.getByRole("button", { name: "More", exact: true });
+    const arrow = card.getByRole("button", { name: "Run Apply in", exact: true });
+    const popover = page.frameLocator("#action-popover");
+    await page.evaluate(() => __holdPopoverOpen());
+    await more.click();
+    const verify = popover.getByRole("menuitem", { name: "Verify in current chat" });
+    await verify.waitFor();
+    const first = await page.evaluate(
+      () => __menuRequests.find(({ path }) => path === "popover-open").body,
+    );
+    const selection = { ownerId: first.data.ownerId, openingId: first.id, itemId: "0" };
+    await page.evaluate((body) => {
+      __serviceEvent("action-menu-selection", { ...body, ownerId: "unrelated-owner" });
+      __serviceEvent("action-menu-selection", { ...body, itemId: "unknown-choice" });
+      __holdMenuSelection();
+    }, selection);
+    await verify.press("Enter");
+    await page.waitForFunction(() =>
+      __menuRequests.some(({ path }) => path === "/action-menu/select"),
+    );
+    assert.equal(await verify.isDisabled(), true);
+    assert.equal(
+      await page.evaluate(() => __menuRequests.some(({ path }) => path === "popover-close")),
+      false,
+    );
+    assert.equal(await page.evaluate(() => __draft()), "Earlier draft");
+    await page.evaluate(() => __releaseMenuSelection());
+    await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
+    await page.locator("#action-popover").waitFor({ state: "detached" });
+
+    await arrow.click();
+    const worktree = popover.getByRole("menuitem", { name: "New worktree" });
+    await worktree.waitFor();
+    await page.evaluate((body) => {
+      __releasePopoverOpen();
+      __popoverClosed(body.openingId);
+      __serviceEvent("action-menu-selection", body);
+    }, selection);
+    assert.equal(await worktree.isVisible(), true);
+    assert.equal(
+      await page.evaluate(() => __requests.filter(({ path }) => path === "compose").length),
+      1,
+    );
+
+    await arrow.evaluate((node) => node.remove());
+    await page.locator("#action-popover").waitFor({ state: "detached" });
+    assert.equal(
+      await page.evaluate(() => __requests.some(({ path }) => path === "start-session")),
+      false,
+    );
+  });
+});
+
+test("Escape in the owner can cancel an opening before its child takes keyboard focus", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("#panel");
+    const arrow = panel
+      .locator(".change-card")
+      .filter({ hasText: "first-change" })
+      .getByRole("button", { name: "Run Apply in", exact: true });
+    await page.evaluate(() => __holdPopoverOpen());
+    await arrow.press("Enter");
+    await page.waitForFunction(() => __menuRequests.some(({ path }) => path === "popover-open"));
+    await arrow.press("Escape");
+    await page.locator("#action-popover").waitFor({ state: "detached", timeout: 3000 });
+    await page.evaluate(() => __releasePopoverOpen());
+    assert.equal(await arrow.evaluate((node) => node === document.activeElement), true);
+    assert.equal(
+      await page.evaluate(() =>
+        [...__requests, ...__menuRequests].some(({ path }) =>
+          ["/action-menu/select", "start-session", "compose"].includes(path),
+        ),
+      ),
+      false,
+    );
+  });
+});
+
+test("toolbar action menus change presentation without requiring an OpenSpec root", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage({ viewport: { width: 380, height: 850 } });
+    await page.goto(url + "?hold-ready");
+    await page.waitForFunction(() => typeof __releaseReady === "function");
+    await page.evaluate(() => {
+      __noRoot();
+      __device("coarse", "desktop", { popovers: false });
+      __releaseReady();
+    });
+    const panel = page.frameLocator("#panel");
+    const trigger = panel.getByRole("button", { name: "View and section options" });
+    await trigger.click();
+    const popover = page.frameLocator("#action-popover");
+    const menu = panel.getByRole("menu", { name: "View and section options" });
+    await menu.waitFor({ timeout: 3000 });
+    assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [
+      "Card view",
+      "Compact view",
+      "List view",
+      "Collapse all",
+      "Expand all",
+    ]);
+    assert.equal(await menu.locator(".oc-sdk-separator").count(), 1);
+    const before = await page.evaluate(
+      () => __requests.filter(({ path }) => path === "/changes").length,
+    );
+    await menu.getByRole("menuitem", { name: "List view" }).click();
+    await panel.locator('.board-shell[data-presentation="list"]').waitFor();
+    assert.equal(
+      await page.evaluate(() => __requests.filter(({ path }) => path === "/changes").length),
+      before,
+    );
+    assert.equal(await page.evaluate(() => __menuRequests.length), 0);
+    await trigger.click();
+    const stale = await menu
+      .getByRole("menuitem", { name: "Card view", exact: true })
+      .elementHandle();
+    await page.evaluate(() => {
+      const frame = document.querySelector("#panel").contentWindow;
+      window.__toolbarResizes = [];
+      frame.addEventListener("resize", () =>
+        __toolbarResizes.push(`${frame.innerWidth}x${frame.innerHeight}`),
+      );
+    });
+    await page.setViewportSize({ width: 320, height: 420 });
+    await page.waitForFunction(() => __toolbarResizes.at(-1) === "320x420");
+    await trigger.and(panel.locator(":focus")).waitFor();
+    await trigger.click();
+    await menu.waitFor();
+    await stale.evaluate((item) => item.click());
+    assert.equal(await menu.isVisible(), true);
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.waitForFunction(() => __toolbarResizes.at(-1) === "1000x800");
+    await panel
+      .getByRole("button", { name: "List view", exact: true })
+      .and(panel.locator(":focus"))
+      .waitFor();
+    await menu.waitFor({ state: "hidden" });
+    assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "list");
+    await page.setViewportSize({ width: 380, height: 850 });
+    await page.waitForFunction(() => __toolbarResizes.at(-1) === "380x850");
+    await page.evaluate(() => __device("fine", "tablet", { popovers: true }));
+    await trigger.click();
+    const hosted = popover.getByRole("menu", { name: "View and section options" });
+    await hosted.waitFor();
+    assert.equal(await hosted.getByRole("separator").count(), 1);
+    await hosted.getByRole("menuitem", { name: "Card view" }).click();
+    await panel.locator('.board-shell[data-presentation="board"]').waitFor();
+  });
+});
+
+test("action menus report unsupported hosts, rejected opens and relay failures without retrying", async () => {
+  await withPanel(async (browser, url) => {
+    for (const failure of ["unsupported", "open", "delivery"]) {
+      const page = await browser.newPage();
+      await page.goto(url);
+      const panel = page.frameLocator("#panel");
+      const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+      const trigger = card.getByRole("button", { name: "Run Apply in", exact: true });
+      await trigger.waitFor();
+      await page.evaluate((failure) => {
+        if (failure === "unsupported") __features({ deviceStorage: true });
+        if (failure === "open") __popoverOpenFailure();
+        if (failure === "delivery") __menuSelectionFailure();
+      }, failure);
+      await trigger.click();
+      const popover = page.frameLocator("#action-popover");
+      if (failure === "delivery") await popover.getByRole("menuitem", { name: "New chat" }).click();
+      const expected = {
+        unsupported: "Action menus require an OpenChamber host with popover support.",
+        open: "Could not open the action menu.",
+        delivery: "Could not confirm delivery of the menu selection.",
+      }[failure];
+      await page.waitForFunction(
+        (message) =>
+          __requests.some(({ path, body }) => path === "toast" && body.message === message),
+        expected,
+      );
+      assert.deepEqual(
+        await page.evaluate(() =>
+          [...__requests, ...__menuRequests]
+            .map(({ path }) => path)
+            .filter((path) =>
+              ["start-session", "compose", "/action-menu/select", "popover-open"].includes(path),
+            ),
+        ),
+        {
+          unsupported: [],
+          open: ["popover-open"],
+          delivery: ["popover-open", "/action-menu/select"],
+        }[failure],
+      );
+      if (failure === "delivery") {
+        assert.equal(await popover.getByRole("menuitem", { name: "New chat" }).isDisabled(), true);
+        await popover.getByRole("menu").press("Escape");
+      }
+      await page.locator("#action-popover").waitFor({ state: "detached" });
+      assert.equal(await panel.getByRole("menu").count(), 0);
+      await card.getByRole("button", { name: "Apply", exact: true }).click();
+      await page.waitForFunction(() => __draft().includes("openspec-apply-change"));
+      assert.equal(
+        await page.evaluate(() => __requests.some(({ path }) => path === "start-session")),
+        false,
+      );
+      await page.close();
+    }
+  });
+});
 
 for (const [formFactor, expected] of [
   ["desktop", "board"],
@@ -1058,7 +1946,8 @@ test("list view heading icon groups keep native focus and an inline search integ
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     assert.equal(await panel.locator(".heading .presentation-choice").count(), 0);
     assert.equal(await panel.locator(".toolbar .presentation-choice").count(), 1);
@@ -1072,7 +1961,9 @@ test("list view heading icon groups keep native focus and an inline search integ
       const picker = panel.getByRole("region", { name: "Label filter", exact: true });
       await picker.getByRole("button", { name: "feature", exact: true }).click();
       await picker.getByRole("button", { name: "api", exact: true }).click();
+      await filter.and(panel.locator('[aria-description="Contains, 2 labels selected"]')).waitFor();
       await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "hidden" });
       assert.equal(await filter.locator("svg").count(), 1);
       assert.equal(await filter.innerText(), "2");
       assert.match(await filter.getAttribute("aria-description"), /2 labels selected/);
@@ -1156,30 +2047,40 @@ test("list view heading icon groups keep native focus and an inline search integ
     const overflow = panel.getByRole("button", { name: "View and section options", exact: true });
     assert.equal(await overflow.evaluate((node) => node === document.activeElement), true);
     await overflow.press("Enter");
-    assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+    await popover.getByRole("menu").waitFor();
+    assert.deepEqual(await popover.getByRole("menuitem").allTextContents(), [
       "Card view",
       "Compact view",
       "List view",
       "Collapse all",
       "Expand all",
     ]);
-    assert.equal(await panel.getByRole("menu").locator(".oc-sdk-separator").count(), 1);
-    await panel.getByRole("menu").press("Escape");
-    assert.equal(await overflow.evaluate((node) => node === document.activeElement), true);
+    assert.equal(await popover.getByRole("menu").getByRole("separator").count(), 1);
+    await popover.getByRole("menu").press("Escape");
+    await overflow.and(panel.locator(":focus")).waitFor();
     await overflow.click();
     await page.setViewportSize({ width: 360, height: 800 });
     await page.waitForFunction(() => __panelResizes.at(-1) === "360x800");
-    await panel.getByRole("menu").waitFor({ state: "hidden" });
+    await popover.getByRole("menu").waitFor({ state: "hidden" });
     assert.equal(await overflow.evaluate((node) => node === document.activeElement), true);
     await overflow.click();
-    const obsoleteItem = await panel
-      .getByRole("menuitem", { name: "Card view", exact: true })
-      .elementHandle();
+    await popover.getByRole("menuitem", { name: "Card view", exact: true }).waitFor();
+    const obsolete = await page.evaluate(
+      () => __menuRequests.filter(({ path }) => path === "popover-open").at(-1).body,
+    );
     await page.setViewportSize({ width: 1000, height: 800 });
     await page.waitForFunction(() => __panelResizes.at(-1) === "1000x800");
-    await panel.getByRole("menu").waitFor({ state: "hidden" });
+    await popover.getByRole("menu").waitFor({ state: "hidden" });
     assert.equal(await compact.evaluate((node) => node === document.activeElement), true);
-    await obsoleteItem.evaluate((node) => node.click());
+    await page.evaluate(
+      ({ data, id }) =>
+        __serviceEvent("action-menu-selection", {
+          ownerId: data.ownerId,
+          openingId: id,
+          itemId: "0",
+        }),
+      obsolete,
+    );
     assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "compact");
     assert.equal(await page.evaluate(() => __requests.length), operations);
     if (releaseFeatures.boardFiltering) {
@@ -1190,21 +2091,24 @@ test("list view heading icon groups keep native focus and an inline search integ
     await page.setViewportSize({ width: 640, height: 800 });
     await page.waitForFunction(() => __panelResizes.at(-1) === "640x800");
     await overflow.click();
-    await panel.getByRole("menu").press("Home");
-    await panel.getByRole("menu").press("Enter");
+    await popover.getByRole("menu").press("Home");
+    await popover.getByRole("menu").press("Enter");
     await panel.locator('.board-shell[data-presentation="board"]').waitFor();
     await overflow.click();
-    assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+    await popover.getByRole("menu").waitFor();
+    assert.deepEqual(await popover.getByRole("menuitem").allTextContents(), [
       "Card view",
       "Compact view",
       "List view",
       "Collapse all",
       "Expand all",
     ]);
-    await panel.getByRole("menuitem", { name: "Collapse all", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Collapse all", exact: true }).click();
+    await page.locator("#action-popover").waitFor({ state: "detached" });
     assert.equal(await panel.locator('.stage h2 button[aria-expanded="true"]').count(), 0);
     await overflow.click();
-    await panel.getByRole("menuitem", { name: "Expand all", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Expand all", exact: true }).click();
+    await page.locator("#action-popover").waitFor({ state: "detached" });
     assert.equal(await panel.locator('.stage h2 button[aria-expanded="false"]').count(), 0);
     await page.setViewportSize({ width: 1000, height: 800 });
     await page.waitForFunction(() => __panelResizes.at(-1) === "1000x800");
@@ -1236,7 +2140,7 @@ test("list view heading icon groups keep native focus and an inline search integ
 test("list indicator separates exact task counts from activity and retains representative navigation", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
-    await page.goto(url);
+    await page.goto(`${url}?workflow-links`);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "List view", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
@@ -1253,7 +2157,7 @@ test("list indicator separates exact task counts from activity and retains repre
       "1 of 2 tasks complete",
     );
     await card.getByRole("button", { name: "Apply", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
     const reads = await page.evaluate(
       () => __requests.filter((r) => r.path.startsWith("/")).length,
     );
@@ -1265,7 +2169,7 @@ test("list indicator separates exact task counts from activity and retains repre
     ]) {
       await page.evaluate(
         ([activity, outcome]) => {
-          const item = __requests.find((r) => r.path === "attach").body;
+          const item = __requests.find((r) => r.path === "session-link").body;
           const base = {
             projectId: "origin-project",
             directory: "/tmp/fixture-project",
@@ -1304,7 +2208,7 @@ test("list indicator separates exact task counts from activity and retains repre
           "busy",
         );
       } else {
-        const idle = card.getByRole("button", { name: "No current session activity", exact: true });
+        const idle = card.getByRole("button", { name: "Track in this chat", exact: true });
         assert.equal(await idle.isVisible(), true);
         assert.equal(await idle.isDisabled(), true);
       }
@@ -1365,12 +2269,13 @@ test("list indicator separates exact task counts from activity and retains repre
 test("List identity matches unchanged card modes and retains More in every presentation", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    await page.goto(`${url}?workflow-links`);
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     await card.getByRole("button", { name: "Apply", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
     await page.evaluate(() => {
       __archived([
         {
@@ -1401,7 +2306,7 @@ test("List identity matches unchanged card modes and retains More in every prese
         await page.evaluate(
           ({ font, activity }) => {
             __fontSize(`${font}px`);
-            const item = __requests.find((r) => r.path === "attach").body;
+            const item = __requests.find((r) => r.path === "session-link").body;
             __sessions(
               activity === "idle"
                 ? []
@@ -1438,7 +2343,8 @@ test("List identity matches unchanged card modes and retains More in every prese
             await panel
               .getByRole("button", { name: "View and section options", exact: true })
               .click();
-            await panel.getByRole("menuitem", { name: modeLabel, exact: true }).click();
+            await popover.getByRole("menuitem", { name: modeLabel, exact: true }).click();
+            await page.locator("#action-popover").waitFor({ state: "detached" });
           }
           await panel.locator(`.board-shell[data-presentation="${mode}"]`).waitFor();
           const more = card.getByRole("button", { name: "More", exact: true });
@@ -1466,7 +2372,8 @@ test("List identity matches unchanged card modes and retains More in every prese
           assert.ok(Math.abs(splitGap) <= 0.01, "primary and destination stay joined");
           assert.equal(geometry.overflow, false);
           await more.click();
-          assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+          await popover.getByRole("menu").waitFor();
+          assert.deepEqual(await popover.getByRole("menuitem").allTextContents(), [
             "Verify in current chat",
             "Verify in new chat",
             "Update in current chat",
@@ -1504,7 +2411,8 @@ test("List keeps all eight native captions in one line with local panning and ke
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     await page.evaluate(() => {
@@ -1553,7 +2461,8 @@ test("List keeps all eight native captions in one line with local panning and ke
         await panel.getByRole("button", { name: "List view", exact: true }).click();
       else {
         await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "List view", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "List view", exact: true }).click();
+        await page.locator("#action-popover").waitFor({ state: "detached" });
       }
       await panel.locator('.board-shell[data-presentation="list"]').waitFor();
       for (const width of [311, 320, 360]) {
@@ -1746,7 +2655,8 @@ test("List defers first menu activation until owned reveal scroll and discards o
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 311, height: 900 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     await page.evaluate(() => {
@@ -1763,7 +2673,8 @@ test("List defers first menu activation until owned reveal scroll and discards o
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await card.getByRole("button", { name: "Fast-forward", exact: true }).waitFor();
     await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "List view", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "List view", exact: true }).click();
+    await panel.locator('.board-shell[data-presentation="list"]').waitFor();
     const arrow = card.getByRole("button", { name: "Run Fast-forward in", exact: true });
     const more = card.getByRole("button", { name: "More", exact: true });
     const immediate = await arrow.evaluate((n) => {
@@ -1777,13 +2688,13 @@ test("List defers first menu activation until owned reveal scroll and discards o
       "true",
       "first activation must wait for actual owned scroll, not open before queued dismissal",
     );
-    await panel.getByRole("menu", { name: "Run Fast-forward in", exact: true }).waitFor();
+    await popover.getByRole("menu", { name: "Run Fast-forward in", exact: true }).waitFor();
     await arrow.evaluate(
       (n) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
     );
-    assert.equal(await panel.getByRole("menu").count(), 1);
+    assert.equal(await popover.getByRole("menu").count(), 1);
     assert.equal(
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).evaluate((n) => {
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).evaluate((n) => {
         const r = n.getBoundingClientRect();
         return n.contains(
           document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2),
@@ -1791,16 +2702,19 @@ test("List defers first menu activation until owned reveal scroll and discards o
       }),
       true,
     );
-    await page.keyboard.press("Escape");
+    await popover.getByRole("menu").press("Escape");
+    await arrow.and(panel.locator(":focus")).waitFor();
     const reverse = await more.evaluate((n) => {
       n.focus({ preventScroll: true });
       n.querySelector("svg").dispatchEvent(new MouseEvent("click", { bubbles: true }));
       return n.getAttribute("aria-expanded");
     });
     assert.notEqual(reverse, "true");
-    await panel.getByRole("menuitem", { name: "Continue in current chat", exact: true }).waitFor();
+    await popover
+      .getByRole("menuitem", { name: "Continue in current chat", exact: true })
+      .waitFor();
     assert.ok(
-      await panel
+      await popover
         .getByRole("menuitem", { name: "Continue in current chat", exact: true })
         .evaluate((n) => {
           const a = n.getBoundingClientRect();
@@ -1809,7 +2723,8 @@ test("List defers first menu activation until owned reveal scroll and discards o
           );
         }),
     );
-    await page.keyboard.press("Escape");
+    await popover.getByRole("menu").press("Escape");
+    await more.and(panel.locator(":focus")).waitFor();
     for (const [button, position, activity] of [
       [more, "end", "running"],
       [arrow, "start", "waiting-question"],
@@ -1827,7 +2742,14 @@ test("List defers first menu activation until owned reveal scroll and discards o
         position,
       );
       await page.evaluate(
-        ({ directory, root, activity }) =>
+        ({ directory, root, activity }) => {
+          const data = {
+            directory,
+            root,
+            planning: "fixture-planning",
+            change: "first-change",
+            collection: "active",
+          };
           __sessions([
             {
               id: "pan-active",
@@ -1841,23 +2763,10 @@ test("List defers first menu activation until owned reveal scroll and discards o
               worktree: null,
               activity,
               outcome: null,
-              items: [
-                {
-                  providerId: "openspec-board",
-                  id: "first-change",
-                  title: "first-change",
-                  url: "https://openspec.dev/docs/quickstart",
-                  data: {
-                    directory,
-                    root,
-                    planning: "fixture-planning",
-                    change: "first-change",
-                    collection: "active",
-                  },
-                },
-              ],
+              items: [{ id: trackingId(data), data }],
             },
-          ]),
+          ]);
+        },
         { directory, root, activity },
       );
       await card
@@ -1931,13 +2840,14 @@ test("List defers first menu activation until owned reveal scroll and discards o
       await panel
         .locator("html")
         .evaluate((n) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      assert.equal(await panel.getByRole("menu").count(), 0, cancel);
+      assert.equal(await popover.getByRole("menu").count(), 0, cancel);
       if (cancel === "disabled") await arrow.evaluate((n) => (n.disabled = false));
       if (cancel === "detail")
         await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
       if (cancel === "mode") {
         await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "List view", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "List view", exact: true }).click();
+        await panel.locator('.board-shell[data-presentation="list"]').waitFor();
       }
     }
     assert.equal(
@@ -2272,7 +3182,8 @@ test("full Card labels use two full-width rows below the goal before progress an
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const labels = Array.from({ length: 20 }, (_, index) =>
       index === 14 ? "x".repeat(200) : `label-${index}`,
     );
@@ -2316,7 +3227,8 @@ test("full Card labels use two full-width rows below the goal before progress an
             await panel
               .getByRole("button", { name: "View and section options", exact: true })
               .click();
-            await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+            await popover.getByRole("menuitem", { name: mode, exact: true }).click();
+            await page.locator("#action-popover").waitFor({ state: "detached" });
           }
           await card.evaluate(
             () =>
@@ -2410,7 +3322,8 @@ test("Compact label capacity stays independent of hidden badges across resizing 
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     const names = ["feature", "1.5.0", "interface", "accessibility", "api", "web", "more-labels"];
     await page.evaluate((names) => __areas("first-change", names), names);
@@ -2477,7 +3390,7 @@ test("Compact label capacity stays independent of hidden badges across resizing 
     }
     for (const name of ["List view", "Compact view"]) {
       await panel.getByRole("button", { name: "View and section options" }).click();
-      await panel.getByRole("menuitem", { name, exact: true }).click();
+      await popover.getByRole("menuitem", { name, exact: true }).click();
     }
     await card.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
@@ -2579,7 +3492,8 @@ test("Compact label capacity stays independent of hidden badges across resizing 
     );
     for (const mode of ["Compact view", "Card view", "Compact view", "Card view"]) {
       await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-      await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+      await popover.getByRole("menuitem", { name: mode, exact: true }).click();
+      await page.locator("#action-popover").waitFor({ state: "detached" });
       await archivedLabels.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
       );
@@ -2614,7 +3528,8 @@ test("list view responsive labels and primary destinations preserve card and Cha
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await page.evaluate(() => __areas("first-change", ["feature", "api", "x".repeat(90), "last"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -2629,7 +3544,7 @@ test("list view responsive labels and primary destinations preserve card and Cha
     await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
     assert.match(await page.evaluate(() => __draft()), /openspec-apply-change/);
     await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
     assert.equal(
       await page.evaluate(
@@ -2651,11 +3566,11 @@ test("list view responsive labels and primary destinations preserve card and Cha
       await card.locator(".affected-areas").evaluate((node) => getComputedStyle(node).display),
       "flex",
     );
-    assert.equal(
-      await card
-        .locator(".affected-areas")
-        .evaluate((node) => node.scrollWidth <= node.clientWidth),
-      true,
+    // The iframe resize can precede the label preview's ResizeObserver update.
+    const owner = await (await page.locator("#panel").elementHandle()).contentFrame();
+    await owner.waitForFunction(
+      (node) => node.scrollWidth <= node.clientWidth,
+      await card.locator(".affected-areas").elementHandle(),
     );
     assert.equal(
       await card
@@ -2673,7 +3588,7 @@ test("list view responsive labels and primary destinations preserve card and Cha
       }),
     );
     await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
     await page.waitForFunction(
       () => __requests.filter((r) => r.path === "start-session").length === 2,
     );
@@ -2687,7 +3602,7 @@ test("list view responsive labels and primary destinations preserve card and Cha
     const detail = panel.locator(".detail-footer");
     assert.deepEqual(await detail.locator(".workflow-main").allTextContents(), ["Apply"]);
     await detail.getByRole("button", { name: "More", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
     await page.evaluate(() => __proposalStatus("ready"));
@@ -2703,7 +3618,8 @@ test("list view responsive labels and primary destinations preserve card and Cha
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
     await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Card view", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Card view", exact: true }).click();
+    await page.locator("#action-popover").waitFor({ state: "detached" });
     assert.equal(await card.getByRole("button", { name: "More", exact: true }).isVisible(), true);
     assert.equal(await card.locator(".card-goal").isVisible(), true);
     await page.close();
@@ -2739,7 +3655,8 @@ test("Card and Compact keep stale and unavailable messages below unchanged title
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 900 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "Apply", exact: true }).waitFor();
     const baselines = new Map();
@@ -2761,7 +3678,8 @@ test("Card and Compact keep stale and unavailable messages below unchanged title
       }
       for (const mode of ["Card view", "Compact view", "List view"]) {
         await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-        await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+        await popover.getByRole("menuitem", { name: mode, exact: true }).click();
+        await page.locator("#action-popover").waitFor({ state: "detached" });
         const geometry = await card.evaluate((n) => {
           const title = n.querySelector(".card-title-text").getBoundingClientRect();
           const row = n.querySelector(".card-title-row").getBoundingClientRect();
@@ -2797,8 +3715,9 @@ test("Card and Compact keep stale and unavailable messages below unchanged title
 test("list view accessible retained focus, phone geometry and disabled hints", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch: true });
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    await page.goto(`${url}?workflow-links`);
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const longName = "a-long-list-change-" + "descriptive-name-".repeat(10) + "end";
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await page.evaluate((name) => {
@@ -2809,9 +3728,9 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
     await panel.getByRole("button", { name: "List view", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: longName });
     await card.getByRole("button", { name: "Apply", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
     await page.evaluate(() => {
-      const item = __requests.find((r) => r.path === "attach").body;
+      const item = __requests.find((r) => r.path === "session-link").body;
       __sessions([
         {
           id: "working",
@@ -2977,11 +3896,12 @@ test("list view accessible retained focus, phone geometry and disabled hints", a
         );
         assert.equal(await card.locator(".list-task-count").isVisible(), false);
         await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
+        await popover.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
         await page.keyboard.press("Escape");
         if (width <= 768) {
           await panel.getByRole("button", { name: "View and section options" }).click();
-          assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+          await popover.getByRole("menu").waitFor();
+          assert.deepEqual(await popover.getByRole("menuitem").allTextContents(), [
             "Card view",
             "Compact view",
             "List view",
@@ -3000,12 +3920,12 @@ test("list indicator session controls preserve neutral name alignment and themed
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
-      await page.goto(url);
+      await page.goto(`${url}?workflow-links`);
       const panel = page.frameLocator("iframe");
       await panel.getByRole("button", { name: "List view", exact: true }).click();
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
       await card.getByRole("button", { name: "Apply", exact: true }).click();
-      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
       const reads = await page.evaluate(
         () => __requests.filter((r) => r.path.startsWith("/")).length,
       );
@@ -3033,7 +3953,7 @@ test("list indicator session controls preserve neutral name alignment and themed
           ]) {
             await page.evaluate(
               ([activity, outcome]) => {
-                const item = __requests.find((r) => r.path === "attach").body;
+                const item = __requests.find((r) => r.path === "session-link").body;
                 __sessions([
                   {
                     id: "working",
@@ -3118,12 +4038,12 @@ test("list taskless activity keeps exact text without inventing progress", async
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({ viewport: { width: 1000, height: 844 }, hasTouch });
-      await page.goto(url);
+      await page.goto(`${url}?workflow-links`);
       const panel = page.frameLocator("iframe");
       await panel.getByRole("button", { name: "List view", exact: true }).click();
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
       await card.getByRole("button", { name: "Apply", exact: true }).click();
-      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
       await page.evaluate(() => __stage("first-change", "planning"));
       await panel.getByRole("button", { name: "Refresh", exact: true }).click();
       await card.locator('.card-main[aria-description="No tasks"]').waitFor();
@@ -3140,7 +4060,7 @@ test("list taskless activity keeps exact text without inventing progress", async
         ]) {
           await page.evaluate(
             ([activity, outcome]) => {
-              const item = __requests.find((r) => r.path === "attach").body;
+              const item = __requests.find((r) => r.path === "session-link").body;
               __sessions([
                 {
                   id: "taskless",
@@ -3163,7 +4083,7 @@ test("list taskless activity keeps exact text without inventing progress", async
           const activitySlot = card.locator(".session-activity");
           if (state === "idle") {
             const idle = activitySlot.getByRole("button", {
-              name: "No current session activity",
+              name: "Track in this chat",
               exact: true,
             });
             await idle.waitFor();
@@ -3200,13 +4120,13 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
-      await page.goto(url);
+      await page.goto(`${url}?workflow-links`);
       const panel = page.frameLocator("iframe");
       await panel.getByRole("button", { name: "List view", exact: true }).click();
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
       const peer = panel.locator(".change-card").filter({ hasText: "second-change" });
       await card.getByRole("button", { name: "Apply", exact: true }).click();
-      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
       const reads = await page.evaluate(
         () => __requests.filter((r) => r.path.startsWith("/")).length,
       );
@@ -3236,7 +4156,7 @@ test("list indicator waiting session aligns icon and name with normal rows at ph
             name: node.querySelector(".card-main").getBoundingClientRect().left,
           }));
           await page.evaluate(() => {
-            const item = __requests.find((r) => r.path === "attach").body;
+            const item = __requests.find((r) => r.path === "session-link").body;
             __sessions([
               {
                 id: "waiting-review",
@@ -3416,8 +4336,9 @@ test("list view visual evidence uses retained real controls in light and dark la
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch });
-      await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      await page.goto(`${url}?workflow-links`);
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await page.evaluate(() => {
         __addChanges([
@@ -3443,9 +4364,9 @@ test("list view visual evidence uses retained real controls in light and dark la
       await panel.getByRole("button", { name: "Refresh", exact: true }).click();
       const card = panel.locator(".change-card").filter({ hasText: "first-change" });
       await card.getByRole("button", { name: "Apply", exact: true }).click();
-      await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+      await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
       await page.evaluate(() => {
-        const item = __requests.find((r) => r.path === "attach").body;
+        const item = __requests.find((r) => r.path === "session-link").body;
         __sessions([
           {
             id: "working",
@@ -3479,7 +4400,8 @@ test("list view visual evidence uses retained real controls in light and dark la
           for (const view of ["List view", "Card view", "Compact view"]) {
             if (width <= 640) {
               await panel.getByRole("button", { name: "View and section options" }).click();
-              await panel.getByRole("menuitem", { name: new RegExp(`^${view}`) }).click();
+              await popover.getByRole("menuitem", { name: new RegExp(`^${view}`) }).click();
+              await page.locator("#action-popover").waitFor({ state: "detached" });
             } else await panel.getByRole("button", { name: view, exact: true }).click();
             if (hasTouch) {
               for (const name of ["Planning 0"]) {
@@ -3960,8 +4882,9 @@ test("coarse pointers give every visible control in the main views and dialogues
       const found = await panel.locator("html").evaluate(smallTouchTargets);
       if (found.length) small[view] = found;
     };
-    await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    await page.goto(`${url}?workflow-links`);
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await page.evaluate(() => {
       __areas("first-change", ["alpha", "beta"]);
@@ -3977,7 +4900,7 @@ test("coarse pointers give every visible control in the main views and dialogues
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "Apply", exact: true })
       .click();
-    await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
+    await page.waitForFunction(() => __requests.some((item) => item.path === "session-link"));
     await page.evaluate(() =>
       __sessions([
         {
@@ -3992,7 +4915,7 @@ test("coarse pointers give every visible control in the main views and dialogues
           worktree: null,
           activity: "running",
           outcome: null,
-          items: [__requests.find((item) => item.path === "attach").body],
+          items: [__requests.find((item) => item.path === "session-link").body],
         },
       ]),
     );
@@ -4007,7 +4930,7 @@ test("coarse pointers give every visible control in the main views and dialogues
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "Run Apply in", exact: true })
       .click();
-    await panel.getByRole("menuitem").first().waitFor();
+    await popover.getByRole("menuitem").first().waitFor();
     await sweep("board-menu");
     await page.keyboard.press("Escape");
     for (const [name, view] of [
@@ -4029,8 +4952,8 @@ test("coarse pointers give every visible control in the main views and dialogues
     await sweep("detail-specs");
     await panel.getByRole("tab", { name: /^Tasks/ }).click();
     await sweep("detail-tasks");
-    await panel.locator(".view-footer .oc-sdk-menu > button").last().click();
-    await panel.getByRole("menuitem").first().waitFor();
+    await panel.locator(".view-footer .workflow-destination").last().click();
+    await popover.getByRole("menuitem").first().waitFor();
     await sweep("detail-menu");
     await page.keyboard.press("Escape");
     await panel.getByRole("button", { name: "Delete change", exact: true }).click();
@@ -4531,6 +5454,91 @@ async function withPanel(run, filtering = false) {
 }
 
 const manifestPath = fileURLToPath(new URL("../package.json", import.meta.url));
+
+test("inline label filter searches the full loaded catalogue with no service or popover requests", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("#panel");
+    await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      __areas(
+        "first-change",
+        Array.from({ length: 180 }, (_, i) => `common-${i}-${"x".repeat(100)}`),
+      );
+      __areas("second-change", ["z-last-label"]);
+    });
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click();
+    await panel.locator('.board-shell button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+    await page.evaluate(() => __device("fine", "desktop", { popovers: false }));
+    const trigger = panel.getByRole("button", { name: "Labels", exact: true });
+    const picker = panel.getByRole("region", { name: "Label filter", exact: true });
+    const input = picker.getByRole("textbox", { name: "Search labels", exact: true });
+    const last = picker.getByRole("button", { name: "z-last-label", exact: true });
+    const counts = () => page.evaluate(() => [__requests.length, __menuRequests.length]);
+    const before = await counts();
+    await trigger.click();
+    assert.equal(await picker.locator(".metadata-suggestions button").count(), 181);
+    await input.fill("Z-LAST");
+    assert.equal(await picker.locator(".metadata-suggestions button").count(), 1);
+    await last.click();
+    await trigger.and(panel.locator('[aria-description="Contains, 1 label selected"]')).waitFor();
+    await panel
+      .getByRole("button", { name: "first-change", exact: true })
+      .waitFor({ state: "hidden" });
+    await input.press("Escape");
+    await trigger.and(panel.locator('[aria-expanded="false"]')).waitFor();
+    await trigger.click();
+    await picker.getByRole("button", { name: "Remove z-last-label", exact: true }).waitFor();
+    assert.equal(await trigger.innerText(), "1");
+    assert.deepEqual(await counts(), before);
+  }, true);
+});
+
+test("inline label draft survives internal focus, saves once on blur and discards on context change", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const panel = page.frameLocator("#panel");
+    const editor = panel.locator(".detail-metadata .label-selector");
+    const input = editor.getByRole("textbox", { name: "Add label", exact: true });
+    const goal = panel.getByRole("textbox", { name: "Goal", exact: true });
+    const select = (change) => panel.getByRole("button", { name: change, exact: true }).click();
+    const writes = () =>
+      page.evaluate(() =>
+        __requests
+          .filter(({ path }) => path === "/metadata")
+          .map(({ body }) => [body.change, body.value]),
+      );
+    await page.evaluate(() => __device("fine", "desktop", { popovers: false }));
+    await select("first-change");
+    await input.fill("stale");
+    await input.press("Enter");
+    await editor.getByRole("button", { name: "Remove stale", exact: true }).focus();
+    assert.deepEqual(await writes(), []);
+    const originalDirectory = await page.evaluate(() => ready.directory);
+    await page.evaluate(() => __directory("/tmp/replacement"));
+    await editor.waitFor({ state: "hidden" });
+    await page.evaluate((directory) => __directory(directory), originalDirectory);
+    await select("second-change");
+    await input.fill("saved");
+    await input.press("Enter");
+    await editor.getByRole("button", { name: "Remove saved", exact: true }).focus();
+    assert.deepEqual(await writes(), []);
+    await page.evaluate(() => __holdMetadata());
+    await goal.focus();
+    await editor.locator("input:disabled").waitFor();
+    assert.equal(await goal.evaluate((node) => node === document.activeElement), true);
+    await input.evaluate((node) => node.focus());
+    assert.equal(await goal.evaluate((node) => node === document.activeElement), true);
+    assert.deepEqual(await writes(), [["second-change", ["saved"]]]);
+    await page.evaluate(() => __releaseMetadata());
+    await editor.locator("input:enabled").waitFor();
+    await editor.getByRole("button", { name: "Remove saved", exact: true }).waitFor();
+    assert.deepEqual(await writes(), [["second-change", ["saved"]]]);
+    assert.equal(await page.locator("#action-popover").count(), 0);
+  }, true);
+});
 
 test("board filtering picker keeps repeated pointer and keyboard selections inside its boundary", async () => {
   await withPanel(async (browser, url) => {
@@ -5123,7 +6131,7 @@ test("board filtering and list view retain combined restrictions, disclosure and
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await page.evaluate(() => {
       __areas("first-change", ["feature", "api"]);
@@ -5152,8 +6160,12 @@ test("board filtering and list view retain combined restrictions, disclosure and
     await trigger.click();
     const picker = panel.getByRole("region", { name: "Label filter", exact: true });
     await picker.getByRole("button", { name: "feature", exact: true }).click();
+    await trigger.locator(".label-filter-count").waitFor();
     await page.keyboard.press("Escape");
-    const requests = await page.evaluate(() => __requests.length);
+    await picker.waitFor({ state: "hidden" });
+    const requests = await page.evaluate(
+      () => __requests.filter((r) => r.path !== "resize").length,
+    );
     const sections = await panel
       .locator(".stage h2 button")
       .evaluateAll((nodes) => nodes.map((n) => [n.textContent, n.getAttribute("aria-expanded")]));
@@ -5177,7 +6189,10 @@ test("board filtering and list view retain combined restrictions, disclosure and
       assert.equal(await page.evaluate(() => JSON.stringify(__stored())), stored);
     }
     await page.waitForFunction(() => __deviceStored()["presentation:changes"] === "list");
-    const extra = await page.evaluate((start) => __requests.slice(start), requests);
+    const extra = await page.evaluate(
+      (start) => __requests.filter((r) => r.path !== "resize").slice(start),
+      requests,
+    );
     assert.equal(extra.length, 3);
     assert.ok(
       extra.every(
@@ -5200,6 +6215,7 @@ test("board filtering and list view retain combined restrictions, disclosure and
     assert.doesNotMatch(request.text, /maintenance|feature|second/);
     await trigger.click();
     await picker.getByRole("button", { name: "Clear label filter", exact: true }).click();
+    await trigger.locator(".label-filter-count").waitFor({ state: "hidden" });
     await panel.getByRole("searchbox").fill("");
     assert.equal(await panel.locator('.stage h2 button[aria-expanded="true"]').count(), 0);
     await page.close();
@@ -5509,18 +6525,19 @@ test("a build under another manifest panel id references only that id", async ()
         await page.route("**/panel/main.js", (route) =>
           route.fulfill({ contentType: "text/javascript", body: text }),
         );
-        await page.goto(url);
-        const panel = page.frameLocator("iframe");
+        await page.goto(`${url}?workflow-links`);
+        const panel = page.frameLocator("#panel");
+        const popover = page.frameLocator("#action-popover");
         const card = panel
           .locator(".change-card")
           .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
         await card.getByRole("button", { name: "Apply", exact: true }).click();
-        await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
-        const attachment = await page.evaluate(
-          () => __requests.find((r) => r.path === "attach").body,
+        await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
+        const link = await page.evaluate(
+          () => __requests.find((r) => r.path === "session-link").body,
         );
-        assert.equal(attachment.providerId, "side-by-side-copy");
-        assert.deepEqual(attachment.data, {
+        assert.equal(link.providerId, "side-by-side-copy");
+        assert.deepEqual(link.data, {
           directory,
           root,
           planning: "fixture-planning",
@@ -5528,13 +6545,13 @@ test("a build under another manifest panel id references only that id", async ()
           collection: "active",
         });
         await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
         await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
         const launch = await page.evaluate(
           () => __requests.find((r) => r.path === "start-session").body,
         );
-        assert.equal(launch.providerId, attachment.providerId);
-        assert.deepEqual(launch.data, attachment.data);
+        assert.equal(launch.providerId, link.providerId);
+        assert.deepEqual(launch.data, link.data);
         assert.equal(launch.worktree, undefined);
         await page.evaluate(() =>
           __startResult({
@@ -5546,15 +6563,15 @@ test("a build under another manifest panel id references only that id", async ()
           }),
         );
         await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
         await page.waitForFunction(
           () => __requests.filter((r) => r.path === "start-session").length === 2,
         );
         const worktree = await page.evaluate(
           () => __requests.filter((r) => r.path === "start-session").at(-1).body,
         );
-        assert.equal(worktree.providerId, attachment.providerId);
-        assert.deepEqual(worktree.data, attachment.data);
+        assert.equal(worktree.providerId, link.providerId);
+        assert.deepEqual(worktree.data, link.data);
         assert.deepEqual(worktree.worktree, { kind: "new", name: "first-change" });
         await readyArchive(page, url);
         await confirmArchive(panel);
@@ -5726,12 +6743,14 @@ test("board card labels fit an ordered prefix with passive counts and full label
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     assert.equal(await card.locator(".affected-areas-compact").count(), 1, "compact label row");
     await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Compact view", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Compact view", exact: true }).click();
+    await page.locator("#action-popover").waitFor({ state: "detached" });
     const labels = [
       "one",
       "two",
@@ -5833,10 +6852,12 @@ test("board card label measurement follows resize, host typography and retained 
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Compact view", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Compact view", exact: true }).click();
+    await page.locator("#action-popover").waitFor({ state: "detached" });
     const labels = ["first", "second", "third", "fourth", "fifth"];
     await page.evaluate((labels) => {
       __areas("first-change", labels);
@@ -5950,7 +6971,8 @@ test("card and detail Primary and More expose matching stage workflows and desti
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     assert.equal(
@@ -5983,7 +7005,8 @@ test("card and detail Primary and More expose matching stage workflows and desti
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
       );
       await more.press("Enter");
-      const menu = panel.getByRole("menu");
+      const menu = popover.getByRole("menu");
+      await menu.waitFor();
       assert.deepEqual(
         await menu.getByRole("menuitem").allTextContents(),
         workflows
@@ -5992,21 +7015,22 @@ test("card and detail Primary and More expose matching stage workflows and desti
             ["current chat", "new chat"].map((place) => `${workflow} in ${place}`),
           ),
       );
-      assert.equal(await menu.locator(".oc-sdk-separator").count(), workflows.length - 2);
+      assert.equal(await menu.getByRole("separator").count(), workflows.length - 2);
       await page.keyboard.press("Escape");
-      assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+      await more.and(panel.locator(":focus")).waitFor();
       await card
         .getByRole("button", { name: `Run ${workflows[0]} in`, exact: true })
         .press("Space");
+      await menu.waitFor();
       assert.deepEqual(
-        await panel.getByRole("menuitem").allTextContents(),
+        await popover.getByRole("menuitem").allTextContents(),
         workflows[0] === "Apply" ? ["New chat", "New worktree"] : ["New chat"],
       );
       assert.equal(
         await card.getByRole("button", { name: workflows[0], exact: true }).getAttribute("title"),
         `Add ${workflows[0]} to the current chat. Use the arrow to run it in a new chat${workflows[0] === "Apply" ? " or worktree" : ""}.`,
       );
-      await panel.getByRole("menu").press("Escape");
+      await popover.getByRole("menu").press("Escape");
       await card.getByRole("button", { name: "first-change", exact: true }).click();
       assert.deepEqual(await panel.locator(".detail .workflow-main").allTextContents(), [
         workflows[0],
@@ -6023,8 +7047,9 @@ test("card and detail Primary and More expose matching stage workflows and desti
       assert.equal(await detailMore.locator("path").getAttribute("d"), dots);
       assert.equal(await detailMore.getAttribute("title"), "More");
       await detailMore.click();
+      await menu.waitFor();
       assert.deepEqual(
-        await panel.getByRole("menuitem").allTextContents(),
+        await popover.getByRole("menuitem").allTextContents(),
         workflows
           .slice(1)
           .flatMap((workflow) =>
@@ -6032,10 +7057,10 @@ test("card and detail Primary and More expose matching stage workflows and desti
           ),
       );
       assert.equal(
-        await panel.getByRole("menu").locator(".oc-sdk-separator").count(),
+        await popover.getByRole("menu").getByRole("separator").count(),
         workflows.length - 2,
       );
-      await panel.getByRole("menu").press("Escape");
+      await popover.getByRole("menu").press("Escape");
       for (const workflow of workflows.slice(0, 1)) {
         const arrow = panel
           .locator(".detail")
@@ -6045,12 +7070,13 @@ test("card and detail Primary and More expose matching stage workflows and desti
           `Add ${workflow} to the current chat. Use the arrow to run it in a new chat${workflow === "Apply" ? " or worktree" : ""}.`,
         );
         await arrow.click();
+        await menu.waitFor();
         assert.deepEqual(
-          await panel.getByRole("menuitem").allTextContents(),
+          await popover.getByRole("menuitem").allTextContents(),
           workflow === "Apply" ? ["New chat", "New worktree"] : ["New chat"],
         );
-        await panel.getByRole("menu").press("Escape");
-        assert.equal(await arrow.evaluate((node) => node === document.activeElement), true);
+        await popover.getByRole("menu").press("Escape");
+        await arrow.and(panel.locator(":focus")).waitFor();
       }
       await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
     }
@@ -6127,7 +7153,8 @@ test("Settings workflow checkboxes lock core, save optionals and refresh actions
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 900, height: 1000 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await page.waitForFunction(
       () => __completed.includes("/project/skills") && __completed.includes("/summaries"),
     );
@@ -6316,7 +7343,7 @@ test("Settings workflow checkboxes lock core, save optionals and refresh actions
     await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "More", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).waitFor();
+    await popover.getByRole("menuitem", { name: "Verify in current chat", exact: true }).waitFor();
     assert.equal(
       await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
       listings,
@@ -7636,7 +8663,8 @@ test("Change and all board modes share the native More-primary gap when closed a
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     await page.evaluate(() => {
@@ -7665,14 +8693,15 @@ test("Change and all board modes share the native More-primary gap when closed a
               await panel
                 .getByRole("button", { name: "View and section options", exact: true })
                 .click();
-              await panel.getByRole("menuitem", { name: mode, exact: true }).click();
+              await popover.getByRole("menuitem", { name: mode, exact: true }).click();
+              await page.locator("#action-popover").waitFor({ state: "detached" });
             }
             const surface = mode === "Change" ? panel.locator(".detail-footer") : card;
             const more = surface.getByRole("button", { name: "More", exact: true });
             for (const open of [false, true]) {
               if (open) {
                 await more.click();
-                await panel.getByRole("menu").waitFor();
+                await popover.getByRole("menu").waitFor();
               }
               const measured = await surface.evaluate((n) => {
                 const controls = [".workflow-more", ".workflow-main", ".workflow-destination"].map(
@@ -7695,7 +8724,7 @@ test("Change and all board modes share the native More-primary gap when closed a
               );
               if (open) {
                 await more.click();
-                assert.equal(await panel.getByRole("menu").count(), 0);
+                await page.locator("#action-popover").waitFor({ state: "detached" });
               }
             }
             if (mode === "Change")
@@ -7712,7 +8741,8 @@ test("profile actions match card and detail, plan existing changes and preserve 
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.waitFor();
     await page.evaluate(() => {
@@ -7726,7 +8756,8 @@ test("profile actions match card and detail, plan existing changes and preserve 
       if (surface !== card)
         await card.getByRole("button", { name: "first-change", exact: true }).click();
       await surface.getByRole("button", { name: "Run Fast-forward in", exact: true }).click();
-      assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), ["New chat"]);
+      await popover.getByRole("menu").waitFor();
+      assert.deepEqual(await popover.getByRole("menuitem").allTextContents(), ["New chat"]);
       await page.keyboard.press("Escape");
       await surface.getByRole("button", { name: "Fast-forward", exact: true }).click();
       await page.waitForFunction(() => __draft().includes("openspec-ff-change"));
@@ -7735,13 +8766,16 @@ test("profile actions match card and detail, plan existing changes and preserve 
       assert.match(ff, /Goal: Read the proposal/);
       assert.match(ff, /Do not create another change or implement code/);
       await surface.getByRole("button", { name: "More", exact: true }).click();
-      assert.deepEqual(await panel.getByRole("menuitem").allTextContents(), [
+      await popover.getByRole("menu").waitFor();
+      assert.deepEqual(await popover.getByRole("menuitem").allTextContents(), [
         "Continue in current chat",
         "Continue in new chat",
         "Explore in current chat",
         "Explore in new chat",
       ]);
-      await panel.getByRole("menuitem", { name: "Continue in current chat", exact: true }).click();
+      await popover
+        .getByRole("menuitem", { name: "Continue in current chat", exact: true })
+        .click();
       await page.waitForFunction(() => __draft().includes("openspec-continue-change"));
       const next = await page.evaluate(() => __draft());
       assert.match(next, /next ready planning artefact.*then stop/);
@@ -7756,7 +8790,7 @@ test("profile actions match card and detail, plan existing changes and preserve 
       .locator(".detail")
       .getByRole("button", { name: "Run Fast-forward in", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await page.waitForFunction(
       () => __requests.filter((r) => r.path === "start-session").length === 1,
     );
@@ -7765,7 +8799,7 @@ test("profile actions match card and detail, plan existing changes and preserve 
       /openspec-ff-change/,
     );
     await panel.locator(".detail").getByRole("button", { name: "More", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Continue in new chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Continue in new chat", exact: true }).click();
     await page.waitForFunction(
       () => __requests.filter((r) => r.path === "start-session").length === 2,
     );
@@ -7790,7 +8824,8 @@ test("a profile change during destination inspection refuses a stale workflow be
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await page.waitForFunction(() =>
       ["/project/skills", "/summaries"].every(
         (path) => __completed.filter((p) => p === path).length === 1,
@@ -7806,7 +8841,7 @@ test("a profile change during destination inspection refuses a stale workflow be
     await card.getByRole("button", { name: "Fast-forward", exact: true }).waitFor();
     await page.evaluate(() => __holdProjectReads());
     await card.getByRole("button", { name: "Run Fast-forward in", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await page.evaluate(() => __profile({ name: "custom", workflows: ["continue"] }));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await page.waitForFunction(
@@ -7831,7 +8866,8 @@ test("detail compact controls retain footer utilities and focus across themes, r
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({ hasTouch });
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).click();
       const footer = panel.locator(".detail-footer");
       const more = footer.getByRole("button", { name: "More", exact: true });
@@ -7906,8 +8942,8 @@ test("detail compact controls retain footer utilities and focus across themes, r
             for (const activation of ["pointer", "keyboard"]) {
               if (activation === "pointer") await more.click();
               else await more.press("Enter");
-              await panel.getByRole("menu").press("Escape");
-              assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+              await popover.getByRole("menu").press("Escape");
+              await more.and(panel.locator(":focus")).waitFor();
             }
             assert.equal(
               await footer.getByRole("button", { name: "Delete change", exact: true }).isEnabled(),
@@ -7948,7 +8984,8 @@ for (const surface of ["card", "detail"])
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       if (surface === "detail")
         await panel.getByRole("button", { name: "first-change", exact: true }).click();
       const card = panel
@@ -7958,14 +8995,14 @@ for (const surface of ["card", "detail"])
       await card.waitFor();
       assert.equal(await more.count(), 1, "board More control");
       await more.click();
-      await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
       await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
       assert.equal(
         await page.evaluate(() => __requests.filter((r) => r.path === "start-session").length),
         0,
       );
       await more.click();
-      await panel.getByRole("menuitem", { name: "Update in new chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "Update in new chat", exact: true }).click();
       await page.waitForFunction(
         () => __requests.filter((r) => r.path === "start-session").length === 1,
       );
@@ -7977,8 +9014,8 @@ for (const surface of ["card", "detail"])
       await page.evaluate(() => __holdStart());
       const arrow = card.getByRole("button", { name: "Run Apply in", exact: true });
       await arrow.press("Enter");
-      await panel.getByRole("menu").press("End");
-      await panel.getByRole("menu").press("Enter");
+      await popover.getByRole("menu").press("End");
+      await popover.getByRole("menu").press("Enter");
       await card.locator("button.workflow-main:disabled").waitFor();
       assert.equal(
         await arrow.evaluate(
@@ -8006,15 +9043,15 @@ for (const surface of ["card", "detail"])
           await panel.getByRole("button", { name: "Refresh", exact: true }).click();
         }
         await more.click();
-        const selection = panel.getByRole("menuitem").first();
-        await selection.evaluate((node) => {
-          window.__staleSelection = node;
-        });
+        await popover.getByRole("menuitem").first().waitFor();
+        const obsolete = await page.evaluate(
+          () => __menuRequests.filter(({ path }) => path === "popover-open").at(-1).body,
+        );
         const before = await page.evaluate(
           () => __requests.filter((r) => ["compose", "start-session"].includes(r.path)).length,
         );
         if (replacement === "session") {
-          await selection.evaluate(() => {
+          await panel.locator("body").evaluate(() => {
             window.__sessionDelivered = new Promise((resolve) => {
               const delivered = (event) => {
                 if (
@@ -8051,7 +9088,16 @@ for (const surface of ["card", "detail"])
           await page.evaluate(() => __directory("/other-project"));
           await panel.getByText("other-project", { exact: true }).waitFor();
         }
-        await panel.locator("body").evaluate(() => window.__staleSelection.click());
+        await page.locator("#action-popover").waitFor({ state: "detached" });
+        await page.evaluate(
+          ({ data, id }) =>
+            __serviceEvent("action-menu-selection", {
+              ownerId: data.ownerId,
+              openingId: id,
+              itemId: "0",
+            }),
+          obsolete,
+        );
         await panel
           .locator("body")
           .evaluate(
@@ -8074,11 +9120,13 @@ for (const surface of ["card", "detail"])
 test("board card activity retains its title slot, geometry and focused controls", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
-    await page.goto(url);
+    await page.goto(`${url}?workflow-links`);
     const panel = page.frameLocator("iframe");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "Apply", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
+    await page.evaluate(() => __session(null));
+    await card.locator(".session-activity button:disabled").waitFor();
     const primary = card.getByRole("button", { name: "Apply", exact: true });
     await primary.focus();
     const idle = await card.evaluate((node) => {
@@ -8096,7 +9144,8 @@ test("board card activity retains its title slot, geometry and focused controls"
           (node) =>
             node.querySelector("button").disabled &&
             node.querySelector("button").getClientRects().length > 0 &&
-            node.querySelector("button path").getAttribute("d") === "M6 12h12",
+            node.querySelector("button").getAttribute("aria-label") === "Track in this chat" &&
+            node.querySelector("button path").getAttribute("d") !== "M6 12h12",
         ),
       true,
     );
@@ -8116,7 +9165,7 @@ test("board card activity retains its title slot, geometry and focused controls"
               worktree: null,
               activity,
               outcome: null,
-              items: [__requests.find((r) => r.path === "attach").body],
+              items: [__requests.find((r) => r.path === "session-link").body],
             },
           ]),
         activity,
@@ -8257,7 +9306,8 @@ test("board card More discloses from one plain undivided trigger", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     const more = card.getByRole("button", { name: "More", exact: true });
     await more.waitFor();
@@ -8292,9 +9342,9 @@ test("board card More discloses from one plain undivided trigger", async () => {
         for (const activation of ["pointer", "keyboard"]) {
           if (activation === "pointer") await more.click();
           else await more.press("Enter");
-          await panel.getByRole("menu").waitFor();
-          await panel.getByRole("menu").press("Escape");
-          assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+          await popover.getByRole("menu").waitFor();
+          await popover.getByRole("menu").press("Escape");
+          await more.and(panel.locator(":focus")).waitFor();
         }
       }
     }
@@ -8573,7 +9623,8 @@ test("release flags retain search, collapse controls and read-only Config and Sp
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await t.test(
       "disabled Board filtering omits its entry point",
@@ -8584,12 +9635,12 @@ test("release flags retain search, collapse controls and read-only Config and Sp
         assert.equal(await panel.getByRole("button", { name: /Filter/i }).count(), 0);
         assert.equal(await panel.locator('button[aria-label="Filter"]').count(), 0);
         assert.equal(await panel.locator('button[aria-label="Labels"]').count(), 0);
-        assert.equal(await panel.locator(".label-filter-dropdown").count(), 0);
+        assert.equal(await page.locator("#action-popover").count(), 0);
       },
     );
     for (const name of ["Collapse all", "Expand all"]) {
       await panel.getByRole("button", { name: "View and section options", exact: true }).click();
-      await panel.getByRole("menuitem", { name, exact: true }).click();
+      await popover.getByRole("menuitem", { name, exact: true }).click();
     }
     await panel.getByRole("searchbox").fill("first");
     assert.equal(await panel.locator(".change-card").count(), 1);
@@ -8909,6 +9960,580 @@ test("Project tab changes pin the document start for pointer, touch and keyboard
   });
 });
 
+test("Track and Untrack target one current-chat link without changing its draft or older links", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    const status = page.frameLocator("#status");
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      const data = {
+        directory,
+        root,
+        planning: "fixture-planning",
+        change: "first-change",
+        collection: "active",
+      };
+      const legacy = { id: data.change, url: "https://openspec.dev/docs/quickstart", data };
+      const linkId = trackingId(data);
+      const otherLink = {
+        id: linkId,
+        url: `https://openspec.dev/docs/quickstart#openchamber-change-v1-${linkId.split(":").at(-1)}`,
+        data,
+      };
+      __sessions([
+        ...["fixture-session", "other-session"].map((id) => ({
+          id,
+          title: id,
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: id === "fixture-session" ? [legacy] : [legacy, otherLink],
+        })),
+      ]);
+    });
+    await status.getByRole("button", { name: "Open board", exact: true }).click();
+    const board = page.frameLocator("#board");
+    const popup = page.frameLocator("#action-popover");
+    const firstCard = board.locator(".change-card").filter({
+      has: board.getByRole("button", { name: "first-change", exact: true }),
+    });
+    const firstTrack = firstCard.getByRole("button", { name: "Track in this chat", exact: true });
+    const secondTrack = board
+      .locator(".change-card")
+      .filter({
+        has: board.getByRole("button", { name: "second-change", exact: true }),
+      })
+      .getByRole("button", { name: "Track in this chat", exact: true });
+    const before = await page.evaluate(() => __draft());
+    await firstTrack.click();
+    const row = status.locator('article[data-change="first-change"]');
+    await row.getByRole("button", { name: "More", exact: true }).waitFor();
+    await secondTrack.click();
+    const second = status.locator('article[data-change="second-change"]');
+    await second.getByRole("button", { name: "More", exact: true }).waitFor();
+    await firstTrack.click();
+    await row.getByRole("button", { name: "More", exact: true }).press("Enter");
+    await popup.getByRole("menuitem", { name: "Untrack in this chat" }).waitFor();
+    await page.evaluate(() => __trackingReply("lost"));
+    await popup.getByRole("menuitem", { name: "Untrack in this chat" }).click();
+    await row.waitFor({ state: "detached" });
+    await page.waitForFunction(() =>
+      __requests.some(
+        ({ path, body }) => path === "/summaries" && body.changeIds?.join() === "second-change",
+      ),
+    );
+    assert.equal(await second.isVisible(), true);
+    assert.equal(
+      await status
+        .getByRole("button", { name: "Open board", exact: true })
+        .evaluate((button) => button === document.activeElement),
+      true,
+    );
+    const { mutations, otherEffects, items, draft, trackingToasts } = await page.evaluate(() => ({
+      mutations: __requests.filter(
+        ({ path }) => path === "session-link" || path === "session-unlink",
+      ),
+      otherEffects: __requests.filter(({ path }) =>
+        ["compose", "attach", "start-session", "send", "open-session"].includes(path),
+      ),
+      items: JSON.parse(localStorage.getItem("fixture-sessions")).map((session) => session.items),
+      draft: __draft(),
+      trackingToasts: [
+        ...__trackingHostToasts,
+        ...__requests
+          .filter(({ path, body }) => path === "toast" && body.kind === "success")
+          .map(({ body }) => body.message),
+      ],
+    }));
+    assert.equal(draft, before);
+    assert.deepEqual(otherEffects, []);
+    assert.deepEqual(trackingToasts, [
+      "Linked to this session.",
+      "Linked to this session.",
+      "Change untracked from this chat.",
+    ]);
+    assert.deepEqual(
+      mutations.map(({ path }) => path),
+      ["session-link", "session-link", "session-unlink"],
+    );
+    const [first, secondLink, removed] = mutations.map(({ body }) => body);
+    assert.notEqual(first.url, secondLink.url);
+    assert.notEqual(first.id, first.data.change);
+    assert.deepEqual(removed, { url: first.url, sessionId: "fixture-session" });
+    assert.deepEqual(
+      items.map((links) => links.map(({ url }) => url)),
+      [
+        ["https://openspec.dev/docs/quickstart", secondLink.url],
+        ["https://openspec.dev/docs/quickstart", first.url],
+      ],
+    );
+    const selectedReads = await page.evaluate(() =>
+      __requests
+        .filter(({ path, body }) => path === "/summaries" && body.changeIds)
+        .map(({ body }) => body.changeIds),
+    );
+    assert.deepEqual(selectedReads.at(-1), ["second-change"]);
+    await page.evaluate(() => __session("other-session"));
+    await row.getByRole("button", { name: "More", exact: true }).waitFor();
+    assert.equal(await second.isVisible(), false);
+    const beforeHeld = await page.evaluate(
+      () => __requests.filter(({ path }) => path === "/summaries").length,
+    );
+    await page.evaluate(() => __holdSummaries());
+    const refresh = status.getByRole("button", { name: "Refresh", exact: true });
+    await refresh.click();
+    await page.waitForFunction(
+      (count) => __requests.filter(({ path }) => path === "/summaries").length > count,
+      beforeHeld,
+    );
+    await firstCard.getByRole("button", { name: "More", exact: true }).click();
+    await popup.getByRole("menuitem", { name: "Untrack in this chat", exact: true }).click();
+    await row.waitFor({ state: "detached" });
+    await page.evaluate(() => __releaseSummaries());
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    assert.equal(await row.count(), 0);
+  });
+});
+
+test("tracking guards pending operations, coverage, retired menus and late replies", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    const status = page.frameLocator("#status");
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      __sessions(
+        ["fixture-session", "replacement"].map((id) => ({
+          id,
+          title: id,
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: id === "fixture-session" ? "running" : "idle",
+          outcome: null,
+          items: id === "replacement" ? ["first-change"] : [],
+        })),
+      );
+    });
+    await status.getByRole("button", { name: "Open board", exact: true }).click();
+    const board = page.frameLocator("#board");
+    const card = board.locator(".change-card").filter({
+      has: board.getByRole("button", { name: "first-change", exact: true }),
+    });
+    const track = card.getByRole("button", { name: "Track in this chat", exact: true });
+    await track.locator(":scope:enabled").waitFor();
+    assert.match(await track.locator("svg path").getAttribute("d"), /^M10 13a4/);
+    await page.evaluate(() => __features({ popovers: true }));
+    await track.locator(":scope:disabled").waitFor();
+    await page.evaluate(() => {
+      __features({ popovers: true, sessionLinks: true });
+      __coverage("loading");
+    });
+    await track.locator(":scope:disabled").waitFor();
+    await page.evaluate(() => __coverage("ready"));
+    await track.locator(":scope:enabled").waitFor();
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    const snapshotReads = await page.evaluate(
+      () =>
+        __requests.filter(({ path, body }) => path === "workspace-read" && body.kind === "sessions")
+          .length,
+    );
+    await page.evaluate(() => __holdWorkspaceReads());
+    await track.click();
+    await page.waitForFunction(
+      (count) =>
+        __requests.filter(({ path, body }) => path === "workspace-read" && body.kind === "sessions")
+          .length > count,
+      snapshotReads,
+    );
+    await page.evaluate(() => {
+      __session("replacement");
+      __releaseWorkspaceReads();
+    });
+    await status
+      .getByRole("button", { name: "first-change", exact: true })
+      .locator(":scope:enabled")
+      .waitFor();
+    assert.equal(
+      await page.evaluate(() => __requests.some(({ path }) => path === "session-link")),
+      false,
+    );
+    await page.evaluate(() => __session("fixture-session"));
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    await track.locator(":scope:enabled").waitFor();
+    await page.evaluate(() => {
+      __trackingReply("lost");
+      __holdTracking();
+    });
+    await track.click();
+    await page.waitForFunction(() => __requests.some(({ path }) => path === "session-link"));
+    assert.equal(await track.isDisabled(), true);
+    await track.evaluate((button) => button.click());
+    await page.evaluate(() => __session("replacement"));
+    const row = status.locator('article[data-change="first-change"]');
+    const more = row.getByRole("button", { name: "More", exact: true });
+    await more.locator(":scope:enabled").waitFor();
+    await page.evaluate(() => __releaseTracking());
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem("fixture-sessions"))[0].items.length === 1,
+    );
+    assert.equal(
+      await page.evaluate(() => __requests.filter(({ path }) => path === "session-link").length),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        __requests.some(
+          ({ path, body }) => path === "toast" && body.message === "Change tracked in this chat.",
+        ),
+      ),
+      false,
+    );
+    await more.click();
+    const child = page.frameLocator("#action-popover");
+    await page.evaluate(() => __holdMenuSelection());
+    await child.getByRole("menuitem", { name: "Untrack in this chat", exact: true }).click();
+    await page.waitForFunction(() =>
+      __menuRequests.some(({ path }) => path === "/action-menu/select"),
+    );
+    const reads = await page.evaluate(
+      () => __requests.filter(({ path }) => path === "/changes").length,
+    );
+    await page.evaluate(() => {
+      __session("fixture-session");
+      __releaseMenuSelection();
+    });
+    await page.locator("#action-popover").waitFor({ state: "detached" });
+    await page.waitForFunction(
+      (reads) => __requests.filter(({ path }) => path === "/changes").length > reads,
+      reads,
+    );
+    await more.locator(":scope:enabled").waitFor();
+    await row.getByRole("img", { name: "Running", exact: true }).waitFor();
+    assert.equal(
+      await page.evaluate(() => __requests.some(({ path }) => path === "session-unlink")),
+      false,
+    );
+    await page.evaluate(() => {
+      __trackingReply("rejected");
+      __holdTracking();
+    });
+    await more.click();
+    await child.getByRole("menuitem", { name: "Untrack in this chat", exact: true }).click();
+    await page.waitForFunction(() => __requests.some(({ path }) => path === "session-unlink"));
+    assert.equal(await more.isDisabled(), true);
+    await page.evaluate(() => __releaseTracking());
+    await page.waitForFunction(() =>
+      __requests.some(
+        ({ path, body }) =>
+          path === "toast" && body.kind === "error" && body.message === "No confirmed link update",
+      ),
+    );
+    assert.equal(await row.isVisible(), true);
+    assert.equal(
+      await page.evaluate(() => __requests.filter(({ path }) => path === "session-unlink").length),
+      1,
+    );
+  });
+});
+
+test("current-chat workflow tracks after accepted composition and retains the link across discard", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    await page.evaluate(() =>
+      __sessions(
+        ["fixture-session", "replacement"].map((id) => ({
+          id,
+          title: id,
+          projectId: "origin-project",
+          directory,
+          createdAt: 1,
+          updatedAt: 1,
+          activity: "idle",
+          outcome: null,
+          parentId: null,
+          archivedAt: null,
+          worktree: null,
+          items: [],
+        })),
+      ),
+    );
+    const status = page.frameLocator("#status");
+    await status.getByRole("button", { name: "Open board", exact: true }).click();
+    const panel = page.frameLocator("#board");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card
+      .getByRole("button", { name: "Track in this chat", exact: true })
+      .locator(":scope:enabled")
+      .waitFor();
+    const apply = card.getByRole("button", { name: "Apply", exact: true });
+    const row = status.locator('article[data-change="first-change"]');
+    await page.evaluate(() => __failCompose());
+    await apply.click();
+    await page.waitForFunction(() =>
+      __requests.some(
+        ({ path, body }) => path === "toast" && body.message === "Composer unavailable",
+      ),
+    );
+    assert.deepEqual(
+      await page.evaluate(() => [
+        __draft(),
+        __requests.filter(({ path }) => path === "session-link").length,
+      ]),
+      ["Earlier draft", 0],
+    );
+
+    await page.evaluate(() => __trackingReply("rejected"));
+    await apply.click();
+    await page.waitForFunction(
+      () =>
+        __requests.some(
+          ({ path, body }) => path === "toast" && body.message === "No confirmed link update",
+        ),
+      null,
+      { timeout: 5000 },
+    );
+    assert.match(await page.evaluate(() => __draft()), /openspec-apply-change.*first-change/s);
+    assert.equal(await row.count(), 0);
+
+    await page.evaluate(() => {
+      __trackingReply("lost");
+      __holdCompose();
+    });
+    await apply.click();
+    await page.waitForFunction(
+      () => __requests.filter(({ path }) => path === "compose").length === 3,
+    );
+    await apply.evaluate((button) => button.click());
+    await page.evaluate(() => __releaseCompose());
+    await row.waitFor();
+    const link = await page.evaluate(
+      () => __requests.filter(({ path }) => path === "session-link").at(-1).body,
+    );
+    assert.equal(link.sessionId, "fixture-session");
+    assert.equal(link.data.change, "first-change");
+    assert.match(link.url, /#openchamber-change-v1-/);
+    await page.evaluate(() => __draft(""));
+    assert.equal(await row.isVisible(), true);
+
+    await row.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.waitForFunction(() => __draft().includes("openspec-apply-change"));
+    await row.getByRole("button", { name: "More", exact: true }).click();
+    await page
+      .frameLocator("#action-popover")
+      .getByRole("menuitem", { name: "Untrack in this chat" })
+      .click();
+    await row.waitFor({ state: "detached" });
+    assert.match(await page.evaluate(() => __draft()), /openspec-apply-change/);
+
+    await page.evaluate(() => __holdCompose());
+    await apply.click();
+    await page.waitForFunction(
+      () => __requests.filter(({ path }) => path === "compose").length === 5,
+    );
+    await page.evaluate(() => {
+      __session("replacement");
+      __releaseCompose();
+    });
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __requests
+          .filter(({ path }) =>
+            ["session-link", "session-unlink", "attach", "start-session", "prompt"].includes(path),
+          )
+          .map(({ path, body }) => [path, body.sessionId]),
+      ),
+      [
+        ["session-link", "fixture-session"],
+        ["session-link", "fixture-session"],
+        ["session-unlink", "fixture-session"],
+      ],
+    );
+  });
+});
+
+test("Work Status uses a separate fitted host popover for workflow destinations", async () => {
+  await withPanel(async (browser, url) => {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 340, height: 700 }, hasTouch });
+      await page.goto(`${url}?status`);
+      const status = page.frameLocator("#status");
+      const empty = status.getByText("Nothing tracked", { exact: true });
+      await empty.waitFor();
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((theme) => __theme(theme), theme);
+        await status.locator(`html[data-oc-theme="${theme}"]`).waitFor();
+        const colours = await empty.evaluate((node) => {
+          const muted = document.createElement("span");
+          muted.className = "status-stale";
+          muted.hidden = true;
+          node.parentElement.append(muted);
+          const actual = getComputedStyle(node).color;
+          const secondary = getComputedStyle(muted).color;
+          muted.remove();
+          return { actual, secondary, foreground: getComputedStyle(document.body).color };
+        });
+        assert.equal(colours.actual, colours.secondary);
+        assert.notEqual(colours.actual, colours.foreground);
+      }
+      await page.evaluate((touch) => {
+        __device(touch ? "coarse" : "fine", touch ? "phone" : "desktop");
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change"],
+          },
+        ]);
+      }, hasTouch);
+      const trigger = status.getByRole("button", { name: "More", exact: true });
+      await trigger.locator(":scope:enabled").waitFor();
+      assert.equal(await trigger.getAttribute("data-variant"), "ghost");
+      assert.equal(await trigger.getAttribute("data-size"), "xs");
+      const apply = status.getByRole("button", { name: "Apply", exact: true });
+      assert.equal(await apply.getAttribute("data-size"), "xs");
+      assert.equal(await apply.getAttribute("data-variant"), "default");
+      const geometry = await status.locator(".status-actions").evaluate((node) =>
+        [...node.querySelectorAll("button")].map((button) => {
+          const { left, right, width, height } = button.getBoundingClientRect();
+          return {
+            name: button.getAttribute("aria-label") ?? button.textContent,
+            left,
+            right,
+            width,
+            height,
+          };
+        }),
+      );
+      assert.deepEqual(
+        geometry.map(({ name }) => name),
+        ["More", "Apply"],
+      );
+      assert.ok(geometry[0].right < geometry[1].left);
+      if (hasTouch) assert.ok(geometry.every(({ width, height }) => width >= 44 && height >= 44));
+      const utilities = status.locator(".status-utilities button");
+      assert.ok((await utilities.count()) > 0);
+      assert.equal(
+        await utilities.evaluateAll((buttons) =>
+          buttons.every(
+            (button) => button.dataset.size === "xs" && button.dataset.variant === "ghost",
+          ),
+        ),
+        true,
+      );
+      assert.equal(
+        await status.getByRole("button", { name: "Run Apply in", exact: true }).count(),
+        0,
+      );
+      await page.waitForFunction(() => {
+        const frame = document.querySelector("#status");
+        const root = frame.contentDocument.querySelector("#root");
+        return frame.clientHeight === Math.ceil(root.getBoundingClientRect().height);
+      });
+      await status
+        .locator("body")
+        .evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      const before = await page.evaluate(() => __requests.length);
+      const popover = page.locator("#action-popover");
+      const child = page.frameLocator("#action-popover");
+      const menu = child.getByRole("menu", { name: "More", exact: true });
+      await trigger.focus();
+      if (!hasTouch) {
+        await page.keyboard.press("Tab");
+        await apply.and(status.locator(":focus")).waitFor();
+        await page.keyboard.press("Shift+Tab");
+        await trigger.and(status.locator(":focus")).waitFor();
+      }
+      assert.equal(await popover.count(), 0);
+      if (hasTouch) await trigger.tap();
+      else await trigger.press("Enter");
+      await menu.waitFor();
+      assert.equal(await popover.getAttribute("data-placement"), hasTouch ? "sheet" : "anchored");
+      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [
+        "Apply in new chat",
+        "Apply in new worktree",
+        "Verify in current chat",
+        "Verify in new chat",
+        "Update in current chat",
+        "Update in new chat",
+        "Untrack in this chat",
+      ]);
+      assert.equal(await menu.getByRole("separator").count(), 3);
+      assert.equal(await child.locator("article, footer").count(), 0);
+      const chat = menu.getByRole("menuitem", { name: "Apply in new chat", exact: true });
+      if (hasTouch) assert.ok((await chat.boundingBox()).height >= 44);
+      await page.evaluate(() => __theme("light"));
+      await child.locator('html[data-oc-theme="light"]').waitFor();
+      await chat.press("ArrowDown");
+      const tree = menu.getByRole("menuitem", { name: "Apply in new worktree", exact: true });
+      assert.equal(await tree.evaluate((button) => button === document.activeElement), true);
+      await tree.press("Escape");
+      await popover.waitFor({ state: "detached" });
+      assert.equal(await trigger.evaluate((button) => button === document.activeElement), true);
+      assert.deepEqual(
+        await page.evaluate(
+          (start) =>
+            __requests
+              .slice(start)
+              .filter(({ path }) =>
+                [
+                  "/changes",
+                  "/summaries",
+                  "compose",
+                  "start-session",
+                  "session-link",
+                  "session-unlink",
+                ].includes(path),
+              ),
+          before,
+        ),
+        [],
+      );
+      await trigger.click();
+      await menu.waitFor();
+      await chat.click();
+      await page.waitForFunction(() => __requests.some(({ path }) => path === "start-session"));
+      const operations = await page.evaluate(() => ({
+        opens: __menuRequests
+          .filter(({ path }) => path === "popover-open")
+          .map(({ body }) => body.id),
+        starts: __requests.filter(({ path }) => path === "start-session").map(({ body }) => body),
+      }));
+      assert.equal(new Set(operations.opens).size, 2);
+      assert.equal(operations.starts.length, 1);
+      assert.match(operations.starts[0].url, /#openchamber-change-v1-/);
+      assert.equal(operations.starts[0].data.change, "first-change");
+      assert.equal(operations.starts[0].worktree, undefined);
+      await page.close();
+    }
+  });
+});
+
 test(
   "status entry themes before paint, sizes its frame and gates absent projects",
   { skip: workStatusDisabled },
@@ -8993,7 +10618,7 @@ test(
 );
 
 test(
-  "status automatic tracking uses listing counts only and coalesces shown-session turns",
+  "status lists every linked change and coalesces shown-session turns",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -9014,7 +10639,7 @@ test(
             worktree: null,
             activity: "idle",
             outcome: null,
-            items: ["first-change", "second-change"].map((id) => ({
+            items: ["second-change", "first-change", "second-change"].map((id) => ({
               id,
               data: {
                 directory,
@@ -9029,9 +10654,48 @@ test(
       );
       const row = section.locator('article[data-change="first-change"]');
       await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
-      assert.equal(await section.locator("article").count(), 1, "the first valid reference wins");
+      assert.deepEqual(
+        await section
+          .locator("article")
+          .evaluateAll((items) => items.map((item) => item.dataset.change)),
+        ["first-change", "second-change"],
+      );
       const reads = await page.evaluate(
         () => __requests.filter((r) => r.path === "/changes").length,
+      );
+      const readCalls = await page.evaluate(
+        () =>
+          __requests.filter(({ path }) =>
+            ["/changes", "/summaries", "/project/skills"].includes(path),
+          ).length,
+      );
+      for (const [activity, outcome, label] of [
+        ["running", null, "Running"],
+        ["waiting-permission", null, "Waiting"],
+        ["idle", "failed", "Failed"],
+        ["idle", "completed", "Idle"],
+      ]) {
+        await page.evaluate(
+          ([activity, outcome]) => {
+            __sessions([{ ...sessions[0], activity, outcome }]);
+          },
+          [activity, outcome],
+        );
+        await section
+          .locator("article")
+          .last()
+          .getByRole("img", { name: label, exact: true })
+          .waitFor();
+        assert.equal(await section.getByRole("img", { name: label, exact: true }).count(), 2);
+      }
+      assert.equal(
+        await page.evaluate(
+          () =>
+            __requests.filter(({ path }) =>
+              ["/changes", "/summaries", "/project/skills"].includes(path),
+            ).length,
+        ),
+        readCalls,
       );
       await page.evaluate(() => {
         __edit("changed");
@@ -9050,9 +10714,7 @@ test(
       );
       assert.equal(
         await page.evaluate(() =>
-          __requests.some((r) =>
-            ["/tasks", "/summaries", "/section/summary", "/document"].includes(r.path),
-          ),
+          __requests.some((r) => ["/tasks", "/section/summary", "/document"].includes(r.path)),
         ),
         false,
       );
@@ -9074,7 +10736,7 @@ test(
   },
 );
 
-test("status list rows retain Open focus, shared indicator and native geometry across activity and refresh", async () => {
+test("status rows retain name focus, passive activity and native layout across activity and refresh", async () => {
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({
@@ -9096,38 +10758,83 @@ test("status list rows retain Open focus, shared indicator and native geometry a
             worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "running",
             outcome: null,
-            items: [],
+            items: ["first-change"],
           },
         ]),
       );
       const section = page.frameLocator("#status");
       const row = section.locator("article");
-      const open = row.getByRole("button", { name: "Open", exact: true });
+      const open = row.getByRole("button", { name: "first-change", exact: true });
       await open.focus();
       const original = await open.elementHandle();
       await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
-      assert.equal(await row.locator(".oc-sdk-progress,.indicator-outline").count(), 0);
-      assert.deepEqual(
-        await section
-          .getByRole("button")
-          .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height)),
-        Array(4).fill(hasTouch ? 36 : 28),
+      assert.equal(await row.locator(".indicator-outline,.change-indicator").count(), 0);
+      const nameStyle = () =>
+        open.evaluate(async (node) => {
+          const style = getComputedStyle(node);
+          const probe = document.createElement("span");
+          probe.style.color = "var(--oc-muted)";
+          node.after(probe);
+          const muted = getComputedStyle(probe).color;
+          probe.remove();
+          await Promise.all(node.getAnimations().map((animation) => animation.finished));
+          return {
+            colour: style.color,
+            muted,
+            foreground: getComputedStyle(document.body).color,
+            box: [
+              style.backgroundColor,
+              style.backgroundImage,
+              style.boxShadow,
+              style.borderTopWidth,
+            ],
+            padding: [style.paddingInlineStart, style.paddingInlineEnd],
+            outline: style.outlineStyle,
+          };
+        });
+      const textOnly = {
+        box: ["rgba(0, 0, 0, 0)", "none", "none", "0px"],
+        padding: ["0px", "0px"],
+      };
+      if (!hasTouch) await page.mouse.move(0, 0);
+      await section.getByRole("button", { name: "Open board", exact: true }).focus();
+      const rest = await nameStyle();
+      assert.deepEqual(rest.box, textOnly.box);
+      assert.deepEqual(rest.padding, textOnly.padding);
+      assert.equal(rest.colour, rest.muted);
+      if (!hasTouch) {
+        await open.hover();
+        const hover = await nameStyle();
+        assert.equal(hover.colour, hover.foreground);
+        assert.deepEqual(hover.box, textOnly.box);
+        assert.deepEqual(hover.padding, textOnly.padding);
+        await open.focus();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Shift+Tab");
+        await open.and(section.locator(":focus-visible")).waitFor();
+        assert.equal((await nameStyle()).outline, "solid");
+      }
+      await open.focus();
+      const dimensions = await section.getByRole("button").evaluateAll((buttons) =>
+        buttons.map((n) => ({
+          width: n.getBoundingClientRect().width,
+          height: n.getBoundingClientRect().height,
+        })),
       );
-      assert.equal(
-        await row.locator(".status-row").evaluate((n) => n.getBoundingClientRect().height),
-        hasTouch ? 44 : 28,
-      );
+      assert.equal(dimensions.length, 6);
+      assert.ok(dimensions.every(({ height }) => height === dimensions[0].height));
+      if (hasTouch) assert.ok(dimensions.every(({ width, height }) => width >= 44 && height >= 44));
       assert.equal(
         await section.locator("#root").evaluate((root) => {
           const controls = root.querySelector(".status-utilities").getBoundingClientRect();
-          const open = root.querySelector("article button").getBoundingClientRect();
-          const indicator = root.querySelector(".change-indicator").getBoundingClientRect();
-          const header = root.querySelector("header").getBoundingClientRect();
+          const row = root.querySelector(".status-row").getBoundingClientRect();
+          const indicator = root.querySelector(".status-activity").getBoundingClientRect();
+          const progress = root.querySelector(".status-progress").getBoundingClientRect();
           return (
-            controls.right === open.right &&
-            indicator.left === header.left &&
-            header.height >= controls.height &&
-            Math.abs((controls.top + controls.bottom) / 2 - (header.top + header.bottom) / 2) < 1
+            controls.top >= progress.bottom &&
+            indicator.left === row.left &&
+            progress.left === row.left &&
+            !root.querySelector("header")
           );
         }),
         true,
@@ -9170,7 +10877,7 @@ test("status list rows retain Open focus, shared indicator and native geometry a
             worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "waiting-question",
             outcome: null,
-            items: [],
+            items: ["first-change"],
           },
         ]),
       );
@@ -9183,7 +10890,7 @@ test("status list rows retain Open focus, shared indicator and native geometry a
         await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
         listings,
       );
-      assert.equal(await row.getByRole("button").count(), 1);
+      assert.equal(await row.getByRole("button").count(), 3);
       assert.equal(
         await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
         true,
@@ -9198,20 +10905,11 @@ test("status list rows retain Open focus, shared indicator and native geometry a
         animations: "disabled",
       });
       await page.evaluate(() => __fontSize("20px"));
-      assert.equal(
-        await section
-          .getByRole("button")
-          .evaluateAll((buttons) =>
-            buttons.every(
-              (n) =>
-                Math.abs(
-                  n.getBoundingClientRect().height -
-                    ((matchMedia("(pointer: coarse)").matches ? 36 : 28) * 20) / 14,
-                ) < 0.05,
-            ),
-          ),
-        true,
-      );
+      await section.locator('html[style*="font-size: 20px"]').waitFor();
+      const scaled = await section
+        .getByRole("button")
+        .evaluateAll((buttons) => buttons.map((n) => n.getBoundingClientRect().height));
+      assert.ok(scaled.every((height, i) => height > dimensions[i].height));
       await page.close();
     }
   });
@@ -9239,7 +10937,7 @@ test("status list rows share computed activity colours and retain long accessibl
             worktree: { name, directory, branch: name },
             activity: "running",
             outcome: null,
-            items: [],
+            items: [name],
           },
         ]);
       }, longName);
@@ -9257,7 +10955,7 @@ test("status list rows share computed activity colours and retain long accessibl
       );
       await status.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
       await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
-      const open = row.getByRole("button", { name: "Open", exact: true });
+      const open = row.getByRole("button", { name: longName, exact: true });
       const retained = await open.elementHandle();
       await open.focus();
       const reads = await page.evaluate(
@@ -9287,50 +10985,46 @@ test("status list rows share computed activity colours and retain long accessibl
                   worktree: { name, directory, branch: name },
                   activity,
                   outcome,
-                  items: [],
+                  items: [name],
                 },
               ]),
             [longName, activity, outcome],
           );
-          const indicator = row.locator(`.change-indicator[data-state="${state}"]`);
+          const indicator = row.locator(`.status-activity[data-state="${state}"]`);
           await indicator.waitFor();
-          assert.equal(await row.locator(".indicator-outline,.oc-sdk-progress").count(), 0);
-          assert.equal(
-            await indicator.locator(".indicator-glyph svg").count(),
-            state === "idle" ? 0 : 1,
-          );
-          if (state !== "idle") {
-            const colours = await indicator.locator(".indicator-glyph").evaluate((node, token) => {
-              const probe = document.createElement("span");
-              probe.style.color = `var(${token})`;
-              node.append(probe);
-              const result = [getComputedStyle(node).color, getComputedStyle(probe).color];
-              probe.remove();
-              return result;
-            }, token);
-            assert.equal(colours[0], colours[1]);
-            if (state === "failed") {
-              assert.equal(
-                await indicator.locator(".indicator-glyph path").evaluate((path) => {
-                  const box = path.getBBox();
-                  return (
-                    getComputedStyle(path).fill !== "none" &&
-                    box.width === box.height &&
-                    Math.abs(path.getTotalLength() - 4 * box.width) < 0.01
-                  );
-                }),
-                true,
-              );
-            }
+          assert.equal(await row.locator(".indicator-outline,.change-indicator").count(), 0);
+          assert.equal(await indicator.locator("svg").count(), 1);
+          const colours = await indicator.evaluate((node, token) => {
+            const probe = document.createElement("span");
+            probe.style.color = `var(${token})`;
+            node.append(probe);
+            const result = [getComputedStyle(node).color, getComputedStyle(probe).color];
+            probe.remove();
+            return result;
+          }, token);
+          assert.equal(colours[0], colours[1]);
+          if (state === "failed") {
+            assert.equal(
+              await indicator.locator("path").evaluate((path) => {
+                const box = path.getBBox();
+                return (
+                  getComputedStyle(path).fill !== "none" &&
+                  box.width === box.height &&
+                  Math.abs(path.getTotalLength() - 4 * box.width) < 0.01
+                );
+              }),
+              true,
+            );
           }
           assert.equal(
             await retained.evaluate((node) => node.isConnected && document.activeElement === node),
             true,
           );
-          assert.equal(await open.getAttribute("aria-description"), longName);
           assert.equal(
-            await indicator.locator(".indicator-arc").getAttribute("stroke-dasharray"),
-            "50 100",
+            await row
+              .getByRole("progressbar", { name: "1 of 2 tasks complete" })
+              .getAttribute("aria-valuenow"),
+            "50",
           );
         }
       }
@@ -9362,7 +11056,7 @@ test("status list rows share computed activity colours and retain long accessibl
   });
 });
 
-test("status list rows offer only scoped Open and omit taskless arcs and invented percentages", async () => {
+test("status rows use task or artefact progress and open the scoped change by name", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(`${url}?status`);
@@ -9380,18 +11074,18 @@ test("status list rows offer only scoped Open and omit taskless arcs and invente
           worktree: { name: "first-change", directory, branch: "first-change" },
           activity: "idle",
           outcome: null,
-          items: [],
+          items: ["first-change"],
         },
       ]),
     );
     const section = page.frameLocator("#status");
     const row = section.locator("article");
     await row.waitFor();
-    for (const [stage, count] of [
-      ["planning", null],
-      ["ready", "0 of 2 tasks complete"],
-      ["progress", "1 of 2 tasks complete"],
-      ["complete", "2 of 2 tasks complete"],
+    for (const [stage, count, primary] of [
+      ["planning", "0 of 3 artefacts complete", "Propose"],
+      ["ready", "0 of 2 tasks complete", "Apply"],
+      ["progress", "1 of 2 tasks complete", "Apply"],
+      ["complete", "2 of 2 tasks complete", "Archive"],
     ]) {
       await page.evaluate((stage) => __stage("first-change", stage), stage);
       const before = await page.evaluate(
@@ -9403,59 +11097,17 @@ test("status list rows offer only scoped Open and omit taskless arcs and invente
         before,
       );
       await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
-      assert.equal(await row.locator(".indicator-progress").isVisible(), count !== null);
-      if (count) await row.getByRole("progressbar", { name: count }).waitFor();
-      else {
-        assert.equal(await row.locator(".indicator-arc").isVisible(), false);
-        assert.equal(await row.locator(".indicator-track").isVisible(), true);
-        assert.match(await row.locator(".change-indicator").ariaSnapshot(), /No tasks/);
-        assert.equal(await row.locator(".indicator-glyph svg").count(), 0);
-        assert.doesNotMatch(await row.ariaSnapshot(), /0 of 0|0%/);
-        for (const [activity, outcome, state] of [
-          ["waiting-question", null, "waiting"],
-          ["idle", "failed", "failed"],
-          ["idle", null, "idle"],
-        ]) {
-          await page.evaluate(
-            ([activity, outcome]) =>
-              __sessions([
-                {
-                  id: "fixture-session",
-                  title: "Fixture",
-                  projectId: "origin-project",
-                  directory,
-                  parentId: null,
-                  createdAt: 1,
-                  updatedAt: 1,
-                  archivedAt: null,
-                  worktree: { name: "first-change", directory, branch: "first-change" },
-                  activity,
-                  outcome,
-                  items: [],
-                },
-              ]),
-            [activity, outcome],
-          );
-          const indicator = row.locator(`.change-indicator[data-state="${state}"]`);
-          await indicator.waitFor();
-          assert.equal(await indicator.locator(".indicator-track").isVisible(), true);
-          assert.equal(await indicator.locator(".indicator-arc").isVisible(), false);
-          assert.equal(await indicator.getByRole("progressbar").count(), 0);
-          assert.match(await indicator.ariaSnapshot(), /No tasks/);
-          assert.equal(
-            await indicator.locator(".indicator-glyph svg").count(),
-            state === "idle" ? 0 : 1,
-          );
-        }
-      }
-      assert.deepEqual(
-        await row
-          .getByRole("button")
-          .evaluateAll((ns) => ns.map((n) => n.getAttribute("aria-label"))),
-        ["Open"],
+      await row.getByRole("progressbar", { name: count, exact: true }).waitFor();
+      await row.getByRole("button", { name: primary, exact: true }).waitFor();
+      assert.equal(
+        await row.getByRole("button", { name: `Run ${primary} in`, exact: true }).count(),
+        0,
       );
+      assert.equal(await row.getByRole("button", { name: "More", exact: true }).count(), 1);
+      assert.doesNotMatch(await row.innerText(), /tasks complete|artefacts complete|\d+%/);
+      assert.equal(await row.getByRole("button", { name: "Open", exact: true }).count(), 0);
     }
-    await row.getByRole("button", { name: "Open", exact: true }).click();
+    await row.getByRole("button", { name: "first-change", exact: true }).click();
     const board = page.frameLocator("#board");
     await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
     assert.equal(
@@ -9469,7 +11121,7 @@ test("status list rows offer only scoped Open and omit taskless arcs and invente
   });
 });
 
-test("status list rows retain visible last-known counts and disable Open through pending and failed reads", async () => {
+test("status rows retain last-known counts and disable navigation through pending and failed reads", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(`${url}?status`);
@@ -9507,10 +11159,17 @@ test("status list rows retain visible last-known counts and disable Open through
     await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
     await page.evaluate(() => __holdListing());
     await section.getByRole("button", { name: "Refresh", exact: true }).click();
-    await row.getByText("Last known", { exact: true }).waitFor();
-    assert.equal(await row.getByRole("button", { name: "Open" }).isDisabled(), true);
+    await section.locator('button[aria-label="Refresh"][aria-busy="true"]').waitFor();
+    await row.getByRole("progressbar", { name: "Last known: 1 of 2 tasks complete" }).waitFor();
+    await row.getByText("Last known", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal(
+      await row.getByRole("button", { name: "first-change", exact: true }).isDisabled(),
+      true,
+    );
     await page.evaluate(() => __releaseListing());
-    await row.getByRole("button", { name: "Open" }).waitFor({ state: "visible" });
+    await row
+      .getByRole("button", { name: "first-change", exact: true })
+      .waitFor({ state: "visible" });
     await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
     await page.evaluate(() => {
       __edit("changed");
@@ -9518,24 +11177,111 @@ test("status list rows retain visible last-known counts and disable Open through
     });
     await section.getByRole("button", { name: "Refresh", exact: true }).click();
     await row.getByText("Last known", { exact: true }).waitFor();
-    await row.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+    await row.getByRole("progressbar", { name: "Last known: 1 of 2 tasks complete" }).waitFor();
     assert.equal(await row.getAttribute("data-stale"), "true");
-    assert.equal(await row.getByRole("button", { name: "Open" }).isDisabled(), true);
+    assert.equal(
+      await row.getByRole("button", { name: "first-change", exact: true }).isDisabled(),
+      true,
+    );
     await page.waitForFunction(() =>
       __requests.some((r) => r.path === "toast" && r.body.message.includes("Cannot check listing")),
     );
     assert.equal(await section.getByRole("alert").count(), 0);
     await section.getByRole("button", { name: "Refresh", exact: true }).click();
     await row.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
-    assert.equal(await row.getByRole("button", { name: "Open" }).isEnabled(), true);
+    assert.equal(
+      await row.getByRole("button", { name: "first-change", exact: true }).isEnabled(),
+      true,
+    );
     await page.evaluate(() => __planning("replacement-target"));
     await section.getByRole("button", { name: "Refresh", exact: true }).click();
     await section.getByText("Nothing tracked", { exact: true }).waitFor();
   });
 });
 
+test("status reads only selected workflow data and keeps failed summaries and profiles non-actionable", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    const status = page.frameLocator("#status");
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      __skills(["openspec-apply-change"]);
+      __profile({ name: "custom", workflows: ["apply"] });
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: ["first-change"],
+        },
+      ]);
+    });
+    const refresh = status.getByRole("button", { name: "Refresh", exact: true });
+    const row = status.locator('article[data-change="first-change"]');
+    const name = row.getByRole("button", { name: "first-change", exact: true });
+    const apply = row.getByRole("button", { name: "Apply", exact: true });
+    await apply.locator(":scope:enabled").waitFor();
+    await row.getByRole("button", { name: "More", exact: true }).click();
+    const child = page.frameLocator("#action-popover");
+    await child.getByRole("menuitem", { name: "Untrack in this chat", exact: true }).waitFor();
+    assert.deepEqual(await child.getByRole("menuitem").allTextContents(), [
+      "Apply in new chat",
+      "Apply in new worktree",
+      "Untrack in this chat",
+    ]);
+    await child.getByRole("menu").press("Escape");
+    await page.locator("#action-popover").waitFor({ state: "detached" });
+    await page.evaluate(() => {
+      __holdSummaries();
+      __failSummary();
+    });
+    await refresh.click();
+    await apply.locator(":scope:disabled").waitFor();
+    await row.getByRole("progressbar", { name: "Last known: 1 of 2 tasks complete" }).waitFor();
+    await page.evaluate(() => __releaseSummaries());
+    await refresh.locator(":scope:enabled").waitFor();
+    assert.equal(await name.isDisabled(), true);
+    assert.equal(await apply.isDisabled(), true);
+    await page.evaluate(() => __skillsFailure(true));
+    await refresh.click();
+    await page.waitForFunction(() =>
+      __requests.some(
+        ({ path, body }) =>
+          path === "toast" && body.message.includes("could not read workflow skills"),
+      ),
+    );
+    assert.equal(await apply.isDisabled(), true);
+    await page.evaluate(() => __skillsFailure(false));
+    await refresh.click();
+    await apply.locator(":scope:enabled").waitFor();
+    const requests = await page.evaluate(() =>
+      __requests.filter(({ path }) => path.startsWith("/")),
+    );
+    const batches = requests.filter(({ path }) => path === "/summaries");
+    assert.ok(batches.length >= 4);
+    assert.ok(
+      batches.every(
+        ({ body }) => body.changeIds.length === 1 && body.changeIds[0] === "first-change",
+      ),
+    );
+    assert.equal(requests.filter(({ path }) => path === "/project/skills").length, batches.length);
+    assert.ok(
+      !requests.some(({ path }) => ["/tasks", "/document", "/section/summary"].includes(path)),
+    );
+  });
+});
+
 test(
-  "status inference waits for coverage and accepts only matching active item identities before exact worktree fallback",
+  "status inference waits for coverage and rejects mismatched items even when a worktree name matches",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -9622,8 +11368,8 @@ test(
             },
           ]);
         }, invalid);
-        await section.locator('article[data-change="first-change"]').waitFor();
-        assert.equal(await section.locator("article").count(), 1);
+        await section.getByText("Nothing tracked", { exact: true }).waitFor();
+        assert.equal(await section.locator("article").count(), 0);
       }
     });
   },
@@ -9666,7 +11412,7 @@ test(
       await page.reload();
       const section = page.frameLocator("#status");
       const row = section.locator("article");
-      await row.getByRole("button", { name: "Open", exact: true }).click();
+      await row.getByRole("button", { name: "first-change", exact: true }).click();
       const board = page.frameLocator("#board");
       await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
       const batches = await page.evaluate(
@@ -9778,7 +11524,7 @@ test(
             worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "idle",
             outcome: null,
-            items: [],
+            items: ["first-change"],
           },
         ]);
       });
@@ -9803,7 +11549,7 @@ test(
 );
 
 test(
-  "status exact worktree fallback excludes bulk items and archived names",
+  "status excludes project references and links outside the active listing",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -9824,7 +11570,20 @@ test(
             archivedAt: null,
             activity: "idle",
             outcome: null,
-            items: [{ id: "archive-all", data: { collection: "all" } }],
+            items: [
+              { id: "archive-all", data: { collection: "all" } },
+              ...["first-change", "second-change"].map((id) => ({
+                id,
+                data: {
+                  directory,
+                  root,
+                  planning: "fixture-planning",
+                  change: id,
+                  collection: "active",
+                  ...(id === "second-change" ? { kind: "project" } : {}),
+                },
+              })),
+            ],
             worktree: {
               name: "first-change",
               branch: "first-change",
@@ -9835,7 +11594,7 @@ test(
       );
       await section.locator('article[data-change="first-change"]').waitFor();
       await page.evaluate(() => __remove("first-change"));
-      await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
       await section.getByText("Nothing tracked", { exact: true }).waitFor();
       assert.equal(await section.locator("article").count(), 0);
     });
@@ -9936,7 +11695,8 @@ test(
           __session("cache-" + i);
         }, i);
         await section
-          .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
+          .getByRole("button", { name: "first-change", exact: true })
+          .locator(":scope:enabled")
           .waitFor();
         await page.waitForFunction(
           (id) => __deviceStored()["work-status:rows"]?.some((s) => s.identity.sessionId === id),
@@ -9955,12 +11715,15 @@ test(
         __session("cache-51");
       });
       await section.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
-      assert.equal(await section.locator("button[aria-label='Open']").isEnabled(), true);
+      assert.equal(
+        await section.getByRole("button", { name: "first-change", exact: true }).isEnabled(),
+        true,
+      );
       await page.evaluate(() => {
         __features({});
       });
       const start = await page.evaluate(() => __requests.length);
-      await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
       await page.waitForFunction(
         (n) => __requests.slice(n).some((r) => r.path === "/changes"),
         start,
@@ -10089,7 +11852,7 @@ test(
 );
 
 test(
-  "status pending Open cancels without navigation after session replacement",
+  "status pending change navigation cancels after session replacement",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -10109,14 +11872,14 @@ test(
             worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "idle",
             outcome: null,
-            items: [],
+            items: ["first-change"],
           },
         ]),
       );
       const section = page.frameLocator("#status");
       await section.locator("article").waitFor();
       await page.evaluate(() => __holdBoardSets());
-      await section.locator("article").getByRole("button", { name: "Open", exact: true }).click();
+      await section.getByRole("button", { name: "first-change", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
       await page.evaluate(() => {
         __session("replacement");
@@ -10182,7 +11945,7 @@ test(
       const batches = await page.evaluate(
         () => __requests.filter((r) => r.path === "/summaries").length,
       );
-      await section.getByRole("button", { name: "Open", exact: true }).click();
+      await section.getByRole("button", { name: "first-change", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some((r) => r.path === "toast" && /stale/.test(r.body.message)),
       );
@@ -10233,7 +11996,7 @@ test(
 );
 
 test(
-  "status taskless long names truncate before Open without a goal or progress block",
+  "status taskless long names truncate without a goal or invented task progress",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -10242,8 +12005,10 @@ test(
       });
       await page.goto(`${url}?status`);
       await page.evaluate(() => {
-        __rename("first-change", "a-very-long-change-name-that-must-truncate-at-phone-width");
-        __stage("a-very-long-change-name-that-must-truncate-at-phone-width", "planning");
+        const name = "a-very-long-change-name-that-must-truncate-at-phone-width";
+        __rename("first-change", name);
+        __stage(name, "planning");
+        artifacts.splice(0);
         __sessions([
           {
             id: "fixture-session",
@@ -10255,26 +12020,31 @@ test(
             updatedAt: 1,
             archivedAt: null,
             worktree: {
-              name: "a-very-long-change-name-that-must-truncate-at-phone-width",
+              name,
               directory,
               branch: "fixture",
             },
             activity: "idle",
             outcome: null,
-            items: [],
+            items: [name],
           },
         ]);
       });
       const section = page.frameLocator("#status");
       await section.getByRole("button", { name: "Refresh" }).click();
       const row = section.locator("article");
-      await row.waitFor();
-      assert.equal(await row.locator(".indicator-progress").isVisible(), false);
+      await row.getByRole("button", { name: "Apply", exact: true }).waitFor();
+      assert.equal(await row.getByRole("progressbar").count(), 0);
       assert.equal(
         await row.locator(".status-name").evaluate((n) => getComputedStyle(n).textOverflow),
         "ellipsis",
       );
-      assert.equal(await row.getByRole("button", { name: "Open" }).isVisible(), true);
+      const name = row.getByRole("button", {
+        name: "a-very-long-change-name-that-must-truncate-at-phone-width",
+        exact: true,
+      });
+      assert.equal(await name.isEnabled(), true);
+      assert.equal(await name.getAttribute("aria-description"), "No tasks");
       assert.equal(await row.locator(".status-goal, .status-strip").count(), 0);
       assert.equal(
         await section.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth),
@@ -10283,6 +12053,122 @@ test(
     });
   },
 );
+
+test("status native actions keep paint clearance and reveal their full targets on local scroll", async () => {
+  await withPanel(async (browser, url) => {
+    for (const touch of [false, true]) {
+      const width = touch ? 320 : 286;
+      const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: touch });
+      await page.goto(`${url}?status&hold-ready`);
+      await page.waitForFunction(() => typeof window.__releaseReady === "function");
+      await page.evaluate((touch) => {
+        __device(touch ? "coarse" : "fine");
+        __stage("first-change", "complete");
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change"],
+          },
+        ]);
+        __releaseReady();
+      }, touch);
+      const section = page.frameLocator("#status");
+      const primary = section.getByRole("button", { name: "Archive", exact: true });
+      const more = section.getByRole("button", { name: "More", exact: true });
+      await primary.locator(":scope:enabled").waitFor();
+      const measure = (control) =>
+        control.evaluate((node) => {
+          const strip = node.closest(".status-actions");
+          const viewport = strip.getBoundingClientRect();
+          const box = node.getBoundingClientRect();
+          return {
+            start: box.left - viewport.left,
+            end: viewport.right - box.right,
+            bottom: viewport.bottom - box.bottom,
+            width: box.width,
+            height: box.height,
+            size: node.dataset.size,
+            focus: document.activeElement === node,
+            scroll: strip.scrollLeft,
+            overflow: strip.scrollWidth - strip.clientWidth,
+            pageFits: scrollX === 0 && document.documentElement.scrollWidth === innerWidth,
+          };
+        });
+      const fit = await measure(primary);
+      assert.equal(fit.overflow, 0);
+      assert.ok(
+        fit.end >= 2 && fit.bottom >= 2,
+        "allow the native button's paint inside the strip",
+      );
+      assert.equal(fit.pageFits, true);
+      assert.equal(fit.size, "xs");
+      assert.deepEqual(
+        await section
+          .locator(".status-actions button")
+          .evaluateAll((buttons) =>
+            buttons.map((button) => button.getAttribute("aria-label") || button.textContent),
+          ),
+        ["More", "Archive"],
+      );
+
+      if (touch) {
+        for (const button of [fit, await measure(more)]) {
+          assert.ok(button.width >= 44 && button.height >= 44);
+        }
+        await page.evaluate(() => {
+          const frame = document.querySelector("#status").contentWindow;
+          window.__statusActionResize = 0;
+          frame.addEventListener("resize", () => {
+            __statusActionResize = frame.innerWidth;
+          });
+        });
+        await page.setViewportSize({ width: 182, height: 700 });
+        await page.waitForFunction(() => __statusActionResize === 182);
+        const narrow = await measure(primary);
+        assert.ok(narrow.overflow > 0 && narrow.end < 0 && narrow.pageFits);
+        await more.press("Tab");
+        const focused = await measure(primary);
+        assert.ok(focused.focus && focused.scroll > 0 && focused.end >= 2 && focused.pageFits);
+        assert.equal(focused.width, fit.width);
+        assert.equal(focused.height, fit.height);
+        await primary.press("Shift+Tab");
+        const reversed = await measure(more);
+        assert.ok(reversed.focus && reversed.start >= -0.5 && reversed.pageFits);
+        assert.equal(reversed.scroll, 0);
+        await more.press("Tab");
+        await page.setViewportSize({ width: 174, height: 700 });
+        await page.waitForFunction(() => __statusActionResize === 174);
+        const resized = await measure(primary);
+        assert.ok(resized.focus && resized.end >= 2 && resized.pageFits);
+      }
+      assert.deepEqual(
+        await page.evaluate(() =>
+          __requests.filter(({ path }) =>
+            [
+              "compose",
+              "start-session",
+              "session-link",
+              "session-unlink",
+              "/board-request",
+            ].includes(path),
+          ),
+        ),
+        [],
+      );
+      await page.close();
+    }
+  });
+});
 
 test(
   "status device cache failure stays optional and listing failures disable stale actions",
@@ -10322,7 +12208,8 @@ test(
       await page.reload();
       await page.evaluate(() => __deviceFailure(true));
       const section = page.frameLocator("#status");
-      await section.locator("button[aria-label='Open']:enabled").waitFor();
+      const open = section.getByRole("button", { name: "first-change", exact: true });
+      await open.locator(":scope:enabled").waitFor();
       assert.equal(
         await page.evaluate(() =>
           __requests.some(
@@ -10335,25 +12222,285 @@ test(
         false,
       );
       await page.evaluate(() => __failNextListing());
-      await section.locator(".status-top").getByRole("button", { name: "Refresh" }).click();
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some(
           (r) => r.path === "toast" && r.body.message.includes("Cannot check listing"),
         ),
       );
-      assert.equal(await section.locator("button[aria-label='Open']").isDisabled(), true);
+      assert.equal(await open.isDisabled(), true);
     });
   },
 );
 
+test("status first reveal waits for summaries and skills even with cached rows", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status&hold-ready`);
+    await page.waitForFunction(() => typeof window.__releaseReady === "function");
+    await page.evaluate(() => {
+      __stage("second-change", "planning");
+      __addSameStage();
+      __deviceStored()["work-status:rows"] = [
+        {
+          identity: {
+            projectId: "origin-project",
+            sessionId: "fixture-session",
+            directory,
+            root,
+            planning: "fixture-planning",
+          },
+          rows: [
+            { id: "first-change", completedTasks: 2, totalTasks: 2 },
+            { id: "second-change", completedTasks: 0, totalTasks: 0 },
+          ],
+        },
+      ];
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "running",
+          outcome: null,
+          items: ["second-change", "first-change"],
+        },
+      ]);
+      __holdSummaries();
+      __holdSkillsReads();
+      __releaseReady();
+    });
+    const section = page.frameLocator("#status");
+    const rows = section.locator("article");
+    const refresh = section.getByRole("button", { name: "Refresh", exact: true });
+    await page.waitForFunction(() => __requests.some(({ path }) => path === "/project/skills"));
+    await refresh.locator(':scope[aria-busy="true"]').waitFor();
+    assert.equal(await rows.count(), 0, "never show a counts-only initial frame");
+    assert.equal(await section.getByText("Nothing tracked", { exact: true }).isVisible(), false);
+    await page.evaluate(() => __releaseSummaries());
+    await page.waitForFunction(() => __completed.includes("/summaries"));
+    assert.equal(await rows.count(), 0, "completed summaries alone do not reveal rows");
+    assert.equal(await refresh.getAttribute("aria-busy"), "true");
+    await page.evaluate(() => __releaseSkillsReads());
+    await refresh.locator(':scope[aria-busy="false"]').waitFor();
+    assert.deepEqual(
+      await rows.evaluateAll((nodes) => nodes.map(({ dataset }) => dataset.change)),
+      ["first-change", "second-change"],
+    );
+    const first = rows.nth(0);
+    await first
+      .getByRole("button", { name: "Apply", exact: true })
+      .locator(":scope:enabled")
+      .waitFor();
+    await first.getByRole("progressbar", { name: "1 of 2 tasks complete", exact: true }).waitFor();
+    const second = rows.nth(1);
+    await second
+      .getByRole("button", { name: "Propose", exact: true })
+      .locator(":scope:enabled")
+      .waitFor();
+    await second
+      .getByRole("progressbar", { name: "0 of 3 artefacts complete", exact: true })
+      .waitFor();
+    assert.equal(await section.getByRole("img", { name: "Running", exact: true }).count(), 2);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __requests
+          .filter(({ path }) => path.startsWith("/"))
+          .map(({ path, body }) => (path === "/summaries" ? [path, body.changeIds] : path)),
+      ),
+      ["/changes", ["/summaries", ["first-change", "second-change"]], "/project/skills"],
+    );
+  });
+});
+
+test("status restores only eligible last-known counts after a settled first-read failure", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status&hold-ready`);
+    await page.waitForFunction(() => typeof window.__releaseReady === "function");
+    await page.evaluate(() => {
+      const sessions = ["fixture-session", "changed-root", "retired"];
+      __deviceStored()["work-status:rows"] = sessions.map((sessionId) => ({
+        identity: {
+          projectId: "origin-project",
+          sessionId,
+          directory,
+          root,
+          planning: "fixture-planning",
+        },
+        rows: [
+          { id: "first-change", completedTasks: 2, totalTasks: 2 },
+          { id: "second-change", completedTasks: 1, totalTasks: 3 },
+          { id: "zero-change", completedTasks: 0, totalTasks: 0 },
+        ],
+      }));
+      __recreate("zero-change");
+      __sessions(
+        sessions.map((id) => ({
+          id,
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: ["first-change", "zero-change"],
+        })),
+      );
+      __batchReply("failure");
+      __holdSkillsReads();
+      __releaseReady();
+    });
+    const section = page.frameLocator("#status");
+    const rows = section.locator("article");
+    const refresh = section.getByRole("button", { name: "Refresh", exact: true });
+    await page.waitForFunction(
+      () =>
+        __completed.includes("/summaries") &&
+        __requests.some(({ path }) => path === "/project/skills"),
+    );
+    assert.equal(await rows.count(), 0, "a failed batch cannot reveal before skills settle");
+    assert.equal(await refresh.getAttribute("aria-busy"), "true");
+    await page.evaluate(() => __releaseSkillsReads());
+    await rows.getByRole("progressbar", { name: "Last known: 2 of 2 tasks complete" }).waitFor();
+    assert.equal(await rows.count(), 2, "the unlinked cached row is excluded");
+    assert.equal(await rows.getByRole("button", { name: "first-change" }).isDisabled(), true);
+    const zero = rows.getByRole("button", { name: "zero-change", exact: true });
+    assert.equal(await zero.isDisabled(), true);
+    assert.match(await zero.getAttribute("aria-description"), /^Progress unavailable\b/);
+    assert.equal(await rows.getByRole("progressbar").count(), 1);
+    assert.equal(await rows.locator(".status-actions button").count(), 0);
+
+    await page.evaluate(() => {
+      __batchReply("root");
+      __session("changed-root");
+    });
+    await page.waitForFunction(() =>
+      __requests.some(
+        ({ path, body }) => path === "toast" && body.message.includes("Root changed"),
+      ),
+    );
+    await refresh.locator(':scope[aria-busy="false"]').waitFor();
+    assert.equal(await rows.count(), 0, "a changed root is not eligible for cache fallback");
+
+    await page.evaluate(() => {
+      __batchReply("failure");
+      __holdSkillsReads();
+      __session("retired");
+    });
+    await page.waitForFunction(
+      () => __requests.filter(({ path }) => path === "/project/skills").length === 3,
+    );
+    await page.evaluate(() => {
+      __session(null);
+      __releaseSkillsReads();
+    });
+    await section.getByText("Nothing tracked", { exact: true }).waitFor();
+    assert.equal(await rows.count(), 0, "a late failure cannot populate a replacement context");
+  });
+});
+
+test("status failed planning summary distinguishes unavailable progress from known artefact progress", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status&hold-ready`);
+    await page.waitForFunction(() => typeof window.__releaseReady === "function");
+    await page.evaluate(() => {
+      __clearTasks();
+      artifacts[2].status = "ready";
+      artifacts[2].requires = ["proposal", "specs"];
+      __sessions([
+        {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: ["first-change"],
+        },
+      ]);
+      __failSummary();
+      __releaseReady();
+    });
+    const section = page.frameLocator("#status");
+    const row = section.locator('article[data-change="first-change"]');
+    const name = row.getByRole("button", { name: "first-change", exact: true });
+    const refresh = section.getByRole("button", { name: "Refresh", exact: true });
+    await name.locator(":scope:disabled").waitFor();
+    assert.equal(
+      await name.getAttribute("aria-description"),
+      "Progress unavailable. Workflow data unavailable.",
+    );
+    assert.equal(await row.getByRole("progressbar").count(), 0);
+    assert.equal(await row.locator(".status-actions button").count(), 0);
+
+    await refresh.click();
+    const propose = row.getByRole("button", { name: "Propose", exact: true });
+    await propose.locator(":scope:enabled").waitFor();
+    await row
+      .getByRole("progressbar", { name: "2 of 3 artefacts complete", exact: true })
+      .waitFor();
+    const geometry = () =>
+      section.locator("#root").evaluate((root) =>
+        [...root.querySelectorAll(".status-row, .status-progress, .status-utilities")].map(
+          (node) => {
+            const { top, height } = node.getBoundingClientRect();
+            return [top, height];
+          },
+        ),
+      );
+    const ready = await geometry();
+    await page.evaluate(() => {
+      __holdSummaries();
+      __failSummary();
+    });
+    await refresh.click();
+    const retained = row.getByRole("progressbar", {
+      name: "Last known: 2 of 3 artefacts complete",
+    });
+    await retained.waitFor();
+    assert.deepEqual(await geometry(), ready);
+    assert.equal(await name.isDisabled(), true);
+    assert.equal(await propose.isDisabled(), true);
+    await page.evaluate(() => __releaseSummaries());
+    await refresh.locator(':scope[aria-busy="false"]').waitFor();
+    await retained.waitFor();
+    assert.equal(
+      await name.getAttribute("aria-description"),
+      "Last known: 2 of 3 artefacts complete. Workflow data unavailable.",
+    );
+    assert.equal(await name.isDisabled(), true);
+    assert.equal(await propose.isDisabled(), true);
+    assert.equal(await row.getByRole("button", { name: "More", exact: true }).isDisabled(), true);
+  });
+});
+
 test(
-  "status held refresh retains the compact row and guards Open until listing completion",
+  "status held refresh retains rows and guards navigation through listing, summaries and skills",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(`${url}?status`);
-      await page.evaluate(() =>
+      await page.evaluate(() => {
+        __stage("second-change", "planning");
+        artifacts.splice(0);
         __sessions([
           {
             id: "fixture-session",
@@ -10367,22 +12514,70 @@ test(
             worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "idle",
             outcome: null,
-            items: [],
+            items: ["first-change", "second-change"],
           },
-        ]),
-      );
+        ]);
+      });
       const section = page.frameLocator("#status");
-      const open = section.locator("article").getByRole("button", { name: "Open", exact: true });
-      await open.waitFor();
+      const open = section.getByRole("button", { name: "first-change", exact: true });
+      await open.locator(":scope:enabled").waitFor();
+      const taskless = section.locator('article[data-change="second-change"]');
+      await taskless
+        .getByRole("button", { name: "second-change", exact: true })
+        .locator(":scope:enabled")
+        .waitFor();
+      assert.equal(await taskless.getByRole("progressbar").count(), 0);
+      const geometry = () =>
+        section.locator("#root").evaluate((root) => {
+          const blocks = [
+            ...root.querySelectorAll(
+              ".status-row, .status-progress:not([hidden]), .status-utilities",
+            ),
+          ];
+          const bounds = blocks.map((block) => {
+            const { top, bottom } = block.getBoundingClientRect();
+            return { top, bottom };
+          });
+          return {
+            bounds,
+            gaps: bounds.slice(1).map(({ top }, i) => top - bounds[i].bottom),
+          };
+        });
+      const before = await geometry();
+      assert.deepEqual(before.gaps, [6, 12, 6]);
       const original = await open.elementHandle();
-      await page.evaluate(() => __holdListing());
+      const countReads = () =>
+        page.evaluate(() => __requests.filter(({ path }) => path.startsWith("/")).length);
+      const reads = await countReads();
+      const apply = section.getByRole("button", { name: "Apply", exact: true }).first();
+      await page.evaluate(() => {
+        __holdListing();
+        __holdSummaries();
+        __holdSkillsReads();
+      });
       await section.getByRole("button", { name: "Refresh", exact: true }).click();
       await open.locator(":scope:disabled").waitFor();
       assert.equal(await open.isDisabled(), true);
       assert.equal(await original.evaluate((n) => n.isConnected), true);
+      assert.deepEqual(await geometry(), before);
       await page.evaluate(() => __releaseListing());
+      await page.waitForFunction(
+        (reads) => __requests.filter(({ path }) => path.startsWith("/")).length === reads + 3,
+        reads,
+      );
+      assert.equal(await apply.isDisabled(), true);
+      assert.deepEqual(await geometry(), before);
+      await page.evaluate(() => __releaseSkillsReads());
+      await page.waitForFunction(
+        () => __completed.filter((path) => path === "/project/skills").length === 2,
+      );
+      assert.equal(await open.isDisabled(), true);
+      assert.deepEqual(await geometry(), before);
+      await page.evaluate(() => __releaseSummaries());
       await open.locator(":scope:enabled").waitFor();
       assert.equal(await original.evaluate((n) => n.isConnected), true);
+      assert.deepEqual(await geometry(), before);
+      assert.equal(await countReads(), reads + 3);
     });
   },
 );
@@ -10785,7 +12980,8 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await page.evaluate(() => {
         __remove("first-change");
@@ -10793,7 +12989,7 @@ test(
       });
       await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
       const item = await page.evaluate(
         () => __requests.find((r) => r.path === "start-session").body,
@@ -10862,7 +13058,8 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await page.evaluate(() => __root("/" + "long".repeat(4200)));
       await panel
@@ -10874,7 +13071,7 @@ test(
       );
       await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some(
           (r) => r.path === "toast" && /scope.*(?:large|bound)/i.test(r.body.message),
@@ -10896,7 +13093,8 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await page.evaluate(() => {
         __projects([{ id: "main-owner", name: "Main", directory: "/main" }]);
@@ -10933,7 +13131,7 @@ test(
           slug,
         );
         await panel.getByRole("button", { name: `Run ${action} in`, exact: true }).click();
-        await panel.getByRole("menuitem", { name: destination, exact: true }).click();
+        await popover.getByRole("menuitem", { name: destination, exact: true }).click();
         await page.waitForFunction(
           (n) => __requests.filter((r) => r.path === "start-session").length === n + 1,
           before,
@@ -10980,7 +13178,8 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
       const tree = {
@@ -11017,7 +13216,7 @@ test(
         );
         await page.evaluate((result) => __startResult(result), result);
         await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
         await page.waitForFunction(
           (n) => __requests.filter((r) => r.path === "start-session").length === n + 1,
           before,
@@ -11038,7 +13237,7 @@ test(
       );
       await page.evaluate((tree) => __worktrees([tree]), tree);
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some((r) => r.path === "toast" && /already exists/.test(r.body.message)),
       );
@@ -11051,7 +13250,7 @@ test(
         __projects([]);
       });
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some((r) => r.path === "toast" && /Cannot identify/.test(r.body.message)),
       );
@@ -11060,7 +13259,7 @@ test(
         __startError("TIMEOUT");
       });
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some((r) => r.path === "toast" && /outcome is uncertain/.test(r.body.message)),
       );
@@ -11069,7 +13268,7 @@ test(
         __holdStart();
       });
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(
         () => __requests.filter((r) => r.path === "start-session").length === 7,
       );
@@ -11141,12 +13340,13 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
       await page.evaluate(() => __startError("NOT_GRANTED"));
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "toast"));
       assert.match(
         await page.evaluate(() => __requests.filter((r) => r.path === "toast").at(-1).body.message),
@@ -11177,7 +13377,7 @@ test(
         );
         await page.evaluate((result) => __startResult(result), result);
         await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
         await page.waitForFunction(
           (n) => __requests.filter((r) => r.path === "toast").length > n,
           before,
@@ -11209,12 +13409,13 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
       await page.evaluate(() => __session("new-session"));
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       assert.equal(
         await page.evaluate(() => __requests.filter((r) => r.path === "start-session").length),
         0,
@@ -11224,7 +13425,7 @@ test(
         () => __requests.filter((r) => r.path === "workspace-read").length,
       );
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(
         (n) => __requests.filter((r) => r.path === "workspace-read").length > n,
         reads,
@@ -11237,7 +13438,7 @@ test(
       // Waiting for an enabled control establishes that the inspected launch has settled.
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
       await page.evaluate(() => __planning("retargeted"));
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some(
           (r) => r.path === "toast" && /Planning target changed/.test(r.body.message),
@@ -11295,7 +13496,8 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       await page.evaluate(() => {
         __item({
@@ -11316,7 +13518,7 @@ test(
       });
       await panel.locator(".project-page").waitFor({ state: "visible" });
       await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
       await page.evaluate(() => __theme("light"));
       await panel.locator('html[data-oc-theme="light"]').waitFor();
@@ -11348,7 +13550,8 @@ for (const phase of ["inspection", "submission", "composition"])
         await withPanel(async (browser, url) => {
           const page = await browser.newPage();
           await page.goto(url);
-          const panel = page.frameLocator("iframe");
+          const panel = page.frameLocator("#panel");
+          const popover = page.frameLocator("#action-popover");
           await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
           if (target === "project")
             await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
@@ -11372,7 +13575,7 @@ for (const phase of ["inspection", "submission", "composition"])
               .click();
           else {
             await surface.getByRole("button", { name: arrow, exact: true }).click();
-            await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+            await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
           }
           if (phase === "inspection")
             await page.waitForFunction(
@@ -11592,7 +13795,7 @@ test("settings unresolved unknown telemetry writes stay unavailable until fresh 
 });
 
 test(
-  "status fresh listing removes an unlisted reference and selects the next valid reference",
+  "status fresh listing removes only the unlisted reference",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -11628,17 +13831,18 @@ test(
       const section = page.frameLocator("#status");
       const removed = section.locator('article[data-change="first-change"]');
       await removed.waitFor();
-      const stale = await removed.getByRole("button", { name: "Open" }).elementHandle();
+      const stale = await removed
+        .getByRole("button", { name: "first-change", exact: true })
+        .elementHandle();
       await page.evaluate(() => __remove("first-change"));
       await section.getByRole("button", { name: "Refresh" }).click();
-      await section.locator('article[data-change="second-change"]').waitFor();
-      assert.equal(await removed.count(), 0);
+      await removed.waitFor({ state: "detached" });
       await stale.evaluate((n) => n.click());
       assert.equal(
         await page.evaluate(() => __requests.some((r) => r.path === "/board-request")),
         false,
       );
-      await section.locator("article").getByRole("button", { name: "Open" }).click();
+      await section.getByRole("button", { name: "second-change", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some((r) => r.path === "/board-request" && r.body.change === "second-change"),
       );
@@ -11684,16 +13888,13 @@ test(
       const section = page.frameLocator("#status");
       const removed = section.locator('article[data-change="first-change"]');
       await page.evaluate(() => __holdBoardSets());
-      await removed.getByRole("button", { name: "Open", exact: true }).click();
+      await removed.getByRole("button", { name: "first-change", exact: true }).click();
       await page.waitForFunction(() => __requests.some((r) => r.path === "/board-request"));
       await page.evaluate(() => {
         __remove("first-change");
       });
-      await section
-        .locator(".status-top")
-        .getByRole("button", { name: "Refresh", exact: true })
-        .evaluate((node) => node.click());
-      await section.locator('article[data-change="second-change"]').waitFor();
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
+      await removed.waitFor({ state: "detached" });
       await page.evaluate(() => __releaseBoardSets());
       await section
         .locator("body")
@@ -11725,10 +13926,7 @@ test(
       const section = page.frameLocator("#status");
       await section.getByText("Nothing tracked", { exact: true }).waitFor();
       await page.evaluate(() => __coverage("loading"));
-      await section
-        .locator(".status-top")
-        .getByRole("button", { name: "Refresh", exact: true })
-        .click();
+      await section.getByRole("button", { name: "Refresh", exact: true }).click();
       await page.waitForFunction(() =>
         __requests.some(
           (r) => r.path === "toast" && r.body.message.includes("Waiting for session metadata"),
@@ -11810,14 +14008,20 @@ test(
             },
             activity: "idle",
             outcome: null,
-            items: [],
+            items: ["first-change"],
           },
         ]);
         __coverage("ready");
       });
-      await section
-        .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
-        .waitFor();
+      await page.waitForFunction(() =>
+        __requests.some(
+          (r) => r.path === "/summaries" && r.body.changeIds?.includes("first-change"),
+        ),
+      );
+      assert.equal(
+        await section.getByRole("button", { name: "first-change", exact: true }).isVisible(),
+        false,
+      );
       await page.evaluate(() => __coverage("ready"));
       await section
         .locator("body")
@@ -11827,7 +14031,8 @@ test(
         );
       await page.evaluate(() => __releaseSummaries());
       await section
-        .locator('article[data-change="first-change"] button[aria-label="Open"]:enabled')
+        .getByRole("button", { name: "first-change", exact: true })
+        .locator(":scope:enabled")
         .waitFor();
       await section
         .locator("body")
@@ -11930,7 +14135,7 @@ test(
       await section.getByRole("button", { name: "Open board", exact: true }).click();
       assert.equal(await board.locator(".project-page").isVisible(), true);
       await section.locator("article").waitFor();
-      await section.getByRole("button", { name: "Open", exact: true }).click();
+      await section.getByRole("button", { name: "first-change", exact: true }).click();
       await board.getByRole("button", { name: "Delete change", exact: true }).waitFor();
       assert.equal(await board.locator(".project-page").isVisible(), false);
       assert.equal(await board.locator(".detail").isVisible(), true);
@@ -12243,19 +14448,20 @@ test("Apply native menu dismisses without dispatch and prepares current-chat dra
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     const trigger = card.getByRole("button", { name: "Run Apply in", exact: true });
     await trigger.click();
-    await panel.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
-    await panel.getByRole("menu").press("Escape");
+    await popover.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
+    await popover.getByRole("menu").press("Escape");
     assert.equal(
       await page.evaluate(() =>
         __requests.some((r) => r.path === "compose" || r.path === "start-session"),
       ),
       false,
     );
-    assert.equal(await trigger.evaluate((node) => node === document.activeElement), true);
+    await trigger.and(panel.locator(":focus")).waitFor();
     await card.getByRole("button", { name: "Apply", exact: true }).press("Enter");
     await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
     assert.match(
@@ -12276,7 +14482,8 @@ test("new-worktree Apply delegates a path-free first message and opens only afte
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await page.evaluate(() =>
       __startResult({
         sessionId: "apply-session",
@@ -12296,7 +14503,7 @@ test("new-worktree Apply delegates a path-free first message and opens only afte
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "Run Apply in", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "open-session"), null, {
       timeout: 3000,
     });
@@ -12368,7 +14575,8 @@ for (const surface of ["card", "detail"])
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       if (surface === "detail")
         await panel.getByRole("button", { name: "first-change", exact: true }).click();
       const controls = panel
@@ -12376,7 +14584,7 @@ for (const surface of ["card", "detail"])
         .filter({ hasText: "first-change" });
       const launch = async () => {
         await controls.getByRole("button", { name: "Run Apply in", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
       };
       const tree = {
         directory: "/retained",
@@ -12469,7 +14677,7 @@ for (const surface of ["card", "detail"])
         __releaseStart();
       });
       await controls.getByRole("button", { name: "Run Apply in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
+      await popover.getByRole("menuitem", { name: "New worktree", exact: true }).waitFor();
       assert.equal(
         await page.evaluate(() => __requests.some((r) => r.path === "open-session")),
         false,
@@ -12487,14 +14695,15 @@ test("worktree Apply resolves worktree ownership and fails missing projects with
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const launch = async () => {
       await panel
         .locator(".change-card")
         .filter({ hasText: "first-change" })
         .getByRole("button", { name: "Run Apply in", exact: true })
         .click();
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
     };
     await page.evaluate(() => __projects([]));
     await launch();
@@ -12539,14 +14748,28 @@ test("Apply menu rejects a selection from a replaced chat but accepts a newly op
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const trigger = panel
       .locator(".change-card")
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "Run Apply in", exact: true });
     await trigger.click();
-    await page.evaluate(() => __session({ id: "replacement-chat" }));
-    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
+    const obsolete = await page.evaluate(
+      () => __menuRequests.filter(({ path }) => path === "popover-open").at(-1).body,
+    );
+    await page.evaluate(() => __session("replacement-chat"));
+    await page.locator("#action-popover").waitFor({ state: "detached" });
+    await page.evaluate(
+      ({ data, id }) =>
+        __serviceEvent("action-menu-selection", {
+          ownerId: data.ownerId,
+          openingId: id,
+          itemId: "0",
+        }),
+      obsolete,
+    );
     await assert.rejects(
       page.waitForFunction(
         () => __requests.some((r) => r.path === "compose" || r.path === "start-session"),
@@ -12562,7 +14785,7 @@ test("Apply menu rejects a selection from a replaced chat but accepts a newly op
       false,
     );
     await trigger.click();
-    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
     await page.close();
   });
@@ -12733,7 +14956,7 @@ test("copy change name stays with the wrapping fixed title above stacked Goal an
         await panel.locator(".detail").evaluate((detail) => {
           const group = detail.querySelector(".detail-name-group");
           const copy = detail.querySelector('[aria-label="Copy change name"]');
-          const fields = detail.querySelectorAll(".metadata-editor");
+          const fields = detail.querySelectorAll(".detail-metadata > .field-group > div");
           const rect = copy.getBoundingClientRect();
           return (
             group.contains(detail.querySelector("h1")) &&
@@ -14673,7 +16896,8 @@ test("planning, ready and complete actions prepare the appropriate unsent compos
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "second-change" }).waitFor();
     await panel
       .locator(".change-card")
@@ -14696,7 +16920,7 @@ test("planning, ready and complete actions prepare the appropriate unsent compos
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "More", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     assert.match(
       await page.evaluate(() => __draft()),
@@ -14773,7 +16997,7 @@ test("propose preserves goals and conditionally records a missing goal without s
               .map((r) => r.path),
           before,
         ),
-        ["compose", "attach"],
+        ["compose"],
       );
     }
     await page.close();
@@ -14784,7 +17008,8 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 900, height: 700 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await panel.getByRole("button", { name: "first-change" }).waitFor();
     await page.evaluate(() => __session(null));
@@ -14793,13 +17018,8 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
       .filter({ hasText: "second-change" })
       .getByRole("button", { name: "More", exact: true })
       .click();
-    assert.equal(
-      await panel
-        .getByRole("menuitem", { name: "Explore in current chat", exact: true })
-        .isVisible(),
-      true,
-    );
-    await panel.getByRole("menu").press("Escape");
+    await popover.getByRole("menuitem", { name: "Explore in current chat", exact: true }).waitFor();
+    await popover.getByRole("menu").press("Escape");
     for (const [stage, setup] of [
       ["In progress", () => {}],
       ["Complete", () => __edit("done")],
@@ -14811,14 +17031,17 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
         .getByRole("heading", { name: stage === "Planning" ? "Planning 2" : `${stage} 1` })
         .waitFor();
       await card.getByRole("button", { name: "More", exact: true }).click();
+      await popover.getByRole("menu").waitFor();
       assert.equal(
-        await panel
+        await popover
           .getByRole("menuitem", { name: "Explore in current chat", exact: true })
           .isVisible(),
         stage === "Planning",
       );
       if (stage === "Planning") {
-        await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
+        await popover
+          .getByRole("menuitem", { name: "Explore in current chat", exact: true })
+          .click();
         await page.waitForFunction(() => __draft().includes("openspec-explore"));
         assert.match(await page.evaluate(() => __draft()), /first-change.*Read the proposal/s);
         assert.match(
@@ -14829,7 +17052,7 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
           await page.evaluate(() => __draft()),
           /Discuss .*without file changes or implementation/,
         );
-      } else await panel.getByRole("menu").press("Escape");
+      } else await popover.getByRole("menu").press("Escape");
       assert.equal(
         await panel
           .getByRole("heading", { name: stage === "Planning" ? "Planning 2" : `${stage} 1` })
@@ -14843,7 +17066,7 @@ test("explore is a secondary, unsent goal-aware action in Planning and Ready", a
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await card.locator(".card-goal").waitFor({ state: "hidden" });
     await card.getByRole("button", { name: "More", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes('"first-change".\n\n'));
     const draft = await page.evaluate(() => __draft());
     assert.match(draft, /inspect existing context and ask the user to clarify it if necessary/);
@@ -14996,8 +17219,9 @@ test("Change header keeps title Copy and stage above scrolling native metadata",
     await page.goto(url);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).click();
-    assert.equal(await panel.locator(".detail .view-header .metadata-editor").count(), 0);
-    assert.equal(await panel.locator(".detail .detail-content .metadata-editor").count(), 2);
+    assert.equal(await panel.locator(".detail .view-header .field-group > div").count(), 0);
+    assert.equal(await panel.locator(".detail .detail-metadata > .field-group > div").count(), 2);
+    assert.equal(await panel.getByRole("textbox", { name: "Add label", exact: true }).count(), 1);
     const layout = await panel.locator(".detail").evaluate((detail) => {
       const title = detail.querySelector("h1");
       const group = detail.querySelector(".detail-name-group");
@@ -15644,7 +17868,8 @@ test("completed board and detail independently prepare Verify and Archive withou
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 900, height: 700 }, hasTouch: true });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change" }).waitFor();
     await page.evaluate(() => __edit("new text"));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -15714,7 +17939,7 @@ test("completed board and detail independently prepare Verify and Archive withou
       .locator(".detail-footer")
       .getByRole("button", { name: "More", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     assert.match(
       await page.evaluate(() => __draft()),
@@ -16131,7 +18356,8 @@ test("long custom tabs scroll within a 320 px panel without hiding fallback Task
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change" }).waitFor();
     await page.evaluate(() => __longArtifact());
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -16146,8 +18372,8 @@ test("long custom tabs scroll within a 320 px panel without hiding fallback Task
       .locator(".detail-footer")
       .getByRole("button", { name: "More", exact: true })
       .click();
-    await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).waitFor();
-    await panel.getByRole("menu").press("Escape");
+    await popover.getByRole("menuitem", { name: "Explore in current chat", exact: true }).waitFor();
+    await popover.getByRole("menu").press("Escape");
     const custom = panel.getByRole("tab", {
       name: /long-artifact-name-that-must-wrap-at-sidebar-width/,
     });
@@ -16319,7 +18545,7 @@ test("approved Change order and uncapped long Goal keep fixed bars and unloaded 
       const geometry = await panel.locator(".detail").evaluate((detail) => {
         const title = detail.querySelector(".detail-title-row");
         const metadata = detail.querySelector(".detail-metadata");
-        const fields = metadata.querySelectorAll(".metadata-editor");
+        const fields = metadata.querySelectorAll(":scope > .field-group > div");
         const scroll = detail.querySelector(".detail-content");
         const tabs = detail.querySelector(".detail-toolbar");
         const panel = detail.querySelector('[role="tabpanel"]');
@@ -16433,7 +18659,8 @@ test("Planning detail explores the same goal through More before Propose", async
   await withPanel(async (browser, url) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await page.evaluate(() => __readiness("pending"));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await panel.getByRole("heading", { name: "Planning 2" }).waitFor();
@@ -16441,7 +18668,7 @@ test("Planning detail explores the same goal through More before Propose", async
     const footer = panel.locator(".detail-footer");
     assert.deepEqual(await footer.locator(".workflow-main:visible").allTextContents(), ["Propose"]);
     await footer.getByRole("button", { name: "More", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Explore in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-explore"));
     assert.match(await page.evaluate(() => __draft()), /Read the proposal/);
     assert.equal(
@@ -17670,16 +19897,17 @@ test("workflows retain current and new-chat launches with worktrees only for App
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
       const page = await browser.newPage({ hasTouch });
-      await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      await page.goto(`${url}?workflow-links`);
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       const card = panel
         .locator(".change-card")
         .filter({ has: panel.getByRole("button", { name: "first-change", exact: true }) });
       await card.waitFor();
       assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Apply"]);
       await card.getByRole("button", { name: "More", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
-      await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
+      await popover.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+      await page.waitForFunction(() => __requests.some((item) => item.path === "session-link"));
       assert.match(await page.evaluate(() => __draft()), /openspec-verify-change/);
       assert.equal(
         await page.evaluate(
@@ -17687,14 +19915,14 @@ test("workflows retain current and new-chat launches with worktrees only for App
         ),
         0,
       );
-      const attachment = await page.evaluate(
-        () => __requests.filter((item) => item.path === "attach").at(-1).body,
+      const link = await page.evaluate(
+        () => __requests.filter((item) => item.path === "session-link").at(-1).body,
       );
-      assert.equal(attachment.providerId, "openspec-board");
-      assert.equal(attachment.id, "first-change");
-      assert.equal(attachment.data.change, "first-change");
+      assert.equal(link.providerId, "openspec-board");
+      assert.match(link.id, /^change:v1:[a-f0-9]{16}$/);
+      assert.equal(link.data.change, "first-change");
       await card.getByRole("button", { name: "More", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "Verify in new chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "Verify in new chat", exact: true }).click();
       await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));
       const chat = await page.evaluate(
         () => __requests.filter((item) => item.path === "start-session").at(-1).body,
@@ -17702,7 +19930,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
       assert.equal(chat.providerId, "openspec-board");
       assert.equal(chat.worktree, undefined);
       assert.match(chat.text, /openspec-verify-change/);
-      assert.deepEqual(chat.data, attachment.data);
+      assert.deepEqual(chat.data, link.data);
       await page.evaluate(() =>
         __startResult({
           sessionId: "apply-session",
@@ -17713,7 +19941,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
         }),
       );
       await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
       await page.waitForFunction(
         () => __requests.filter((item) => item.path === "start-session").length === 2,
       );
@@ -17725,6 +19953,43 @@ test("workflows retain current and new-chat launches with worktrees only for App
         ),
         "first-change",
       );
+      await page.waitForFunction(
+        () =>
+          __requests.some(
+            ({ path, body }) => path === "session-unlink" && body.sessionId === "apply-session",
+          ),
+        null,
+        { timeout: 5000 },
+      );
+      const treeLink = await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem("fixture-sessions"));
+        return {
+          origin: saved.find(({ id }) => id === "archive-session").items,
+          destination: saved.find(({ id }) => id === "apply-session").items,
+          mutations: __requests
+            .filter(
+              ({ path, body }) =>
+                ["session-link", "session-unlink"].includes(path) &&
+                body.sessionId === "apply-session",
+            )
+            .map(({ path, body }) => [path, body.url]),
+        };
+      });
+      assert.equal(treeLink.origin[0].url, link.url);
+      assert.equal(treeLink.destination.length, 1);
+      const [persisted] = treeLink.destination;
+      assert.deepEqual(persisted.data, {
+        directory: "/apply-tree",
+        root: "/apply-tree/openspec",
+        planning: "fixture-worktree-planning",
+        change: "first-change",
+        collection: "active",
+      });
+      assert.notEqual(persisted.url, link.url);
+      assert.deepEqual(treeLink.mutations, [
+        ["session-link", persisted.url],
+        ["session-unlink", link.url],
+      ]);
       await page.evaluate(() => __proposalStatus("ready"));
       await panel.getByRole("button", { name: "Refresh", exact: true }).click();
       await card.getByRole("button", { name: "Propose", exact: true }).waitFor();
@@ -17746,7 +20011,7 @@ test("workflows retain current and new-chat launches with worktrees only for App
       await card.getByRole("button", { name: "Apply", exact: true }).waitFor();
       assert.deepEqual(await card.locator(".workflow-main").allTextContents(), ["Apply"]);
       await card.getByRole("button", { name: "More", exact: true }).click();
-      await panel.getByRole("menuitem", { name: "Update in current chat", exact: true }).click();
+      await popover.getByRole("menuitem", { name: "Update in current chat", exact: true }).click();
       await page.waitForFunction(() => __draft().includes("openspec-update-change"));
       assert.match(await page.evaluate(() => __draft()), /Do not implement tasks or edit code/);
       assert.equal(
@@ -17830,8 +20095,8 @@ test("workflows retain current and new-chat launches with worktrees only for App
       const menu = footer.getByRole("button", { name: "Run Apply in", exact: true });
       await menu.focus();
       await menu.press("Enter");
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).press("Escape");
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).press("Escape");
       await page.close();
     }
   });
@@ -17852,7 +20117,8 @@ test("archived cards isolate failures and open documents without editable or wor
         },
       ]),
     );
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     await panel.getByRole("button", { name: "Archived 1", exact: true }).waitFor();
@@ -17897,7 +20163,7 @@ test("archived cards isolate failures and open documents without editable or wor
     const detailMore = panel.locator(".detail").getByRole("button", { name: "More", exact: true });
     assert.equal(await detailMore.count(), 1);
     await detailMore.click();
-    await panel.getByRole("menuitem", { name: "Update in current chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Update in current chat", exact: true }).click();
     await page.waitForFunction(() => __requests.some((r) => r.path === "compose"));
     assert.match(
       await page.evaluate(() => __requests.find((r) => r.path === "compose").body.text),
@@ -17934,7 +20200,8 @@ test(
     await withPanel(async (browser, url) => {
       const page = await browser.newPage();
       await page.goto(url);
-      const panel = page.frameLocator("iframe");
+      const panel = page.frameLocator("#panel");
+      const popover = page.frameLocator("#action-popover");
       await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
       assert.equal(
         await panel.getByRole("button", { name: "Project and specs", exact: true }).count(),
@@ -17963,8 +20230,8 @@ test(
       const before = await page.evaluate(() => __requests.length);
       await panel.getByRole("button", { name: "Run Update config in", exact: true }).focus();
       await panel.getByRole("button", { name: "Run Update config in", exact: true }).press("Enter");
-      await panel.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
-      await panel.getByRole("menuitem", { name: "New worktree", exact: true }).press("Escape");
+      await popover.getByRole("menuitem", { name: "New chat", exact: true }).waitFor();
+      await popover.getByRole("menuitem", { name: "New worktree", exact: true }).press("Escape");
       assert.equal(await page.evaluate(() => __requests.length), before);
       await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
       assert.equal(await panel.getByRole("searchbox").inputValue(), "first");
@@ -18030,16 +20297,9 @@ test("metadata edits, chips and generation save canonically without board reload
       await panel.getByRole("textbox", { name: "Goal", exact: true }).inputValue(),
       "A new goal",
     );
-    await panel.locator(".detail .metadata-label-box").click({
-      position: {
-        x: await panel
-          .locator(".detail .metadata-label-box")
-          .evaluate((node) => node.clientWidth - 4),
-        y: 4,
-      },
-    });
-    await panel.getByRole("textbox", { name: "Add label", exact: true }).fill("Billing");
-    await panel.getByRole("textbox", { name: "Add label", exact: true }).press("Enter");
+    const add = panel.getByRole("textbox", { name: "Add label", exact: true });
+    await add.fill("Billing");
+    await add.press("Enter");
     await panel.getByRole("textbox", { name: "Goal", exact: true }).focus();
     await page.waitForFunction(() =>
       __requests.some((item) => item.path === "/metadata" && item.body.field === "labels"),
@@ -18092,10 +20352,85 @@ test("metadata edits, chips and generation save canonically without board reload
   });
 });
 
-test("session icons use scoped item identity, urgency and latest-session ties without reads", async () => {
+test("main-panel activity ignores legacy and different-installation identifiers", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
+    const panel = page.frameLocator("#panel");
+    const card = panel.locator(".change-card").filter({ hasText: "first-change" });
+    await card.getByRole("button", { name: "first-change", exact: true }).waitFor();
+    await page.evaluate(() => {
+      const data = {
+        directory,
+        root,
+        planning: "fixture-planning",
+        change: "first-change",
+        collection: "active",
+      };
+      const base = {
+        projectId: "origin-project",
+        directory,
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 2,
+        archivedAt: null,
+        worktree: null,
+        outcome: null,
+      };
+      __sessions([
+        {
+          ...base,
+          id: "legacy-chat",
+          title: "Legacy",
+          activity: "idle",
+          outcome: "failed",
+          items: [{ id: data.change, data }],
+        },
+        {
+          ...base,
+          id: "other-format-chat",
+          title: "Other format",
+          activity: "waiting-question",
+          items: [{ id: trackingId(data, "side-by-side-copy"), data }],
+        },
+        {
+          ...base,
+          id: "exact-chat",
+          title: "Exact",
+          activity: "running",
+          items: [{ id: trackingId(data), data }],
+        },
+      ]);
+    });
+    const activity = card.getByRole("button", {
+      name: /^(Running: Exact|Failed: Legacy|Waiting: Other format)$/,
+    });
+    await activity.waitFor();
+    assert.equal(await activity.getAttribute("aria-label"), "Running: Exact");
+    await activity.click();
+    await page.waitForFunction(() => __requests.some(({ path }) => path === "open-session"));
+
+    await page.evaluate(() => {
+      const sessions = JSON.parse(localStorage.getItem("fixture-sessions"));
+      __sessions(sessions.filter(({ id }) => id !== "exact-chat"));
+    });
+    const track = card.getByRole("button", { name: "Track in this chat", exact: true });
+    await track.waitFor();
+    assert.equal(await track.isDisabled(), true);
+    assert.equal(await activity.count(), 0);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        __requests.filter(({ path }) => path === "open-session").map(({ body }) => body.sessionId),
+      ),
+      ["exact-chat"],
+    );
+  });
+});
+
+test("session icons use scoped item identity, urgency and latest-session ties without reads", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?workflow-links`);
     const panel = page.frameLocator("iframe");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await panel
@@ -18103,12 +20438,12 @@ test("session icons use scoped item identity, urgency and latest-session ties wi
       .filter({ hasText: "first-change" })
       .getByRole("button", { name: "Apply", exact: true })
       .click();
-    await page.waitForFunction(() => __requests.some((item) => item.path === "attach"));
+    await page.waitForFunction(() => __requests.some((item) => item.path === "session-link"));
     const reads = await page.evaluate(
       () => __requests.filter((item) => item.path === "/changes").length,
     );
     await page.evaluate(() => {
-      const item = __requests.find((item) => item.path === "attach").body;
+      const item = __requests.find((item) => item.path === "session-link").body;
       __sessions([
         {
           id: "working",
@@ -18128,7 +20463,7 @@ test("session icons use scoped item identity, urgency and latest-session ties wi
     });
     await panel.getByRole("button", { name: "Running: Working", exact: true }).waitFor();
     await page.evaluate(() => {
-      const item = __requests.find((item) => item.path === "attach").body;
+      const item = __requests.find((item) => item.path === "session-link").body;
       const base = {
         projectId: "origin-project",
         directory: "/tmp/fixture-project",
@@ -18161,7 +20496,7 @@ test("session icons use scoped item identity, urgency and latest-session ties wi
       "failed",
     );
     await page.evaluate(() => {
-      const item = __requests.find((item) => item.path === "attach").body;
+      const item = __requests.find((item) => item.path === "session-link").body;
       const base = {
         projectId: "origin-project",
         directory: "/tmp/fixture-project",
@@ -18204,7 +20539,7 @@ test("session icons use scoped item identity, urgency and latest-session ties wi
       true,
     );
     await page.evaluate(() => {
-      const item = __requests.find((item) => item.path === "attach").body;
+      const item = __requests.find((item) => item.path === "session-link").body;
       __sessions([
         {
           id: "idle",
@@ -18524,12 +20859,13 @@ test("missing skills warn without disabling workflows and property generation is
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await page.evaluate(() => __skills(["openspec-apply-change"]));
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
-    const verify = panel.getByRole("menuitem", { name: "Verify in current chat", exact: true });
+    const verify = popover.getByRole("menuitem", { name: "Verify in current chat", exact: true });
     await page.waitForFunction(
       () => __completed.filter((path) => path === "/project/skills").length >= 2,
     );
@@ -18913,7 +21249,8 @@ test("new-chat targeting pins an existing worktree and ordinary linked chats do 
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await panel.getByRole("button", { name: "first-change", exact: true }).waitFor();
     await page.evaluate(() => {
       __projects([{ id: "owner", directory: "/main", name: "Main" }]);
@@ -18928,7 +21265,7 @@ test("new-chat targeting pins an existing worktree and ordinary linked chats do 
     });
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await page.waitForFunction(() => __requests.some((item) => item.path === "start-session"));
     const request = await page.evaluate(
       () => __requests.find((item) => item.path === "start-session").body,
@@ -18957,7 +21294,7 @@ test("new-chat targeting pins an existing worktree and ordinary linked chats do 
       __startError("HOST_TIMEOUT");
     });
     await card.getByRole("button", { name: "Run Apply in", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
     await page.waitForFunction(
       () => __requests.filter((item) => item.path === "start-session").length === 2,
     );
@@ -19141,7 +21478,8 @@ test(
       for (const outcome of ["no-model", "sent", "unknown"]) {
         const page = await browser.newPage();
         await page.goto(url);
-        const panel = page.frameLocator("iframe");
+        const panel = page.frameLocator("#panel");
+        const popover = page.frameLocator("#action-popover");
         await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
         await page.evaluate((outcome) => {
           if (outcome === "unknown") __startError("TIMEOUT");
@@ -19160,7 +21498,7 @@ test(
           __holdStart();
         }, outcome);
         await panel.getByRole("button", { name: "Run Generate specs in", exact: true }).click();
-        await panel.getByRole("menuitem", { name: "New worktree", exact: true }).click();
+        await popover.getByRole("menuitem", { name: "New worktree", exact: true }).click();
         await page.waitForFunction(() => __requests.some((r) => r.path === "start-session"));
         await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
         await panel.getByRole("button", { name: "Project and specs", exact: true }).click();
@@ -19548,7 +21886,8 @@ test("Project alone shows native skills guidance without per-button warnings", a
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
     await page.goto(url);
-    const panel = page.frameLocator("iframe");
+    const panel = page.frameLocator("#panel");
+    const popover = page.frameLocator("#action-popover");
     await page.waitForFunction(() =>
       ["/summaries", "/project/skills"].every(
         (path) => __completed.filter((p) => p === path).length === 1,
@@ -19626,7 +21965,7 @@ test("Project alone shows native skills guidance without per-button warnings", a
     await panel.getByRole("button", { name: "Back to changes" }).click();
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "More", exact: true }).click();
-    await panel.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
+    await popover.getByRole("menuitem", { name: "Verify in current chat", exact: true }).click();
     await page.waitForFunction(() => __draft().includes("openspec-verify-change"));
     assert.equal(await card.locator(".workflow-warning").count(), 0);
   });
@@ -19948,13 +22287,11 @@ test("native operational toasts leave no local error shell and recover through R
     for (const name of ["Collapse all", "Expand all"]) {
       const button = panel.getByRole("button", { name, exact: true });
       assert.equal(await button.getAttribute("title"), name);
-      await button.click();
-      assert.equal(
-        await panel
-          .locator(`.stage button[aria-expanded="${name === "Collapse all" ? "true" : "false"}"]`)
-          .count(),
-        0,
-      );
+      await button.press("Enter");
+      await panel
+        .locator(`.stage h2 button[aria-expanded="${name === "Collapse all" ? "true" : "false"}"]`)
+        .first()
+        .waitFor({ state: "detached" });
     }
     await page.evaluate(() => __failNextListing());
     await panel.getByRole("button", { name: "Refresh" }).click();
@@ -20036,11 +22373,11 @@ test(
 test("review-ui activity transitions retain the focused button and update its icon and destination", async () => {
   await withPanel(async (browser, url) => {
     const page = await browser.newPage();
-    await page.goto(url);
+    await page.goto(`${url}?workflow-links`);
     const panel = page.frameLocator("iframe");
     const card = panel.locator(".change-card").filter({ hasText: "first-change" });
     await card.getByRole("button", { name: "Apply", exact: true }).click();
-    await page.waitForFunction(() => __requests.some((r) => r.path === "attach"));
+    await page.waitForFunction(() => __requests.some((r) => r.path === "session-link"));
     const setSession = async (activity, outcome, id) =>
       page.evaluate(
         ({ activity, outcome, id }) => {
@@ -20057,7 +22394,7 @@ test("review-ui activity transitions retain the focused button and update its ic
               worktree: null,
               activity,
               outcome,
-              items: [__requests.find((r) => r.path === "attach").body],
+              items: [__requests.find((r) => r.path === "session-link").body],
             },
           ]);
         },
@@ -20234,7 +22571,7 @@ test(
                 worktree: { name: "first-change", directory, branch: "first-change" },
                 activity: "idle",
                 outcome: null,
-                items: [],
+                items: ["first-change"],
               },
             ]),
           );
@@ -20249,7 +22586,6 @@ test(
           [],
         );
         await status.getByText("Nothing tracked", { exact: true }).waitFor();
-        await status.getByText("No changes tracked in this session.", { exact: true }).waitFor();
         assert.equal(await status.locator("article").count(), 0);
         assert.equal(await status.getByRole("button", { name: "New change" }).isDisabled(), true);
         assert.equal(await status.getByRole("button", { name: "Open board" }).isEnabled(), true);
@@ -20275,13 +22611,40 @@ test(
       const page = await browser.newPage();
       await page.goto(`${url}?status&hold-projects`);
       const status = page.frameLocator("#status");
-      const empty = status.getByText("No changes tracked in this session.", {
+      const empty = status.getByText("Nothing tracked", {
         exact: true,
       });
-      await status.getByText("Loading tracked changes…", { exact: true }).waitFor();
+      const unavailable = status.getByText("Tracking unavailable", { exact: true });
+      const refresh = status.getByRole("button", { name: "Refresh", exact: true });
+      const busy = refresh.and(status.locator('[aria-busy="true"]'));
+      const geometry = () =>
+        status.locator("#root").evaluate((root) => ({
+          height: root.getBoundingClientRect().height,
+          footerTop: root.querySelector(".status-utilities").getBoundingClientRect().top,
+        }));
+      await busy.waitFor();
+      await page.waitForFunction(() =>
+        __requests.some((r) => r.path === "workspace-read" && r.body.kind === "projects"),
+      );
       assert.equal(await empty.isVisible(), false);
+      assert.equal(await unavailable.isVisible(), false);
+      assert.equal(await status.getByText("Loading tracked changes…", { exact: true }).count(), 0);
       await page.evaluate(() => __releaseProjectReads());
       await empty.waitFor();
+      const emptyGeometry = await geometry();
+      await page.evaluate(() => {
+        __holdListing();
+        __lifecycle("started");
+        __lifecycle("completed");
+      });
+      await busy.waitFor();
+      await page.waitForFunction(() => pending.length === 1);
+      const duringTurnRefresh = { visible: await empty.isVisible(), ...(await geometry()) };
+      assert.equal(await status.getByRole("button", { name: "New change" }).isDisabled(), true);
+      await page.evaluate(() => __releaseListing());
+      await busy.waitFor({ state: "hidden" });
+      assert.equal(await empty.isVisible(), true);
+      assert.deepEqual(await geometry(), emptyGeometry);
       await page.evaluate(() => __coverage("loading"));
       await page.waitForFunction(() =>
         __requests.some(
@@ -20289,28 +22652,100 @@ test(
         ),
       );
       assert.equal(await empty.isVisible(), false);
+      await unavailable.waitFor();
       await page.evaluate(() => __coverage("ready"));
       await empty.waitFor();
       await page.evaluate(() => __failNextListing());
-      await status.getByRole("button", { name: "Refresh" }).click();
+      await refresh.click();
       await page.waitForFunction(() =>
         __requests.some(
           (r) => r.path === "toast" && r.body.message.includes("Cannot check listing"),
         ),
       );
       assert.equal(await empty.isVisible(), false);
+      await unavailable.waitFor();
+      const errorGeometry = await geometry();
       await page.evaluate(() => __holdListing());
-      await status.getByRole("button", { name: "Refresh" }).click();
-      await status.getByText("Loading tracked changes…", { exact: true }).waitFor();
+      await refresh.click();
+      await busy.waitFor();
+      await page.waitForFunction(() => pending.length === 1);
       assert.equal(await empty.isVisible(), false);
+      const duringManualRefresh = { visible: await unavailable.isVisible(), ...(await geometry()) };
       await page.evaluate(() => __releaseListing());
       await empty.waitFor();
+      assert.equal(await unavailable.isVisible(), false);
+      assert.deepEqual(
+        { duringTurnRefresh, duringManualRefresh },
+        {
+          duringTurnRefresh: { visible: true, ...emptyGeometry },
+          duringManualRefresh: { visible: true, ...errorGeometry },
+        },
+        "retain the displayed message and footer geometry throughout either refresh",
+      );
     });
   },
 );
 
+test("status clears settled messages when a held read moves to a different context", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.goto(`${url}?status`);
+    const status = page.frameLocator("#status");
+    const message = status.locator(".status-message");
+    const refresh = status.getByRole("button", { name: "Refresh", exact: true });
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+    await page.evaluate(() => __failNextListing());
+    await refresh.click();
+    await status.getByText("Tracking unavailable", { exact: true }).waitFor();
+    await page.evaluate(() => __holdListing());
+    await refresh.click();
+    await page.waitForFunction(() => pending.length === 1);
+    await page.evaluate(() => __session("other-chat"));
+    await message.waitFor({ state: "hidden" });
+    await page.evaluate(() => __releaseListing());
+    await status.getByText("Nothing tracked", { exact: true }).waitFor();
+
+    // Hold the summaries so the new listing scope is observable before its rows arrive.
+    await page.evaluate(() => {
+      __planning("replacement-target");
+      __root(`${root}-replacement`);
+      __holdSummaries();
+      __sessions([
+        {
+          id: "other-chat",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: ["first-change"],
+        },
+      ]);
+    });
+    await refresh.click();
+    await page.waitForFunction(() => pendingSummaries.length === 1);
+    assert.equal(
+      await message.isVisible(),
+      false,
+      "discard the message once a different listing scope is known",
+    );
+    assert.equal(await status.locator("article").count(), 0);
+    await page.evaluate(() => __releaseSummaries());
+    await status
+      .getByRole("button", { name: "first-change", exact: true })
+      .locator(":scope:enabled")
+      .waitFor();
+    assert.equal(await message.isVisible(), false);
+  });
+});
+
 test(
-  "status Open identifies its change without tooltips and stale counts use text rather than alerts",
+  "status name identifies its change without tooltips and stale counts use text rather than alerts",
   { skip: workStatusDisabled },
   async () => {
     await withPanel(async (browser, url) => {
@@ -20331,24 +22766,28 @@ test(
             worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "idle",
             outcome: null,
-            items: [],
+            items: ["first-change"],
           },
         ]);
       });
       await page.reload();
       const status = page.frameLocator("#status");
-      const open = status.locator("article").getByRole("button", { name: "Open", exact: true });
+      const open = status.getByRole("button", { name: "first-change", exact: true });
       await open.waitFor();
-      assert.equal(await open.getAttribute("aria-description"), "first-change");
+      assert.equal(await open.getAttribute("aria-description"), "1 of 2 tasks complete");
       assert.equal(await open.getAttribute("title"), null);
       await page.evaluate(() => __failNextListing());
       await status.getByRole("button", { name: "Refresh", exact: true }).click();
       await status.getByText("Last known", { exact: true }).waitFor();
-      await status.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+      await status
+        .getByRole("progressbar", { name: "Last known: 1 of 2 tasks complete" })
+        .waitFor();
       assert.equal(await status.getByRole("alert").count(), 0);
       assert.equal(await open.isDisabled(), true);
       await status.getByRole("button", { name: "Refresh", exact: true }).click();
-      await status.getByRole("progressbar", { name: "1 of 2 tasks complete" }).waitFor();
+      await status
+        .getByRole("progressbar", { name: "1 of 2 tasks complete", exact: true })
+        .waitFor();
       assert.equal(await open.isEnabled(), true);
     });
   },
@@ -20379,7 +22818,7 @@ test(
             worktree: { name: "first-change", directory, branch: "first-change" },
             activity: "idle",
             outcome: null,
-            items: [],
+            items: ["first-change"],
           },
         ]);
         __mountBoard();

@@ -10,7 +10,7 @@ from an idea to implementation.
 
 Requires:
 
-- OpenChamber 2.7.3 or later
+- OpenChamber 2.9.0 or later
 - OpenSpec CLI 2.0 or later
 - Node.js 22.20 or later, for the npm install
 
@@ -44,8 +44,16 @@ Requires:
 5. Once complete, choose **Verify**, if enabled, to check the implementation against the plan.
 6. Choose **Archive** to finish the change.
 
-A workflow button prepares a draft in the current chat for you to send. Its arrow offers **New
+A change workflow button prepares an editable draft in the current chat and tracks the change in
+that chat before you send. Discarding the draft leaves the link in place. Its arrow offers **New
 chat**; **Apply** also offers **New worktree**.
+
+When the host reports a desktop, Board and Change **More**, workflow arrows and the Board's **View
+and section options** open dropdowns inside the panel, including in narrow panes. On phones, tablets
+or when the device type is unknown, they use host popovers. Work Status always uses host popovers.
+On phones these open as bottom sheets. If the host does not support popovers, those menus report
+that they are unavailable. Desktop Board and Change dropdowns, direct workflow buttons and inline
+Labels still work.
 
 ## The tour
 
@@ -63,7 +71,7 @@ Change for complete names and labels. Collapse stages, or use **Archive all** fo
 Use **Refresh** after agent edits.
 
 **Change view.** Read planning documents and tasks. Edit **Goal** and **Labels**, or generate them
-with your Small Model.
+with your Small Model. Label changes save when focus leaves the field. Press Escape to cancel.
 
 **Project page.** Select the caret beside the project name to see project-wide OpenSpec **Config**
 and **Specs**. **Sync** runs `openspec update` for the saved workflows and verifies the installed
@@ -89,10 +97,18 @@ See [Releasing](AGENTS.md#releasing) for the exact-commit CI gate and approval s
 ### Release features
 
 Maintainers select features in [src/release-features.json](src/release-features.json): true makes
-the UI available; false hides it. Board filtering is available; Project authoring and Work Status
-remain hidden. These are source-controlled release choices, not runtime preferences or automatic
+the UI available; false hides it. Board filtering and Work Status are available; Project authoring
+remains hidden. These are source-controlled release choices, not runtime preferences or automatic
 activation at a target version. The board, linked session activity and read-only Project documents
 remain available.
+
+Work Status shows the active changes linked to the current chat. Each row has session activity, a
+clickable change name, workflow actions and an accessible progress bar when there is progress to
+measure. New change, Open board and Refresh are in the section footer.
+
+Use **Track in this chat** beside an inactive board change to link it without sending a prompt. Use
+**More > Untrack in this chat** to remove its link from the current chat. Other sessions retain
+their links. Older links remain untouched and do not appear in the new tracking controls.
 
 Work Status also requires a manual manifest edit. While `workStatus` is false, omit
 `openchamber.contributes.statusSection` from `package.json`. To enable it, restore

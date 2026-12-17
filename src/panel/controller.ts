@@ -1,4 +1,9 @@
-import { HostRequestError, type HostClient, type GuestItem } from "@openchamber/sdk";
+import {
+  HostRequestError,
+  type HostClient,
+  type HostDevice,
+  type GuestItem,
+} from "@openchamber/sdk";
 import { deriveChange, type DerivedChange } from "../model.js";
 import {
   documentKey,
@@ -12,15 +17,16 @@ import {
 import { createClient, ServiceRequestError, type Scope } from "./client.js";
 import { createResources, type ReadState } from "./resources.js";
 import { mountBoardView } from "./board-view.js";
+import { mountActionMenus } from "./action-menus.js";
 import type { LabelFilter } from "./label-filter.js";
 import { mountDetailView, taskArtifact } from "./detail-view.js";
 import { mountCreateDialog } from "./create-dialog.js";
 import { mountDeleteDialog } from "./delete-dialog.js";
 import { mountArchiveDialog } from "./archive-dialog.js";
 import { archiveAllPrompt } from "./archive-prompt.js";
-import { inspectChatDestination, inspectWorktreeDestination } from "./worktree.js";
+import { inspectChatDestination } from "./worktree.js";
 import { createCollapse, identityHash } from "./collapse.js";
-import { actionPrompt, changeItem, projectPrompt } from "./prompts.js";
+import { actionPrompt, projectPrompt } from "./prompts.js";
 import {
   workflowDestinations,
   availableWorkflows,
@@ -38,8 +44,8 @@ import { mountSettings } from "./settings-view.js";
 import { mountSetupDialog } from "./setup-dialog.js";
 import { createNotifier } from "./presentation.js";
 import { PANEL_ID } from "./panel-id.js";
-
-export { changeItem } from "./prompts.js";
+import { changeTracking, matchesTrackingItem, trackingItem } from "./tracked-change.js";
+import { prepareChangePrompt, startWorkflow } from "./workflow-dispatch.js";
 
 type LaunchTarget =
   | { kind: "change"; change: DerivedChange; workflow: Workflow }
@@ -63,6 +69,7 @@ function projectItem(scope: Scope, workflow: ProjectWorkflow, title: string) {
 export function mountController(host: HostClient, appRoot: HTMLElement): () => void {
   const client = createClient(host);
   const notify = createNotifier(host);
+  const menus = mountActionMenus(host, notify);
   const resources = createResources(client, {
     onError: (error) => notify("error", `${error.message} Use Refresh to try again.`),
   });
@@ -76,7 +83,9 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let sessionGeneration = 0;
   let receivedReady = false;
   let presentation: "board" | "list" | "compact" = "board";
+  let formFactor: HostDevice["formFactor"] | null = null;
   let deviceStorage = false;
+  let sessionLinks = false;
   let presentationSelection = 0;
   let presentationWrites = Promise.resolve();
   let touch = false;
@@ -123,6 +132,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let boardScroll = 0;
   let archivePending = false;
   const worktreePending = new Set<string>();
+  const draftPending = new Set<string>();
+  const trackingPending = new Set<string>();
   const worktreeKey = (scope: Scope, id: string) =>
     JSON.stringify([scope.directory, scope.root, scope.planning, id]);
   let disposed = false;
@@ -555,28 +566,88 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       );
       return;
     }
-    const expectedSession = sessionId;
-    const expectedSessionGeneration = sessionGeneration;
-    const currentSession = () =>
+    const currentAction = () =>
+      !disposed &&
       scope === captured &&
       epoch === originatingEpoch &&
-      sessionId === expectedSession &&
-      sessionGeneration === expectedSessionGeneration;
-    try {
-      await host.compose({ text: actionPrompt(current, workflow), mode: "replace" });
-      if (!currentSession()) return;
-      await host.attach(changeItem(captured, change.id));
-      if (!currentSession()) return;
-      await notify("success", "Workflow prompt prepared in the open composer.");
-    } catch (caught) {
-      if (!currentSession()) return;
-      await notify(
-        "error",
-        caught instanceof HostRequestError
-          ? caught.message
-          : "The workflow prompt could not be prepared.",
+      sessionId === originatingSession &&
+      sessionGeneration === originatingSessionGeneration &&
+      !unavailableIds.has(change.id) &&
+      changes.some(
+        (item) =>
+          item.id === change.id &&
+          item.stage === change.stage &&
+          stageWorkflows(item.stage, availableWorkflows(skills)).includes(workflow),
       );
+    const key = JSON.stringify([originatingSessionGeneration, worktreeKey(captured, change.id)]);
+    if (draftPending.has(key)) return;
+    const projectId = activity.trackingContext(originatingSession)?.scope.projectId;
+    draftPending.add(key);
+    try {
+      if (!(await prepareChangePrompt(host, notify, current, workflow, currentAction))) return;
+      const { track, pending } = trackingActions(
+        change.id,
+        false,
+        () =>
+          currentAction() &&
+          !!projectId &&
+          activity.trackingContext(originatingSession)?.scope.projectId === projectId,
+      );
+      if (track) await track();
+      else if (originatingSession && !pending && currentAction())
+        void notify("info", "The draft is ready, but tracking is unavailable in this chat.");
+    } finally {
+      draftPending.delete(key);
     }
+  }
+
+  function trackingActions(change: string, archived = false, current = () => true) {
+    const captured = scope;
+    const generation = sessionGeneration;
+    const tracking = activity.trackingContext(sessionId);
+    const valid = () =>
+      !disposed &&
+      sessionLinks &&
+      scope === captured &&
+      sessionGeneration === generation &&
+      !archived &&
+      !loading &&
+      !staleIds.has(change) &&
+      !unavailableIds.has(change) &&
+      changes.some(({ id }) => id === change) &&
+      current();
+    if (!tracking || !valid()) return {};
+    const key = JSON.stringify([tracking.scope.sessionId, worktreeKey(tracking.scope, change)]);
+    const pending = trackingPending.has(key);
+    const linked = tracking.session.items.some((item) =>
+      matchesTrackingItem(tracking.scope, item, change),
+    );
+    const update = async (link: boolean) => {
+      if (!valid() || trackingPending.has(key)) return;
+      if (activity.trackingContext(sessionId)?.scope.projectId !== tracking.scope.projectId) return;
+      trackingPending.add(key);
+      render();
+      try {
+        await changeTracking(
+          host,
+          client,
+          notify,
+          tracking.scope,
+          change,
+          link,
+          valid,
+          () => activity.trackingContext(sessionId)?.scope.projectId === tracking.scope.projectId,
+        );
+      } finally {
+        trackingPending.delete(key);
+        if (!disposed) render();
+      }
+    };
+    return {
+      track: pending ? undefined : () => update(true),
+      untrack: linked ? () => void update(false) : undefined,
+      pending: pending || worktreePending.has(worktreeKey(tracking.scope, change)),
+    };
   }
 
   async function runWorkflow(
@@ -611,8 +682,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           ));
     worktreePending.add(key);
     render();
-    let dispatched = false;
-    let knownSession: string | null = null;
     try {
       const name =
         target.kind === "project"
@@ -624,83 +693,30 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         target.kind === "project"
           ? projectItem(captured, target.workflow, target.action)
           : {
-              ...changeItem(captured, target.change.id),
+              ...trackingItem(captured, target.change.id),
               title: `${workflow[0]!.toUpperCase()}${workflow.slice(1)} ${target.change.id}`,
             };
-      const project =
-        destination === "worktree"
-          ? await inspectWorktreeDestination(host, captured.directory, name)
-          : await inspectChatDestination(host, captured.directory);
-      if (!current()) return;
-      const listing = await client.list(captured.directory, captured.root, captured.planning);
-      if (!current()) return;
-      if (target.kind === "change" && !listing.changes.some((item) => item.id === target.change.id))
-        throw new Error("This change is no longer available. Refresh before starting a workflow.");
-      dispatched = true;
-      const result = await host.startSession({
-        ...item,
-        projectId: project.id,
-        ...(destination === "worktree"
-          ? { worktree: { kind: "new" as const, name } }
-          : captured.directory !== project.directory
-            ? { worktree: { kind: "existing" as const, directory: captured.directory } }
-            : {}),
-        navigation: "preserve",
-        text:
-          target.kind === "project"
-            ? projectPrompt(target.action)
-            : actionPrompt(target.change, target.workflow),
-      });
-      knownSession = result.sessionId;
-      if (!current(true)) return;
-      const resource = result.worktree
-        ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.`
-        : "";
-      if (!result.sessionId || result.sent !== "sent") {
-        await notify(
-          "error",
-          result.sessionId
-            ? `Session ${result.sessionId} exists, but ${workflow} submission was not confirmed (${result.sent}).${resource} Inspect it before another attempt.`
-            : `${workflow} creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`,
-        );
-        return;
-      }
-      if (
-        destination === "worktree" &&
-        (!result.directory ||
-          !result.worktree ||
-          result.worktree.name !== name ||
-          result.worktree.directory !== result.directory)
-      ) {
-        await notify(
-          "error",
-          `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`,
-        );
-        return;
-      }
-      await notify(
-        result.linked === false ? "info" : "success",
-        `${workflow} submitted in session ${result.sessionId}.${result.linked === false ? " Its workflow reference could not be saved." : ""}`,
+      await startWorkflow(
+        host,
+        client,
+        notify,
+        captured,
+        {
+          workflow,
+          change: target.kind === "change" ? target.change.id : undefined,
+          name,
+          item,
+          destination,
+          text:
+            target.kind === "project"
+              ? projectPrompt(target.action)
+              : actionPrompt(target.change, target.workflow),
+        },
+        current,
       );
-      if (current()) await host.openSession(result.sessionId);
     } catch (caught) {
-      if (!current(dispatched)) return;
-      const refused =
-        !knownSession &&
-        caught instanceof HostRequestError &&
-        ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY"].includes(caught.code);
-      await notify(
-        "error",
-        knownSession
-          ? `${workflow} session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.`
-          : refused
-            ? `${workflow} launch refused: ${caught.message}`
-            : dispatched
-              ? `${workflow} launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}`
-              : caught instanceof Error
-                ? caught.message
-                : "Worktree inspection failed. No creation was requested.",
-      );
+      if (current())
+        await notify("error", caught instanceof Error ? caught.message : "Workflow launch failed.");
     } finally {
       worktreePending.delete(key);
       if (!disposed) render();
@@ -1155,7 +1171,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       void startArchive().catch(() => {});
     },
   });
-  const boardView = mountBoardView(appRoot, {
+  const boardView = mountBoardView(appRoot, menus, {
     presentation: (value) => {
       presentation = value;
       presentationSelection++;
@@ -1230,7 +1246,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       queueMicrotask(focusBoard);
     },
   });
-  const detailView = mountDetailView(detailRoot, {
+  const detailView = mountDetailView(detailRoot, menus, {
     notify,
     copyName: () => {
       const name = selectedChange?.id;
@@ -1293,7 +1309,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     },
   });
 
-  const projectView = mountProjectView(appRoot, client, resources, {
+  const projectView = mountProjectView(appRoot, client, resources, menus, {
     notify,
     skillsChanged: refreshSkills,
     close: () => {
@@ -1333,6 +1349,14 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     const originatingSessionGeneration = sessionGeneration;
     const captured = scope;
     const originatingEpoch = epoch;
+    const actionContext = JSON.stringify([
+      boardSurface,
+      directory,
+      captured,
+      originatingEpoch,
+      originatingSession,
+      originatingSessionGeneration,
+    ]);
     if (pendingProjectItem && captured) {
       const item = pendingProjectItem;
       pendingProjectItem = null;
@@ -1347,6 +1371,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       }
     }
     const detailChange = selectedChange;
+    const detailTracking = detailChange ? trackingActions(detailChange.id, selectedArchived) : {};
     createView.update();
     deleteView.update();
     archiveView.update();
@@ -1377,6 +1402,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     settingsView.update(directory, canSetup, scope);
     setupView.update();
     boardView.update({
+      actionContext,
+      formFactor,
       presentation,
       directory,
       canCreate: !!scope,
@@ -1398,6 +1425,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         stale: staleIds.has(change.id),
         unavailable: unavailableIds.has(change.id),
         pending: !!captured && worktreePending.has(worktreeKey(captured, change.id)),
+        ...trackingActions(change.id),
         activity: activity.forChange(change.id),
         openSession: (id) => void host.openSession(id).catch(() => {}),
         open: () =>
@@ -1442,6 +1470,8 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     detailView.update(
       selectedChange
         ? {
+            actionContext: JSON.stringify([actionContext, detailOpening, selection]),
+            formFactor,
             change: selectedChange,
             selectedArtifact,
             activeView,
@@ -1450,7 +1480,9 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             unavailable: (selectedArchived ? archivedUnavailable : unavailableIds).has(
               selectedChange.id,
             ),
-            pending: !!captured && worktreePending.has(worktreeKey(captured, selectedChange.id)),
+            pending:
+              detailTracking.pending ||
+              (!!captured && worktreePending.has(worktreeKey(captured, selectedChange.id))),
             loading,
             refreshedAt:
               refreshedAt.get(`${selectedArchived ? "archived:" : ""}${selectedChange.id}`) ?? null,
@@ -1458,6 +1490,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
             available: availableWorkflows(skills),
             activity: activity.forChange(selectedChange.id),
             openSession: (id) => void host.openSession(id).catch(() => {}),
+            untrack: detailTracking.untrack,
             metadata: {
               key: JSON.stringify([captured, selectedArchived, selectedChange.id]),
               goal: selectedChange.goal,
@@ -1501,10 +1534,13 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           }
         : null,
     );
+    menus.reconcile();
   }
 
   const offReady = host.onReady((ready) => {
+    sessionLinks = ready.features?.sessionLinks === true;
     deviceStorage = ready.features?.deviceStorage === true;
+    formFactor = ready.device?.formFactor ?? null;
     if (!receivedReady) {
       presentation =
         ready.device?.formFactor === "phone"
@@ -1693,6 +1729,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     offSession();
     offItem();
     offService();
+    menus.dispose();
     resources.dispose();
     activity.dispose();
     boardView.dispose();

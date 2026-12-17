@@ -36,6 +36,9 @@ import {
 type Scope = { root: string; planning: string; planningRoot: string };
 type State = Scope & { changeRoot: string; status: Json };
 type Document = { artifactId: string; selector: string; label: string };
+type SummaryEntry =
+  | { id: string; summary: ChangeMetadata }
+  | { id: string; error: { code: string; message: string } };
 const failure = (error: ServiceError): { ok: false; error: ServiceError } => ({ ok: false, error });
 const inside = (path: string, parent: string): boolean =>
   path === parent || path.startsWith(`${parent}${sep}`);
@@ -393,7 +396,45 @@ export function createOpenSpecAdapter(
     directory: string,
     expectedRoot: string,
     expectedPlanning?: string,
+    changeIds?: unknown,
   ): Promise<CliResult> {
+    if (changeIds !== undefined) {
+      if (
+        !Array.isArray(changeIds) ||
+        changeIds.length > 10_000 ||
+        changeIds.some((id) => typeof id !== "string" || !isChangeName(id) || id === "archive") ||
+        new Set(changeIds).size !== changeIds.length
+      )
+        return failure(serviceError("BAD_CHANGE", "Invalid change selection."));
+      const current = await planningScope(expectedRoot, expectedPlanning);
+      const changes: SummaryEntry[] = [];
+      if (!changeIds.length) {
+        const verified = await context(directory, expectedRoot, current.planning);
+        if ("code" in verified) return failure(verified);
+      }
+      for (const id of changeIds as string[]) {
+        try {
+          await validateMetadata(current, id);
+          const state = await changeState(directory, id, current);
+          const summary = "code" in state ? failure(state) : await summaryFor(state, id);
+          if (!summary.ok) {
+            if (["ROOT_CHANGED", "NO_OPENSPEC_ROOT"].includes(summary.error.code)) return summary;
+            changes.push({
+              id,
+              error: { code: summary.error.code, message: summary.error.message },
+            });
+          } else changes.push({ id, summary: summary.value as ChangeMetadata });
+        } catch (caught) {
+          const error =
+            caught instanceof ServiceFault
+              ? caught
+              : serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec change data.", 502);
+          changes.push({ id, error: { code: error.code, message: error.message } });
+        }
+      }
+      await planningScope(expectedRoot, current.planning);
+      return { ok: true, value: { root: expectedRoot, planning: current.planning, changes } };
+    }
     const current = await planningScope(expectedRoot, expectedPlanning);
     const parent = join(current.planningRoot, "changes");
     if ((await lstat(parent)).isSymbolicLink())
@@ -414,10 +455,7 @@ export function createOpenSpecAdapter(
     if (!Array.isArray(result.value.changes))
       return failure(serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec batch status.", 502));
     const ids = new Set<string>();
-    const changes: (
-      | { id: string; summary: ChangeMetadata }
-      | { id: string; error: { code: string; message: string } }
-    )[] = [];
+    const changes: SummaryEntry[] = [];
     for (const entry of result.value.changes) {
       if (!entry || typeof entry !== "object" || Array.isArray(entry))
         return failure(serviceError("BAD_CLI_OUTPUT", "Invalid OpenSpec batch entry.", 502));

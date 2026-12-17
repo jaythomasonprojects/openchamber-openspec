@@ -47,12 +47,13 @@ export function mountIconButton(
   icon: Parameters<typeof addButtonIcon>[1],
   label: string,
   onClick: () => void,
+  size: "xs" | "sm" = "sm",
 ) {
   root.classList.add("icon-button");
   const handle = mountButton(root, {
     label: "",
     variant: "ghost",
-    size: "sm",
+    size,
     onClick,
   });
   addButtonIcon(root, icon);

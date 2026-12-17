@@ -20,7 +20,7 @@ WORKDIR /home/node
 ENV NPM_CONFIG_PREFIX=/home/node/.npm-global
 ENV PATH=/home/node/.npm-global/bin:${PATH}
 RUN mkdir -p .npm-global .config .local/share .local/state \
-  && npm install -g @openchamber/web@2.7.3 @opencode/cli@2.3.0 @fission-ai/openspec@2.0.0 \
+  && npm install -g @openchamber/web@2.9.0 @opencode/cli@2.3.0 @fission-ai/openspec@2.0.0 \
   && npm cache clean --force
 
 EXPOSE 3000

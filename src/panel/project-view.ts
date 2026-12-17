@@ -10,11 +10,13 @@ import { tooltip } from "./tooltips.js";
 import { type ProjectAction, type Destination } from "./workflow.js";
 import { mountAlert, mountBackButton, skillGuidance, type Notify } from "./presentation.js";
 import releaseFeatures from "../release-features.json";
+import type { ActionMenus } from "./action-menus.js";
 
 export function mountProjectView(
   root: HTMLElement,
   client: Client,
   resources: ReturnType<typeof createResources>,
+  menus: ActionMenus,
   callbacks: {
     notify: Notify;
     close: () => void;
@@ -100,10 +102,10 @@ export function mountProjectView(
   const specsActionRoot = document.createElement("span");
   if (releaseFeatures.projectAuthoring) layout.actions.append(configActionRoot, specsActionRoot);
   const configAction = releaseFeatures.projectAuthoring
-    ? mountWorkflowButton(configActionRoot)
+    ? mountWorkflowButton(configActionRoot, menus)
     : null;
   const specsAction = releaseFeatures.projectAuthoring
-    ? mountWorkflowButton(specsActionRoot)
+    ? mountWorkflowButton(specsActionRoot, menus)
     : null;
   let scope: Scope | null = null;
   let generation = 0;

@@ -28,38 +28,37 @@
         display: none !important;
       }
       #root {
+        display: flow-root;
         visibility: hidden;
         padding: 0;
       }
-      .status-top {
+      :root[data-oc-surface="status"] #root,
+      .status-rows,
+      .status-rows > article {
         display: flex;
-        align-items: center;
-        gap: 2px;
-        min-height: calc(24rem / 14);
-        margin-bottom: calc(2rem / 14);
+        flex-direction: column;
+        gap: calc(6rem / 14);
       }
-      .status-top > span:first-child {
-        flex: 1;
-        min-width: 0;
+      .status-rows {
+        gap: calc(12rem / 14);
+      }
+      .status-rows:empty {
+        display: none;
       }
       .status-icon {
         display: inline-flex;
         flex: none;
       }
-      .status-icon .oc-sdk-btn:hover:not(:disabled) {
-        color: var(--oc-fg);
+      .status-message {
+        margin: 0;
       }
-      p {
-        margin: 6px 0;
+      .status-message-muted {
+        color: var(--oc-muted);
       }
       .status-utilities,
       .status-row {
         display: flex;
         align-items: center;
-      }
-      .status-utilities,
-      .status-row > span:last-child {
-        flex: none;
       }
       .status-utilities {
         gap: 4px;
@@ -69,33 +68,89 @@
       }
       .status-row {
         gap: 8px;
-        min-height: calc(26rem / 14);
       }
-      .status-name {
+      .status-title {
         flex: 1;
         min-width: 0;
+      }
+      #root .status-name {
+        display: block;
+        max-width: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        color: var(--oc-muted);
+        font-size: inherit;
+        font-weight: inherit;
+        text-align: start;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      #root .status-name:enabled:is(:hover, :focus-visible) {
+        color: var(--oc-fg);
+      }
+      #root .status-name:focus-visible {
+        outline: 2px solid var(--oc-focus);
+        outline-offset: 1px;
+      }
       .status-activity {
         display: inline-flex;
         flex: none;
+        color: var(--oc-muted);
       }
-      .status-row .indicator-glyph {
+      .status-activity svg {
         width: calc(13rem / 14);
         height: calc(13rem / 14);
+      }
+      .status-activity[data-state="running"] {
+        color: var(--oc-success-text);
+      }
+      .status-activity[data-state="waiting"] {
+        color: var(--oc-warning-text);
+      }
+      .status-activity[data-state="failed"] {
+        color: var(--oc-error-text);
       }
       .status-stale {
         flex: none;
         color: var(--oc-muted);
         font-size: 0.8125rem;
       }
-      [data-stale="true"] .status-name {
-        color: var(--oc-muted);
+      .status-actions {
+        display: flex;
+        gap: 6px;
+        min-width: 0;
+        overflow-x: auto;
+        --constrained-actions: 1;
+      }
+      .status-actions:not(:empty) {
+        /* Keep the native primary shadow inside the scrollport, including at the iframe edge. */
+        padding-block: 1px 3px;
+        padding-inline-end: 3px;
+      }
+      .status-actions > span {
+        flex: none;
+      }
+      .workflow-actions :is(.workflow-more, .workflow-main) {
+        white-space: nowrap;
+      }
+      .action-menu-list {
+        display: grid;
+        padding: 4px;
+      }
+      .action-menu-list [role="menuitem"] {
+        justify-content: start;
+        text-align: start;
+        white-space: normal;
+      }
+      .action-menu-list [role="separator"] {
+        border-top: 1px solid var(--oc-border);
+        margin: 3px 4px;
       }
       @media (pointer: coarse) {
-        #root {
+        :root:not([data-oc-surface="popover"]) #root {
           /* Context rows use px-2.5; the host's iframe wrapper already supplies mx-1. */
           padding-inline: calc((10rem - 4rem) / 14);
         }
@@ -103,15 +158,17 @@
           font-size: 1rem;
           line-height: round(1.45em, 1px);
         }
-        .status-top {
-          min-height: calc(36rem / 14);
-          margin-bottom: calc(6rem / 14);
-        }
         .status-row {
           gap: 12px;
-          min-height: calc(44rem / 14);
         }
-        .status-row .indicator-glyph {
+        .status-title {
+          min-width: max(44px, calc(44rem / 14));
+        }
+        #root :is(.status-row, .status-utilities, .action-menu-list) button {
+          min-height: max(44px, calc(44rem / 14));
+          min-width: max(44px, calc(44rem / 14));
+        }
+        .status-activity svg {
           width: calc(16rem / 14);
           height: calc(16rem / 14);
         }

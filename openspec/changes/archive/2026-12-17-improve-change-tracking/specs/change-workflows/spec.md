@@ -2,6 +2,26 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Offer configured and installed workflows
+
+The board SHALL read the server account's OpenSpec profile with installed skills on existing board
+loads. A workflow SHALL be available when configured by that profile or when its skill is installed.
+Core SHALL mean OpenSpec's core workflow set, regardless of a stored custom workflow list.
+
+#### Scenario: Core without Verify
+
+- **WHEN** the profile is core and Verify's skill is not installed
+- **THEN** In progress offers Apply and Update, and Archive is the only Complete workflow
+- **AND** an active Complete change linked to the current chat may still offer More for
+  `Untrack in this chat`
+- **AND** More is absent when neither secondary workflows nor Untrack are available
+- **AND** Project does not warn that Verify is missing
+
+#### Scenario: Installed skill outside the profile
+
+- **WHEN** the profile is core and Verify's skill is installed
+- **THEN** Verify remains available on In progress and Complete changes
+
 ### Requirement: Use OpenSpec workflow vocabulary consistently
 
 Cards and detail SHALL offer available stage candidates from "Select the first available stage
@@ -132,7 +152,7 @@ archived changes.
 
 - **WHEN** an active linked change has a profile with only one workflow
 - **THEN** More contains Untrack in this chat without inventing a secondary workflow
-- **AND** primary and its supported destinations remain unchanged
+- **AND** primary and its supported destinations remain available in the layout for that surface
 
 #### Scenario: Linked change with secondary workflows
 
@@ -151,21 +171,34 @@ archived changes.
 
 Work Status rows SHALL use the same stage/profile availability, exact captions, primary selection,
 secondary workflow order and destination rules as the main List. Current-chat actions SHALL prepare
-unsent drafts; only explicit New chat or Apply's New worktree SHALL create sessions. Shared context,
-pending, partial-outcome and no-automatic-retry safeguards SHALL apply.
+unsent drafts and track through the same owned operation as Track in this chat; only explicit New
+chat or Apply's New worktree SHALL create sessions. Shared context, pending, partial-outcome and
+no-automatic-retry safeguards SHALL apply.
+
+#### Scenario: Work Status menu presentation
+
+- **WHEN** the user opens More in Work Status
+- **THEN** one host popover lists the primary workflow's New chat, then New worktree for Apply only
+- **AND** destination labels name the workflow, for example `Apply in new chat`
+- **AND** applicable secondary workflows follow in their existing order and destination groups
+- **AND** applicable `Untrack in this chat` is the final, separate non-workflow entry
+- **AND** the main panel retains its split buttons and separate More choices
 
 #### Scenario: Prepare Apply from Work Status
 
 - **WHEN** a ready current-chat Work Status row offers Apply and the user selects its main action
 - **THEN** the normal named workflow prompt replaces the current composer draft, editable and unsent
+- **AND** the existing exact link is retained without attaching a composer chip or sending
 - **AND** no session/worktree is created or task completed merely by composition
 
 #### Scenario: Choose an explicit destination
 
-- **WHEN** the user chooses New chat or Apply's New worktree from Work Status
+- **WHEN** the user chooses New chat or Apply's New worktree from Work Status's More menu
 - **THEN** the normal workflow launch targets the originating project and checkout as applicable
 - **AND** its automatic change link, first-message submission, guarded navigation and partial or
   uncertain outcome handling match the main panel
+- **AND** the host popover selection is validated in its originating context and dispatched at most
+  once, rather than trusting a child frame's captured data as current authority
 
 #### Scenario: Change state or chat changes before dispatch
 

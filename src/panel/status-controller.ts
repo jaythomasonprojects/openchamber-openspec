@@ -1,4 +1,7 @@
 import type { GuestSessionsSnapshot, HostClient } from "@openchamber/sdk";
+import { mountButton, mountProgress } from "@openchamber/sdk/ui";
+import { changeProgress, deriveChange, type DerivedChange } from "../model.js";
+import type { Skills } from "../contracts.js";
 import {
   createClient,
   ServiceRequestError,
@@ -7,28 +10,51 @@ import {
   type Listing,
 } from "./client.js";
 import { inspectChatDestination } from "./worktree.js";
-import { contextKey, inferredTracking } from "./tracked-change.js";
+import {
+  changeTracking,
+  contextKey,
+  currentTrackedSession,
+  trackedChanges,
+  trackingItem,
+} from "./tracked-change.js";
 import { createStatusCache, type DisplayRow } from "./status-cache.js";
 import { activityState } from "./activity.js";
 import { tooltip, setTooltips } from "./tooltips.js";
-import { mountChangeIndicator } from "./change-indicator.js";
+import { createIcon } from "./button-icon.js";
 import { createNotifier, mountIconButton } from "./presentation.js";
 import { PANEL_ID } from "./panel-id.js";
+import { mountActionMenus } from "./action-menus.js";
+import { mountPrimaryAction } from "./primary-action.js";
+import { prepareChangePrompt, startWorkflow } from "./workflow-dispatch.js";
+import { actionPrompt } from "./prompts.js";
+import {
+  availableWorkflows,
+  stageWorkflows,
+  workflowDestinations,
+  type Destination,
+  type Workflow,
+  type WorkflowIntent,
+} from "./workflow.js";
 
-type Row = DisplayRow & { live: boolean };
+type Row = DisplayRow & { live: boolean; change?: DerivedChange; unavailable?: boolean };
 
 export function mountStatusController(host: HostClient, root: HTMLElement) {
   const client = createClient(host);
   const notify = createNotifier(host);
+  const menus = mountActionMenus(host, notify);
   const cache = createStatusCache(host);
   let directory: string | null = null;
   let sessionId: string | null = null;
   let scope: BoardScope | null = null;
-  let listing: Listing | null = null;
+  // A confirmed missing root is distinct from a context that has not returned a listing.
+  let listing: Listing | null | undefined;
   let snapshot: GuestSessionsSnapshot | null = null;
+  let snapshotVersion = 0;
   let offSessions: (() => void) | undefined;
   let project: { id: string } | null = null;
   let device = false;
+  let sessionLinks = false;
+  let skills: Skills | null = null;
   let epoch = 0;
   let disposed = false;
   let reading = false;
@@ -40,11 +66,9 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   let error = "";
   let selected: string[] = [];
   let rows: Row[] = [];
+  const pending = new Set<string>();
   const mounted = new Map<string, ReturnType<typeof mountRow>>();
-  const top = document.createElement("header");
-  top.className = "status-top";
-  const summary = document.createElement("span");
-  const utilities = document.createElement("span");
+  const utilities = document.createElement("footer");
   utilities.className = "status-utilities";
   const icon = (
     parent: HTMLElement,
@@ -55,7 +79,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     const target = document.createElement("span");
     target.className = "status-icon";
     parent.append(target);
-    const handle = mountIconButton(target, name, label, click);
+    const handle = mountIconButton(target, name, label, click, "xs");
     const node = target.querySelector("button")!;
     return { handle, node };
   };
@@ -70,11 +94,12 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     void readTooltips();
     queueRead();
   });
-  top.append(summary, utilities);
   const empty = document.createElement("p");
-  empty.textContent = "No changes tracked in this session.";
+  empty.setAttribute("role", "status");
+  empty.className = "status-message";
   const content = document.createElement("div");
-  root.append(top, empty, content);
+  content.className = "status-rows";
+  root.append(empty, content, utilities);
 
   function current(captured: BoardScope, generation = epoch) {
     return !disposed && epoch === generation && scope === captured;
@@ -146,6 +171,91 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         notify("error", caught instanceof Error ? caught.message : "Could not open board.");
     }
   }
+  async function runRow(change: DerivedChange, intent: WorkflowIntent) {
+    const captured = scope;
+    if (!captured) return;
+    const generation = epoch;
+    const [workflow, destination] = intent.split(":") as [Workflow, Destination];
+    const currentAction = () =>
+      current(captured, generation) &&
+      !!activeRow(change.id) &&
+      rows.some((row) => row.id === change.id && row.change?.stage === change.stage) &&
+      !!skills &&
+      stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) &&
+      workflowDestinations(workflow).includes(destination);
+    const key = JSON.stringify([generation, change.id]);
+    if (pending.has(key) || !currentAction()) return;
+    pending.add(key);
+    render();
+    try {
+      if (destination === "current") {
+        if (!(await prepareChangePrompt(host, notify, change, workflow, currentAction))) return;
+        if (!captured.sessionId || !sessionLinks) {
+          void notify("info", "The draft is ready, but tracking is unavailable in this chat.");
+          return;
+        }
+        await changeTracking(
+          host,
+          client,
+          notify,
+          { ...captured, sessionId: captured.sessionId },
+          change.id,
+          true,
+          currentAction,
+          () => sessionLinks && !!currentTrackedSession(captured, snapshot),
+        );
+        return;
+      }
+      await startWorkflow(
+        host,
+        client,
+        notify,
+        captured,
+        {
+          change: change.id,
+          workflow,
+          destination,
+          name: workflow === "apply" ? change.id : `${change.id}-${workflow}`,
+          item: {
+            ...trackingItem(captured, change.id),
+            title: `${workflow[0]!.toUpperCase()}${workflow.slice(1)} ${change.id}`,
+          },
+          text: actionPrompt(change, workflow),
+        },
+        currentAction,
+      );
+    } finally {
+      pending.delete(key);
+      if (!disposed) render();
+    }
+  }
+
+  async function untrack(id: string) {
+    const captured = scope;
+    const generation = epoch;
+    if (!captured?.sessionId || !sessionLinks || !activeRow(id) || !selected.includes(id)) return;
+    const key = JSON.stringify([generation, id]);
+    if (pending.has(key)) return;
+    board.node.focus({ preventScroll: true });
+    pending.add(key);
+    render();
+    try {
+      await changeTracking(
+        host,
+        client,
+        notify,
+        { ...captured, sessionId: captured.sessionId },
+        id,
+        false,
+        () => current(captured, generation),
+        () => sessionLinks && !!activeRow(id) && !!currentTrackedSession(captured, snapshot),
+      );
+    } finally {
+      pending.delete(key);
+      if (!disposed) render();
+    }
+  }
+
   function mountRow(id: string) {
     const element = document.createElement("article");
     element.dataset.change = id;
@@ -153,40 +263,40 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     line.className = "status-row";
     const activity = document.createElement("span");
     activity.className = "status-activity";
-    const indicator = mountChangeIndicator(activity);
-    const name = document.createElement("span");
-    name.className = "status-name";
-    name.textContent = id;
+    activity.setAttribute("role", "img");
+    const title = document.createElement("span");
+    title.className = "status-title";
+    const open = mountButton(title, {
+      label: id,
+      size: "xs",
+      variant: "ghost",
+      onClick: () => void openBoard({ action: "change", change: id }),
+    });
+    const name = title.querySelector("button")!;
+    name.classList.add("status-name");
     const lastKnown = document.createElement("span");
     lastKnown.className = "status-stale";
     lastKnown.textContent = "Last known";
     lastKnown.hidden = true;
-    line.append(activity, name, lastKnown);
-    const open = icon(line, "Open", "open", () => void openBoard({ action: "change", change: id }));
-    open.node.setAttribute("aria-description", id);
-    tooltip(open.node, `Open ${id}`);
-    element.append(line);
+    const actions = document.createElement("span");
+    actions.className = "status-actions";
+    const workflow = mountPrimaryAction(actions, menus, { combined: true });
+    const track = document.createElement("div");
+    track.className = "status-progress";
+    const progress = mountProgress(track, { value: 0 });
+    line.append(activity, title, lastKnown, actions);
+    element.append(line, track);
+    let glyph = "";
     return {
       element,
+      reconcileLayout: workflow.reconcileLayout,
       update(row: Row) {
         const live = ready && row.live;
         element.dataset.stale = String(!live);
-        open.handle.update({ disabled: !live });
-        lastKnown.hidden = live;
-        indicator.element.setAttribute("aria-description", live ? "" : "Last known task counts");
+        open.update({ disabled: !live });
+        lastKnown.hidden = live || reading;
         const captured = scope;
-        const session =
-          captured &&
-          snapshot?.projectId === captured.projectId &&
-          snapshot.coverage.find((entry) => entry.directory === captured.directory)?.state ===
-            "ready"
-            ? snapshot.sessions.find(
-                (entry) =>
-                  entry.id === sessionId &&
-                  entry.projectId === captured.projectId &&
-                  entry.directory === captured.directory,
-              )
-            : undefined;
+        const session = captured && currentTrackedSession(captured, snapshot);
         const state = session
           ? (activityState(session) ?? (session.activity === "idle" ? "idle" : "unknown"))
           : "unknown";
@@ -194,35 +304,66 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           state === "unknown"
             ? "Session activity unavailable"
             : state[0]!.toUpperCase() + state.slice(1);
-        indicator.update({
-          completedTasks: row.completedTasks,
-          totalTasks: row.totalTasks,
-          activity: state,
-          activityLabel: label,
-        });
+        if (glyph !== state) {
+          glyph = state;
+          activity.dataset.state = state;
+          activity.replaceChildren(createIcon(state === "unknown" ? "idle" : state));
+        }
+        activity.setAttribute("aria-label", label);
+        tooltip(activity, label);
+        const metric = changeProgress(row.change ?? row);
+        track.hidden = !metric.label;
+        progress.update({ value: metric.value, tone: metric.artifacts ? "primary" : undefined });
+        const bar = track.querySelector<HTMLElement>('[role="progressbar"]')!;
+        const counts =
+          row.unavailable && !metric.label
+            ? "Progress unavailable"
+            : `${live ? "" : "Last known: "}${metric.label ?? "No tasks"}`;
+        bar.setAttribute("aria-label", counts);
+        tooltip(bar, counts);
+        name.setAttribute(
+          "aria-description",
+          row.unavailable ? `${counts}. Workflow data unavailable.` : counts,
+        );
+        tooltip(name, id);
+        const change = row.change;
+        actions.hidden = !change;
+        if (change)
+          workflow.update({
+            id,
+            context: JSON.stringify([epoch, scope, selected]),
+            stage: change.stage,
+            available: skills ? availableWorkflows(skills) : new Set(),
+            disabled: !live || !!row.unavailable,
+            pending: pending.has(JSON.stringify([epoch, id])),
+            action: (intent) => void runRow(change, intent),
+            untrack: sessionLinks && selected.includes(id) ? () => void untrack(id) : undefined,
+          });
+        workflow.reconcileLayout();
       },
       dispose() {
-        open.handle.dispose();
-        indicator.dispose();
+        open.dispose();
+        workflow.dispose();
+        progress.dispose();
         element.remove();
       },
     };
   }
   function render() {
     root.hidden = !directory;
-    summary.textContent = rows.length
-      ? `${rows.length} tracked`
-      : error
-        ? "Tracking unavailable"
-        : ready
-          ? "Nothing tracked"
-          : "Loading tracked changes…";
-    empty.hidden = !ready || !!error || !sessionId || rows.length > 0 || selected.length > 0;
+    if (rows.length) {
+      empty.hidden = true;
+    } else if (!reading || error) {
+      empty.textContent = error ? "Tracking unavailable" : "Nothing tracked";
+      empty.classList.toggle("status-message-muted", !error);
+      empty.hidden = !error && !ready;
+    }
     create.handle.update({ disabled: !scope || !ready });
     board.handle.update({ disabled: !directory });
     refresh.handle.update({ disabled: !directory, loading: reading });
     for (const [id, item] of mounted)
       if (!rows.some((row) => row.id === id)) {
+        if (item.element.contains(document.activeElement)) board.node.focus();
         item.dispose();
         mounted.delete(id);
       }
@@ -263,13 +404,16 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       const next = await client.list(capturedDirectory);
       if (!valid()) return;
       const active = new Set(next.changes.map((item) => item.id));
+      const previousListing = listing;
       listing = next;
       if (
-        scope &&
-        (scope.directory !== next.directory ||
-          scope.root !== next.root ||
-          scope.planning !== next.planning)
+        previousListing === null ||
+        (previousListing &&
+          (previousListing.directory !== next.directory ||
+            previousListing.root !== next.root ||
+            previousListing.planning !== next.planning))
       ) {
+        empty.hidden = true;
         scope = null;
         rows = [];
         selected = [];
@@ -285,10 +429,11 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       }
       if (!offSessions) {
         const off = await host.onSessions(project.id, (value) => {
-          if (!valid()) return;
+          if (!valid() || value.projectId !== project?.id) return;
           snapshot = value;
+          snapshotVersion++;
           if (scope) {
-            const names = inferredTracking(
+            const names = trackedChanges(
               scope,
               snapshot,
               new Set((listing?.changes ?? []).map((item) => item.id)),
@@ -300,6 +445,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
               reportMetadata();
             } else if (waitingCoverage || names.join("\0") !== selected.join("\0")) {
               waitingCoverage = false;
+              rows = rows.filter((row) => names.includes(row.id));
               queueRead();
             }
           }
@@ -312,9 +458,10 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         offSessions = off;
       }
       if (!snapshot || waitingCoverage || metadataFailed()) {
+        const version = snapshotVersion;
         const value = await host.listSessions(project.id);
         if (!valid()) return;
-        snapshot = value;
+        if (version === snapshotVersion) snapshot = value;
       }
       const identity: BoardScope = {
         directory: next.directory,
@@ -329,31 +476,65 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         selected = [];
       }
       const captured = scope;
-      const names = inferredTracking(captured, snapshot, active);
+      const names = trackedChanges(captured, snapshot, active);
       waitingCoverage = names === null;
       if (names === null) {
         reportMetadata();
         return;
       }
-      selected = names.filter((name) => active.has(name));
+      selected = names;
       rows = rows.filter((row) => selected.includes(row.id));
       const restored = await cache.restore(captured, device);
       if (!current(captured, generation)) return;
-      const latest = inferredTracking(captured, snapshot, active);
-      if (latest === null || latest.join("\0") !== names.join("\0")) {
+      const matches = () =>
+        trackedChanges(captured, snapshot, active)?.join("\0") === names.join("\0");
+      if (!matches()) {
         queued = true;
         return;
       }
-      if (!rows.length && restored) {
-        rows = restored
-          .filter((row) => selected.includes(row.id))
-          .map((row) => ({ ...row, live: false }));
-        render();
+      const entries = next.changes.filter(({ id }) => selected.includes(id));
+      if (entries.length) {
+        const [summaries, profile] = await Promise.allSettled([
+          client.summaries(captured, entries, { selected: true }),
+          client.skills(captured),
+        ]);
+        if (!current(captured, generation)) return;
+        if (!matches()) {
+          queued = true;
+          return;
+        }
+        if (summaries.status === "rejected") {
+          const failure: unknown = summaries.reason;
+          const scopeLost =
+            failure instanceof ServiceRequestError &&
+            ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
+          if (!rows.length && restored && !scopeLost)
+            rows = restored
+              .filter((row) => names.includes(row.id))
+              .map((row) => ({ ...row, live: false, unavailable: true }));
+          throw failure;
+        }
+        skills = profile.status === "fulfilled" ? profile.value : null;
+        if (!skills)
+          void notify(
+            "error",
+            "Work Status could not read workflow skills. Use Refresh to try again.",
+          );
+        rows = summaries.value.map((item) => {
+          const entry = entries.find(({ id }) => id === item.id)!;
+          if ("summary" in item)
+            return {
+              ...entry,
+              change: deriveChange(item.summary),
+              live: true,
+              unavailable: !skills,
+            };
+          const previous = rows.find(({ id }) => id === item.id);
+          return { ...entry, change: previous?.change, live: false, unavailable: true };
+        });
+      } else {
+        rows = [];
       }
-      rows = selected.map((id) => ({
-        ...next.changes.find((entry) => entry.id === id)!,
-        live: true,
-      }));
       ready = true;
       error = "";
       cache.set(
@@ -396,9 +577,10 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     directory = nextDirectory;
     sessionId = nextSession;
     scope = null;
-    listing = null;
+    listing = undefined;
     project = null;
     snapshot = null;
+    skills = null;
     offSessions?.();
     offSessions = undefined;
     rows = [];
@@ -407,13 +589,16 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     waitingCoverage = false;
     error = "";
     turnStarted = false;
+    empty.hidden = true;
     render();
     void readTooltips();
     queueRead();
   }
   const offReady = host.onReady((value) => {
     device = value.features?.deviceStorage === true;
+    sessionLinks = value.features?.sessionLinks === true;
     context(value.directory, value.session?.id ?? null);
+    render();
   });
   const offDirectory = host.onDirectory((value) => context(value, sessionId));
   const offSession = host.onSession((value) => context(directory, value?.id ?? null));
@@ -426,6 +611,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   const offEvents = host.onServiceEvent((event) => {
     if (event.topic === "settings-changed") void readTooltips();
   });
+  const reconcileLayout = () => mounted.forEach((item) => item.reconcileLayout());
+  window.addEventListener("resize", reconcileLayout);
   render();
   return () => {
     disposed = true;
@@ -437,6 +624,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     offLifecycle();
     offEvents();
     offSessions?.();
+    menus.dispose();
+    window.removeEventListener("resize", reconcileLayout);
     create.handle.dispose();
     board.handle.dispose();
     refresh.handle.dispose();

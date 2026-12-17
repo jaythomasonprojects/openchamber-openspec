@@ -173,10 +173,7 @@ export function mountLabelFilter(root: HTMLElement, change: (filter: LabelFilter
   selector.control.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
-      const first = selector.editor.querySelector<HTMLButtonElement>(
-        ".metadata-suggestions button",
-      );
-      first?.click();
+      selector.editor.querySelector<HTMLButtonElement>(".metadata-suggestions button")?.click();
     }
   });
   document.addEventListener("pointerdown", onPointer, true);

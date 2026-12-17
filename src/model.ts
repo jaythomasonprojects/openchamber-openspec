@@ -66,3 +66,22 @@ export function deriveChange(change: ChangeSummary): DerivedChange {
 export function isChangeName(value: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
+
+export function changeProgress(
+  change: Pick<DerivedChange, "totalTasks" | "completedTasks"> &
+    Partial<Pick<DerivedChange, "totalArtifacts" | "completedArtifacts">>,
+) {
+  const totalArtifacts = change.totalArtifacts ?? 0;
+  const completedArtifacts = change.completedArtifacts ?? 0;
+  const artifacts =
+    totalArtifacts > 0 && (completedArtifacts < totalArtifacts || !change.totalTasks);
+  const total = artifacts ? totalArtifacts : change.totalTasks;
+  const completed = artifacts ? completedArtifacts : change.completedTasks;
+  return {
+    artifacts,
+    value: total ? Math.round((100 * completed) / total) : 0,
+    label: total
+      ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete`
+      : undefined,
+  };
+}

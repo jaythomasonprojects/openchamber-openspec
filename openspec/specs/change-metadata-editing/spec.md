@@ -39,61 +39,76 @@ natural height SHALL add scrollable content without pushing the footer outside t
 
 ### Requirement: Labels edit in place as chips
 
-For an active change, the outlined `Labels` box SHALL show vertically centred chips with visible
-remove affordances and an input, without an `Edit labels` button.
+For an active change, the outlined `Labels` box SHALL show vertically centred, removable chips, the
+mounted `Add label` input and matching suggestions in one inline editor. There SHALL be no separate
+reveal button or Save/Cancel buttons. Focus leaving the composite SHALL submit a changed draft
+through the existing scoped metadata save. Moving focus within the composite SHALL NOT submit it.
+Escape SHALL cancel the draft without saving.
 
 #### Scenario: Apply the labels edit in place as chips constraints
 
-- **WHEN** this feature is used within its applicable release scope
-- **THEN** the following constraints apply:
+- **WHEN** the user activates Labels on an active change
+- **THEN** suggestions show matching labels from loaded active and archived changes that the draft
+  does not already contain
+- **AND** chips have visible removal controls and the Add label input uses normal SDK field padding
+  on its own full-width row
+- **AND** only the input row's height changes on reveal or collapse; chip layout and the field label
+  remain stable
 
-Activating it SHALL show matching labels used in this project that the change lacks. A new typed
-label SHALL have an `Add label` option below the suggestions. Choosing that option, choosing a
-suggestion or typing a label and pressing Enter SHALL add it; a chip's remove control SHALL remove
-it. Moving focus away SHALL save; Escape SHALL cancel. Suggestions SHALL come from the labels on
-loaded active and archived changes. The Add label input SHALL retain the same inner padding as other
-SDK fields and occupy its own full-width row when revealed. With existing chips and an empty draft,
-the row SHALL collapse while not editing, using zero height and clipped overflow rather than
-display:none. The input SHALL stay mounted and in the native tab order. Tapping the box outside
-buttons or tabbing to the input SHALL reveal it and focus the caret. Existing remove and suggestion
-buttons SHALL retain their behaviour. An input with text or a box with no chips SHALL keep the Add
-label row visible. Save, Escape and empty-draft blur SHALL collapse it again when chips exist,
-preserving existing focus restoration. Only the row's own natural height SHALL change; chip layout
-and the field label SHALL remain stable. No separate reveal button or disclosure state is required.
-
-Ordinary renders SHALL retain chip controls when their labels and effective disabled state have not
-changed, including when keyboard focus is on Remove before input editing begins.
+The row SHALL be visible when editing, when its input contains text or when the box has no chips.
+With chips and an empty draft outside editing, it SHALL collapse to zero height with clipped
+overflow, while its input stays mounted in the native tab order. Save, Escape and unchanged blur
+SHALL collapse an empty row again when chips remain.
 
 #### Scenario: Preserve a focused Remove control
 
 - **WHEN** the user tabs to a chip's Remove button without starting input editing
 - **AND** an activity or ordinary metadata render leaves the labels and disabled state unchanged
-- **THEN** the same Remove button stays mounted and focused, with add/remove behaviour unchanged
+- **THEN** the same Remove button stays mounted and focused
+- **AND** using it removes that chip from the draft without writing metadata
 
 #### Scenario: Reveal with touch or keyboard
 
 - **WHEN** a change has labels and an empty draft outside editing
-- **THEN** its Add label row is collapsed but its input remains in the tab order
+- **THEN** the Add label row is collapsed but its input remains in the tab order
 - **WHEN** the user taps the box outside a button or tabs to that input
 - **THEN** the row expands with the caret focused, without replacing the field or shifting the chips
 
 #### Scenario: Cancel and resume adding
 
 - **WHEN** the user presses Escape while editing labels
-- **THEN** edits are cancelled and the empty Add label row collapses if chips remain
-- **AND** focus follows the existing input-restoration behaviour
+- **THEN** edits are discarded without a metadata request and the empty row collapses if chips
+  remain
+- **AND** focus returns to the mounted input
 - **WHEN** the user types into that restored input or focuses it afresh
 - **THEN** the row expands before accepting the draft
 
 #### Scenario: Add a suggested label
 
-- **WHEN** the user activates labels on a change and chooses `backend` from the suggestions
-- **THEN** `backend` is added and shows in the change view and on the card after saving
+- **WHEN** the user chooses `backend` from the suggestions
+- **THEN** `backend` is added to the draft without closing the editor or saving
+- **WHEN** focus leaves the composite
+- **THEN** the confirmed label shows in the Change view and on the card after saving
 
 #### Scenario: Create a new label
 
-- **WHEN** the user types `billing`, which no change uses, and presses Enter
-- **THEN** `billing` is added to the change
+- **WHEN** the user types `billing`, which no change uses
+- **THEN** the editor offers Add below matching suggestions
+- **AND** selecting Add or pressing Enter in the input adds `billing` to the draft without saving
+
+#### Scenario: Move focus within the editor
+
+- **WHEN** focus moves between the input, chip removal controls and suggestions
+- **THEN** editing continues and no save is requested
+
+#### Scenario: Save once for the active change
+
+- **WHEN** focus leaves a changed draft for the same editable active change
+- **THEN** the existing scoped label save is requested once and focus stays at its destination
+- **AND** further focus changes while the request is pending do not submit another write
+- **WHEN** the user leaves an unchanged draft or a project, root, planning target or active change
+  no longer matches the draft's context
+- **THEN** no metadata is written and no edit is applied to a replacement change
 
 ### Requirement: Metadata uses stacked SDK fields
 
@@ -110,10 +125,10 @@ that label row. There SHALL be no shared label column or property grid, no compa
 and no normal-field metric overrides.
 
 Goal SHALL use the SDK textarea itself, with content sizing and its focus-only spare row. Labels
-SHALL use one SDK-styled composite surface around the chips and the normal SDK Add label input,
-without a second inner frame. Chip and suggestion behaviour SHALL remain unchanged. Save
-confirmations, unconfirmed saves, generation failures and other operational feedback SHALL use
-host-native toasts, with errors persistent until dismissed and success/info timed.
+SHALL use one inline SDK-styled composite around the editable chips and normal SDK Add label input,
+with no second inner frame. Save confirmations, unconfirmed saves, generation failures and other
+operational feedback SHALL use host-native toasts, with errors persistent until dismissed and
+success/info timed.
 
 #### Scenario: Show an editing error
 

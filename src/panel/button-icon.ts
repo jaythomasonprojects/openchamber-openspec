@@ -21,6 +21,7 @@ const paths = {
   failed: "M4 4h16v16H4z",
   warning: "m12 3 10 18H2zM12 9v5M12 17v1",
   idle: "M6 12h12",
+  link: "M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7M14 11a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7",
   open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
   github:
     "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4",
@@ -30,19 +31,19 @@ export function createIcon(name: keyof typeof paths) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
   svg.setAttribute("stroke-width", "1.8");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
-  if (name === "failed") {
-    svg.setAttribute("fill", "currentColor");
-    svg.setAttribute("stroke", "none");
-  }
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", paths[name]);
-  svg.append(path);
+  svg.append(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+  updateIcon(svg, name);
   return svg;
+}
+
+export function updateIcon(svg: SVGSVGElement, name: keyof typeof paths) {
+  const filled = name === "failed";
+  svg.setAttribute("fill", filled ? "currentColor" : "none");
+  svg.setAttribute("stroke", filled ? "none" : "currentColor");
+  svg.querySelector("path")!.setAttribute("d", paths[name]);
 }
 
 let iconStyles: HTMLStyleElement | undefined;
@@ -61,5 +62,7 @@ export function addButtonIcon(root: HTMLElement, name: keyof typeof paths) {
   }
   root.classList.add("loading-action");
   if (!root.querySelector("button")!.textContent?.trim()) root.classList.add("icon-control");
-  root.querySelector("button")!.prepend(createIcon(name));
+  const icon = createIcon(name);
+  root.querySelector("button")!.prepend(icon);
+  return icon;
 }

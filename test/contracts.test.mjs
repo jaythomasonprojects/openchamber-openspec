@@ -13,6 +13,37 @@ const { createClient } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`
 );
 
+test("action menu selection sends only bounded opening, owner and item identities", async () => {
+  const selection = { ownerId: "owner_1", openingId: "open-2", itemId: "list" };
+  const requests = [];
+  let body = { notified: true };
+  const client = createClient({
+    serviceRequest: async (request) => {
+      requests.push(request);
+      return { status: 200, body: JSON.stringify(body) };
+    },
+  });
+  await client.selectActionMenu(selection);
+  assert.deepEqual(requests, [
+    { method: "POST", path: "/action-menu/select", body: JSON.stringify(selection) },
+  ]);
+  for (const invalid of [
+    null,
+    [],
+    { ...selection, itemId: "" },
+    { ...selection, itemId: 1 },
+    { ...selection, openingId: "x".repeat(81) },
+    { ...selection, ownerId: "owner/escape" },
+    { ...selection, execute: "send" },
+  ]) {
+    await assert.rejects(client.selectActionMenu(invalid), { code: "BAD_SERVICE_DATA" });
+  }
+  assert.equal(requests.length, 1);
+  body = { notified: false };
+  await assert.rejects(client.selectActionMenu(selection), { code: "BAD_SERVICE_DATA" });
+  assert.equal(requests.length, 2);
+});
+
 test("summary decoding preserves area text, order and duplicates and rejects invalid fields", async () => {
   const scope = { directory: "/project", root: "/project", planning: "identity" };
   const entry = { id: "change", completedTasks: 1, totalTasks: 2 };

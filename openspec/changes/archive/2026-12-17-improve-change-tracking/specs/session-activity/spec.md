@@ -4,22 +4,37 @@
 
 ### Requirement: Sessions link to changes through the extension's own items
 
-A session SHALL count as linked only through this installation's explicit change item in the
-matching project, checkout, OpenSpec root and planning target. New workflow chats/worktrees SHALL
-retain automatic linking; current-chat workflow attachments SHALL persist on Send. Track SHALL
-persist the same link on the current existing chat without Send. Titles, conversation text and
-worktree names SHALL NOT establish links.
+A session SHALL be linked only by this installation's exact new-format item. New workflow chats and
+worktrees SHALL link in the destination context. A current-chat workflow SHALL use the same owned
+link as Track after the host accepts the unsent draft and the chat and change are revalidated.
+Neither action SHALL send or attach a composer link. Earlier formats SHALL remain intact and outside
+tracking.
 
 #### Scenario: Run in a new chat
 
 - **WHEN** the user runs `apply` for `add-login` in a new chat
 - **THEN** that session is linked to `add-login`
 
+#### Scenario: Prepare or discard a current-chat draft
+
+- **WHEN** the user prepares a current-chat workflow draft for an active change
+- **THEN** the composer remains editable and unsent and the exact owned link is visible before Send
+- **AND** sending, replacing or discarding the draft leaves that link unchanged
+- **AND** repeating preparation does not duplicate or replace an existing exact link
+- **AND** Untrack can remove it without changing the draft
+
 #### Scenario: Remove the attachment before sending
 
-- **WHEN** the user prepares a prompt in the current chat, removes its change item and sends
-- **THEN** that attachment does not create a link
-- **AND** any independently persisted link remains unchanged
+- **WHEN** the user removes a separate composer attachment from a prepared draft before sending
+- **THEN** removing it leaves the already persisted change link unchanged
+
+#### Scenario: Preparation and tracking have separate outcomes
+
+- **WHEN** the host rejects draft preparation or the originating context retires before tracking
+- **THEN** no tracking mutation is dispatched
+- **WHEN** draft preparation is accepted but tracking fails
+- **THEN** the draft remains editable and the tracking failure is reported separately
+- **AND** an uncertain write is checked against the originating chat without automatically retrying
 
 #### Scenario: Track without sending
 
@@ -31,8 +46,8 @@ worktree names SHALL NOT establish links.
 
 Board, List and Compact SHALL retain their native outline activity slot beside the name. Qualifying
 activity SHALL open the representative session; otherwise the slot SHALL offer Track for the current
-chat. Change SHALL retain its title-row geometry and no idle cue. Work Status SHALL use its
-separately specified passive current-chat icon and release gate.
+chat using a neutral chain-link icon. Change SHALL retain its title-row geometry and no idle cue.
+Work Status SHALL use its separately specified passive current-chat icon and release gate.
 
 #### Scenario: Apply the cards and the change view show a session icon constraints
 
@@ -87,7 +102,8 @@ unchanged. Track SHALL NOT imply tasklessness, completion or that work has start
 
 - **WHEN** the selected card mode, theme or session activity changes
 - **THEN** Change retains its title-row controls and idle behaviour, with native outline styling
-- **AND** Work Status follows its current-chat List-row contract and release gate
+- **AND** Work Status follows its current-chat borderless workflow/progress-row contract and release
+  gate
 - **AND** an activity-only update introduces no Board read
 
 #### Scenario: Native theme and disabled appearance
@@ -101,9 +117,10 @@ unchanged. Track SHALL NOT imply tasklessness, completion or that work has start
 ### Requirement: The session icon names and opens the session
 
 An active session button SHALL name its state and representative session in its tooltip and
-accessible name, and SHALL open that session. The inactive main-panel slot SHALL instead be named
-Track and link the current chat without navigation. Work Status's passive icon SHALL state activity
-accessibly without button semantics. Icon slots SHALL have no adjacent status caption.
+accessible name, and SHALL open that session. The inactive main-panel slot SHALL instead use a
+neutral chain-link icon, with accessible name and preference-aware tooltip `Track in this chat`, and
+link the current chat without navigation. Work Status's passive icon SHALL state activity accessibly
+without button semantics or a Track control. Icon slots SHALL have no adjacent status caption.
 
 #### Scenario: Open a waiting session
 
@@ -114,6 +131,7 @@ accessibly without button semantics. Icon slots SHALL have no adjacent status ca
 
 - **WHEN** a Board, Compact or List item has no qualifying current session activity
 - **THEN** its slot offers Track rather than a session-opening destination
+- **AND** Track uses the neutral chain-link icon and is named `Track in this chat`
 - **AND** an enabled Track is reachable by sequential keyboard navigation
 - **AND** it does not imply tasklessness or completion
 
@@ -179,10 +197,10 @@ the same link SHALL NOT duplicate Work Status membership.
 
 ### Requirement: Untrack only the current chat's change link
 
-Untrack in this chat SHALL remove only this installation's matching active-change link on the
-current chat. It SHALL preserve other changes, other chats' links, composer text and running work.
-Success SHALL remove the current-chat Work Status row. Tracking SHALL remain link-driven, without a
-saved visibility or manual tracking list.
+Untrack in this chat SHALL remove only this installation's matching new-format active-change link on
+the current chat. It SHALL preserve other links, composer text and running work. Success SHALL
+remove the current-chat Work Status row. Tracking SHALL remain link-driven, without a saved
+visibility or manual tracking list.
 
 #### Scenario: Untrack a change linked to several chats
 

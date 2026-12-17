@@ -1,4 +1,5 @@
 import { mountBadge, mountButton, mountTabs } from "@openchamber/sdk/ui";
+import type { HostDevice } from "@openchamber/sdk";
 import { documentKey, type Task } from "../contracts.js";
 import type { DerivedChange } from "../model.js";
 import type { ReadState } from "./resources.js";
@@ -13,8 +14,11 @@ import { tooltip } from "./tooltips.js";
 import { mountActivity, type Activity } from "./activity.js";
 import { mountMetadata, type MetadataState } from "./metadata-view.js";
 import { mountBackButton, mountRefreshTime, type Notify } from "./presentation.js";
+import type { ActionMenus } from "./action-menus.js";
 
 export type DetailState = {
+  actionContext: string;
+  formFactor: HostDevice["formFactor"] | null;
   change: DerivedChange;
   selectedArtifact: string;
   activeView: "document" | "tasks";
@@ -31,6 +35,7 @@ export type DetailState = {
   openSession?: (id: string) => void;
   metadata: MetadataState;
   primaryAction: (intent: PrimaryIntent) => void;
+  untrack?: () => void;
 };
 
 const tones = {
@@ -60,6 +65,7 @@ export function taskArtifact(change: DerivedChange): string | null {
 
 export function mountDetailView(
   root: HTMLElement,
+  menus: ActionMenus,
   callbacks: {
     notify: Notify;
     close: () => void;
@@ -159,7 +165,7 @@ export function mountDetailView(
   const footer = layout.actions;
   layout.footer.classList.add("detail-footer");
   const actionRoot = document.createElement("span");
-  const action = mountPrimaryAction(actionRoot);
+  const action = mountPrimaryAction(actionRoot, menus);
   footer.append(actionRoot);
   layout.utilities.append(headingActions);
   let currentOwner: string | null = null;
@@ -190,6 +196,7 @@ export function mountDetailView(
     update(state: DetailState | null) {
       shell.hidden = !state;
       if (!state) {
+        action.reconcileLayout();
         reset();
         changeId = "";
         return;
@@ -208,16 +215,20 @@ export function mountDetailView(
       });
       refresh.update({ loading: state.loading });
       refreshTime.update(state.refreshedAt);
+      actionRoot.hidden = !!state.archived;
       if (!state.archived)
         action.update({
           id: state.change.id,
+          context: state.actionContext,
+          formFactor: state.formFactor,
           stage: state.change.stage,
           disabled: state.unavailable,
           pending: state.pending,
           action: state.primaryAction,
+          untrack: state.untrack,
           available: state.available,
         });
-      actionRoot.hidden = !!state.archived;
+      else action.reconcileLayout();
       deleteRoot.hidden = !!state.archived;
       deleteAction.update({ disabled: state.unavailable });
       currentOwner = state.archived ? null : taskArtifact(state.change);

@@ -245,13 +245,32 @@
     }
   };
 
+  // node_modules/@openchamber/sdk/dist/navigation.js
+  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
+  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
+  var GUEST_WALKTHROUGH_BASE_MAX = 255;
+  var guestNavigationCalls = (request, nextId2, refuse) => ({
+    openSurface: (surfaceId, options) => request({
+      channel: OPENCHAMBER_SDK_CHANNEL,
+      v: OPENCHAMBER_SDK_API_VERSION,
+      type: "open-surface",
+      id: nextId2(),
+      payload: options === void 0 ? { surfaceId } : { surfaceId, options }
+    }),
+    openCommit: (sha) => isGuestCommitSha(sha) ? request({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "open-commit", id: nextId2(), payload: { sha } }) : refuse("Commit id must be 7 to 64 hex characters."),
+    openWalkthrough: ({ base }) => {
+      const trimmed = base.trim();
+      if (!trimmed || trimmed.length > GUEST_WALKTHROUGH_BASE_MAX)
+        return refuse(`Base must contain 1 to ${GUEST_WALKTHROUGH_BASE_MAX} characters.`);
+      return request({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "open-walkthrough", id: nextId2(), payload: { base: trimmed } });
+    }
+  });
+
   // node_modules/@openchamber/sdk/dist/contract.js
   var GUEST_BLOCK_ANSWER_MAX = 2e3;
   var GUEST_FILE_STAT_KINDS = ["file", "directory", "other", "missing"];
   var isStartSessionResult = (value) => Boolean(value && "sessionId" in value);
   var isPromptResult = (value) => Boolean(value && "sent" in value && !("sessionId" in value));
-  var GUEST_COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
-  var isGuestCommitSha = (value) => GUEST_COMMIT_SHA.test(value);
   var GUEST_TOAST_MAX = 500;
   var GUEST_CLIPBOARD_TEXT_MAX = 32e3;
   var GUEST_COMPOSE_TEXT_MAX = 16e3;
@@ -464,6 +483,91 @@
     return wire;
   };
 
+  // node_modules/@openchamber/sdk/dist/session-links.js
+  var guestSessionLinkCalls = (request, nextId2, refuse, hostSupportsTargets) => {
+    const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
+    const badTarget = (sessionId) => sessionId !== void 0 && (!sessionId.trim() || sessionId.length > 1024);
+    const unsupported = () => refuse("UNSUPPORTED", "This OpenChamber cannot target a session or remove a link.");
+    return {
+      sessionLink: (payload) => {
+        if (badTarget(payload.sessionId))
+          return refuse("HOST_REJECTED", "Identity must contain 1 to 1024 characters.");
+        if (payload.sessionId !== void 0 && !hostSupportsTargets())
+          return unsupported();
+        return request({ ...envelope, type: "session-link", id: nextId2(), payload: { ...clampAttachRequest(payload), sessionId: payload.sessionId } });
+      },
+      sessionUnlink: ({ url, sessionId }) => {
+        if (badTarget(sessionId))
+          return refuse("HOST_REJECTED", "Identity must contain 1 to 1024 characters.");
+        if (!hostSupportsTargets())
+          return unsupported();
+        const address = url.trim().slice(0, GUEST_ATTACH_URL_MAX);
+        if (!address)
+          return refuse("BAD_PATH", "A link URL is required.");
+        return request({ ...envelope, type: "session-unlink", id: nextId2(), payload: { url: address, sessionId } });
+      }
+    };
+  };
+
+  // node_modules/@openchamber/sdk/dist/project-icon.js
+  var isGuestProjectIcon = (value) => {
+    if (!value || Object(value) !== value)
+      return false;
+    const icon2 = value;
+    if (icon2.kind === "image") {
+      const mime = String(icon2.mime);
+      const dataUrl = String(icon2.dataUrl);
+      const background = icon2.background === null ? null : String(icon2.background);
+      return mime === icon2.mime && mime.length > 0 && dataUrl === icon2.dataUrl && dataUrl.startsWith("data:") && (background === null || background === icon2.background);
+    }
+    if (icon2.kind === "symbol") {
+      const symbol = String(icon2.symbol);
+      const color = icon2.color === null ? null : String(icon2.color);
+      return symbol === icon2.symbol && symbol.length > 0 && (color === null || color === icon2.color);
+    }
+    return false;
+  };
+
+  // node_modules/@openchamber/sdk/dist/workspace-client.js
+  var guestWorkspaceCalls = (send, nextId2, requireIdentity, refuse) => {
+    const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
+    const readWorkspace = async (query) => {
+      if (query.kind !== "projects")
+        requireIdentity(query.projectId);
+      const result = await send({ ...envelope, type: "workspace-read", id: nextId2(), payload: query });
+      if (!result || !("kind" in result) || !("state" in result) || result.kind !== query.kind)
+        return refuse("Host did not return workspace data.");
+      return result;
+    };
+    return {
+      listProjects: async () => {
+        const result = await readWorkspace({ kind: "projects" });
+        if (result.kind !== "projects")
+          return refuse("Expected projects.");
+        return result;
+      },
+      getProjectIcon: async (projectId) => {
+        requireIdentity(projectId);
+        const result = await send({ ...envelope, type: "project-icon", id: nextId2(), payload: { projectId } });
+        if (!isGuestProjectIcon(result))
+          return refuse("Host did not return a project icon.");
+        return result;
+      },
+      listWorktrees: async (projectId) => {
+        const result = await readWorkspace({ kind: "worktrees", projectId });
+        if (result.kind !== "worktrees")
+          return refuse("Expected worktrees.");
+        return result;
+      },
+      listSessions: async (projectId) => {
+        const result = await readWorkspace({ kind: "sessions", projectId });
+        if (result.kind !== "sessions")
+          return refuse("Expected sessions.");
+        return result;
+      }
+    };
+  };
+
   // node_modules/@openchamber/sdk/dist/host.js
   var isKeyEvent = (event) => "key" in event && "metaKey" in event && "ctrlKey" in event;
   var isSaveShortcut = (event) => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s";
@@ -519,7 +623,7 @@
     const pending = /* @__PURE__ */ new Map();
     const workspaceListeners = /* @__PURE__ */ new Map();
     const shellsListeners = /* @__PURE__ */ new Map();
-    let disposed = false;
+    let disposed2 = false;
     const ids = { value: 0 };
     let lastReady = null;
     let lastLifecycle = null;
@@ -539,7 +643,7 @@
       target.parent.postMessage(message, "*");
     };
     const listenForLateGenerate = () => {
-      if (disposed || target.parent === target || lateGenerateListeners.size === 0 || lastReady?.features?.lateGenerateResults !== true)
+      if (disposed2 || target.parent === target || lateGenerateListeners.size === 0 || lastReady?.features?.lateGenerateResults !== true)
         return;
       post({ channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION, type: "generate-late-listen" });
     };
@@ -656,6 +760,9 @@
           lastReady = { ...lastReady, item: message.payload.item };
         }
         emit(itemListeners, message.payload.item);
+        const receipt = event.ports[0];
+        receipt?.postMessage(null);
+        receipt?.close();
         return;
       }
       if (message.type === "status-control-event") {
@@ -668,7 +775,7 @@
       }
       if (message.type === "action") {
         const answer = (payload) => {
-          if (!disposed)
+          if (!disposed2)
             post({
               channel: OPENCHAMBER_SDK_CHANNEL,
               v: OPENCHAMBER_SDK_API_VERSION,
@@ -702,7 +809,7 @@
       }
       if (message.type === "file-snapshot") {
         const answer = (payload) => {
-          if (!disposed)
+          if (!disposed2)
             post({
               channel: OPENCHAMBER_SDK_CHANNEL,
               v: OPENCHAMBER_SDK_API_VERSION,
@@ -769,7 +876,7 @@
       type: "hello"
     });
     const send = (message, timeoutMs = requestTimeoutMs) => {
-      if (disposed || target.parent === target) {
+      if (disposed2 || target.parent === target) {
         return Promise.reject(new HostRequestError("HOST_UNAVAILABLE", "No host frame. This page is not in an iframe."));
       }
       return new Promise((resolve, reject) => {
@@ -784,12 +891,12 @@
     const request = (message) => send(message).then(() => void 0);
     const envelope = { channel: OPENCHAMBER_SDK_CHANNEL, v: OPENCHAMBER_SDK_API_VERSION };
     const notify = (message) => {
-      if (!disposed && target.parent !== target)
+      if (!disposed2 && target.parent !== target)
         post(message);
     };
     const requestFileSave = () => notify({ ...envelope, type: "file-save" });
     const postMicrophoneClose = () => {
-      if (!disposed && target.parent !== target)
+      if (!disposed2 && target.parent !== target)
         post({ ...envelope, type: "microphone-close", id: nextId(ids) });
     };
     const openMicrophone = async () => {
@@ -908,15 +1015,6 @@
       if (!value.trim() || value.length > maximum)
         throw new HostRequestError("HOST_REJECTED", `Identity must contain 1 to ${maximum} characters.`);
     };
-    const readWorkspace = async (query) => {
-      if (query.kind !== "projects")
-        requireIdentity(query.projectId);
-      const result = await send({ ...envelope, type: "workspace-read", id: nextId(ids), payload: query });
-      if (!result || !("kind" in result) || !("state" in result) || result.kind !== query.kind) {
-        throw new HostRequestError("HOST_REJECTED", "Host did not return workspace data.");
-      }
-      return result;
-    };
     const subscribeWorkspace = async (query, listener) => {
       if (query.kind !== "projects")
         requireIdentity(query.projectId);
@@ -926,12 +1024,12 @@
         await request({ ...envelope, type: "workspace-subscribe", id: nextId(ids), payload: { subscriptionId, query } });
       } catch (error) {
         workspaceListeners.delete(subscriptionId);
-        if (!disposed)
+        if (!disposed2)
           post({ ...envelope, type: "workspace-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
         throw error;
       }
       return () => {
-        if (!workspaceListeners.delete(subscriptionId) || disposed)
+        if (!workspaceListeners.delete(subscriptionId) || disposed2)
           return;
         post({ ...envelope, type: "workspace-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
       };
@@ -947,12 +1045,12 @@
         await request({ ...envelope, type: "shells-subscribe", id: nextId(ids), payload: { subscriptionId, scope } });
       } catch (error) {
         shellsListeners.delete(subscriptionId);
-        if (!disposed)
+        if (!disposed2)
           post({ ...envelope, type: "shells-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
         throw error;
       }
       return () => {
-        if (!shellsListeners.delete(subscriptionId) || disposed)
+        if (!shellsListeners.delete(subscriptionId) || disposed2)
           return;
         post({ ...envelope, type: "shells-unsubscribe", id: nextId(ids), payload: { subscriptionId } });
       };
@@ -991,24 +1089,7 @@
             actionHandler = null;
         };
       },
-      listProjects: async () => {
-        const result = await readWorkspace({ kind: "projects" });
-        if (result.kind !== "projects")
-          throw new HostRequestError("HOST_REJECTED", "Expected projects.");
-        return result;
-      },
-      listWorktrees: async (projectId) => {
-        const result = await readWorkspace({ kind: "worktrees", projectId });
-        if (result.kind !== "worktrees")
-          throw new HostRequestError("HOST_REJECTED", "Expected worktrees.");
-        return result;
-      },
-      listSessions: async (projectId) => {
-        const result = await readWorkspace({ kind: "sessions", projectId });
-        if (result.kind !== "sessions")
-          throw new HostRequestError("HOST_REJECTED", "Expected sessions.");
-        return result;
-      },
+      ...guestWorkspaceCalls(send, () => nextId(ids), requireIdentity, (message) => Promise.reject(new HostRequestError("HOST_REJECTED", message))),
       onProjects: (listener) => subscribeWorkspace({ kind: "projects" }, (snapshot) => {
         if (snapshot.kind === "projects")
           listener(snapshot);
@@ -1046,9 +1127,9 @@
           throw new HostRequestError("HOST_REJECTED", "Host did not stop the shell.");
         return { stopped: true };
       },
-      openSession: async (sessionId) => {
+      openSession: async (sessionId, options2) => {
         requireIdentity(sessionId);
-        await request({ ...envelope, type: "open-session", id: nextId(ids), payload: { sessionId } });
+        await request({ ...envelope, type: "open-session", id: nextId(ids), payload: { sessionId, messageId: options2?.messageId } });
       },
       storage: {
         get: async (key, options2) => {
@@ -1216,26 +1297,13 @@
         id: nextId(ids),
         payload: { url }
       }),
-      openCommit: (sha) => isGuestCommitSha(sha) ? request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "open-commit",
-        id: nextId(ids),
-        payload: { sha }
-      }) : Promise.reject(new HostRequestError("HOST_REJECTED", "Commit id must be 7 to 64 hex characters.")),
+      ...guestNavigationCalls(request, () => nextId(ids), (message) => Promise.reject(new HostRequestError("HOST_REJECTED", message))),
       answerBlock: (text2) => request({
         channel: OPENCHAMBER_SDK_CHANNEL,
         v: OPENCHAMBER_SDK_API_VERSION,
         type: "block-answer",
         id: nextId(ids),
         payload: { text: text2.trim().slice(0, GUEST_BLOCK_ANSWER_MAX) }
-      }),
-      openSurface: (surfaceId) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "open-surface",
-        id: nextId(ids),
-        payload: { surfaceId }
       }),
       writeClipboard: (text2) => request({
         channel: OPENCHAMBER_SDK_CHANNEL,
@@ -1296,13 +1364,7 @@
         }
         return result;
       }),
-      sessionLink: (payload) => request({
-        channel: OPENCHAMBER_SDK_CHANNEL,
-        v: OPENCHAMBER_SDK_API_VERSION,
-        type: "session-link",
-        id: nextId(ids),
-        payload: clampAttachRequest(payload)
-      }),
+      ...guestSessionLinkCalls(request, () => nextId(ids), (code, message) => Promise.reject(new HostRequestError(code, message)), () => lastReady?.features?.sessionLinks === true),
       close: () => request({
         channel: OPENCHAMBER_SDK_CHANNEL,
         v: OPENCHAMBER_SDK_API_VERSION,
@@ -1509,7 +1571,7 @@
           microphone.release();
           microphone = null;
         }
-        disposed = true;
+        disposed2 = true;
         resolveHandler = null;
         actionHandler = null;
         fileSnapshotHandler = null;
@@ -2849,6 +2911,18 @@ ${GUEST_UI_LOOK_CSS}`;
   function isChangeName(value) {
     return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
   }
+  function changeProgress(change) {
+    const totalArtifacts = change.totalArtifacts ?? 0;
+    const completedArtifacts = change.completedArtifacts ?? 0;
+    const artifacts = totalArtifacts > 0 && (completedArtifacts < totalArtifacts || !change.totalTasks);
+    const total = artifacts ? totalArtifacts : change.totalTasks;
+    const completed = artifacts ? completedArtifacts : change.completedTasks;
+    return {
+      artifacts,
+      value: total ? Math.round(100 * completed / total) : 0,
+      label: total ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete` : void 0
+    };
+  }
 
   // src/contracts.ts
   function decodePlanning(value) {
@@ -2872,6 +2946,7 @@ ${GUEST_UI_LOOK_CSS}`;
   ];
   var configSkills = ["openspec-create-config", "openspec-update-config"];
   var discoveredSkills = [...workflowSkills, ...configSkills];
+  var actionMenuSelectionTopic = "action-menu-selection";
   var coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"];
   var workflowSkillNames = {
     propose: "openspec-propose",
@@ -3077,6 +3152,20 @@ ${GUEST_UI_LOOK_CSS}`;
   }
   function decodeRequestId(value) {
     return boundedString(value, 512);
+  }
+  function decodeActionMenuId(value) {
+    const id = boundedString(value, 80);
+    if (/[^a-zA-Z0-9_-]/.test(id)) throw new Error("Invalid action menu identity.");
+    return id;
+  }
+  function decodeActionMenuSelection(value) {
+    const item = record(value);
+    if (Object.keys(item).length !== 3) throw new Error("Invalid action menu selection.");
+    return {
+      ownerId: decodeActionMenuId(item.ownerId),
+      openingId: decodeActionMenuId(item.openingId),
+      itemId: decodeActionMenuId(item.itemId)
+    };
   }
   function decodeBoardAction(value) {
     const item = record(value);
@@ -3297,6 +3386,11 @@ ${GUEST_UI_LOOK_CSS}`;
         const value = record2(await request("/settings/notify", { directory, key }));
         if (value.notified !== true) throw invalid();
       },
+      selectActionMenu: async (selection2) => {
+        const input = decode(selection2, decodeActionMenuSelection);
+        const value = record2(await request("/action-menu/select", input));
+        if (value.notified !== true) throw invalid();
+      },
       setBoardRequest: async (scope, requestId, action) => mutation("/board-request", { ...boardScope(scope), requestId, ...action }, (value) => {
         if (record2(value).requestId !== requestId) throw invalid();
       }),
@@ -3373,12 +3467,13 @@ ${GUEST_UI_LOOK_CSS}`;
           throw new ServiceRequestError("PLANNING_CHANGED", "OpenSpec planning target changed.");
         return listing;
       },
-      summaries: async (scope, entries2) => {
+      summaries: async (scope, entries2, { selected = false } = {}) => {
         const value = decode(
           await request("/summaries", {
             directory: scope.directory,
             expectedRoot: scope.root,
-            expectedPlanning: scope.planning
+            expectedPlanning: scope.planning,
+            ...selected ? { changeIds: entries2.map(({ id }) => id) } : {}
           }),
           decodeSummaries
         );
@@ -3501,10 +3596,10 @@ ${GUEST_UI_LOOK_CSS}`;
     let context = null;
     let generation = 0;
     let bytes = 0;
-    let disposed = false;
+    let disposed2 = false;
     const scopeKey = (scope) => JSON.stringify([scope.directory, scope.root, scope.planning]);
     const keyFor = (scope, change, kind, artifact = "", selector = "") => JSON.stringify([scope.directory, scope.root, scope.planning, change, kind, artifact, selector]);
-    const active2 = (scope) => !disposed && !!context && scopeKey(context) === scopeKey(scope);
+    const active2 = (scope) => !disposed2 && !!context && scopeKey(context) === scopeKey(scope);
     const state = (entry) => ({
       value: entry.value,
       pending: entry.pending !== null,
@@ -3604,7 +3699,7 @@ ${GUEST_UI_LOOK_CSS}`;
           }
       },
       dispose() {
-        disposed = true;
+        disposed2 = true;
         setContext(null);
       }
     };
@@ -3670,8 +3765,320 @@ ${GUEST_UI_LOOK_CSS}`;
     });
   }
 
+  // src/panel/action-menus.ts
+  var visibleActionTrigger = (button2) => button2.isConnected && !button2.disabled && button2.getClientRects().length > 0 && getComputedStyle(button2).visibility === "visible";
+  var signature = ({ label, identity, items }) => JSON.stringify([label, identity, items]);
+  var sameActionMenu = (current, captured) => !!current && signature(current) === signature(captured);
+  function mountActionMenu(root2, menus, read, decorate, initial) {
+    let props = initial;
+    let trigger;
+    let control;
+    const expanded = () => trigger.getAttribute("aria-expanded") === "true";
+    const currentMenu = () => {
+      const content = read();
+      return content && {
+        ...content,
+        identity: JSON.stringify([content.identity, props.formFactor])
+      };
+    };
+    function mountTrigger() {
+      const { label, variant, size, disabled } = props;
+      root2.classList.toggle("desktop-action-menu", props.formFactor === "desktop");
+      if (props.formFactor !== "desktop") {
+        const button3 = mountButton(root2, {
+          label,
+          variant,
+          size,
+          disabled,
+          onClick: () => menus.open(trigger, currentMenu)
+        });
+        return {
+          update: ({ label: label2, variant: variant2, size: size2, disabled: disabled2 }) => button3.update({ label: label2, variant: variant2, size: size2, disabled: disabled2 }),
+          obsolete: () => false,
+          dispose() {
+            menus.retire(trigger);
+            button3.dispose();
+          }
+        };
+      }
+      let opening = null;
+      let selectionEvent = null;
+      const events = new AbortController();
+      const { signal } = events;
+      const current = (content) => visibleActionTrigger(trigger) && sameActionMenu(currentMenu(), content);
+      const menu = mountMenu(root2, {
+        label,
+        variant,
+        size,
+        items: [],
+        onSelect: (id) => {
+          const captured = opening;
+          const choice = captured?.choices.get(id);
+          const liveEvent = selectionEvent && selectionEvent.eventPhase !== Event.NONE;
+          selectionEvent = null;
+          if (!liveEvent || !captured || choice === void 0 || !current(captured.content)) return;
+          opening = null;
+          captured.content.select(choice);
+        }
+      });
+      const button2 = root2.querySelector("button");
+      const observer = new MutationObserver(() => {
+        if (!expanded()) replace();
+      });
+      const capture = (event) => {
+        if (expanded()) return;
+        const content = currentMenu();
+        if (!content?.items.length || !visibleActionTrigger(button2)) {
+          event.stopImmediatePropagation();
+          return;
+        }
+        button2.focus({ preventScroll: true });
+        const anchor = button2.getBoundingClientRect();
+        const room = Math.max(anchor.top, window.innerHeight - anchor.bottom) - 8;
+        root2.style.setProperty("--action-menu-room", `${Math.max(0, room)}px`);
+        const choices = /* @__PURE__ */ new Map();
+        const items = content.items.map((item, index) => {
+          if ("separator" in item) return item;
+          const id = String(index);
+          if (!item.disabled) choices.set(id, item.id);
+          return { ...item, id };
+        });
+        opening = { content, choices };
+        menu.update({ items });
+        observer.observe(button2, { attributes: true, attributeFilter: ["aria-expanded"] });
+      };
+      const accept = (event) => {
+        const selector = event instanceof KeyboardEvent ? '[role="menu"]' : '[role="menuitem"]';
+        if (!expanded() || !(event.target instanceof Element) || !event.target.closest(selector) || event instanceof KeyboardEvent && event.key !== "Enter" && event.key !== " ")
+          return;
+        selectionEvent = event;
+      };
+      root2.addEventListener("click", accept, { capture: true, signal });
+      root2.addEventListener("keydown", accept, { capture: true, signal });
+      button2.addEventListener("click", capture, { capture: true, signal });
+      button2.addEventListener(
+        "click",
+        () => root2.querySelector('[role="menu"]')?.setAttribute("aria-label", props.name),
+        { signal }
+      );
+      return {
+        update: ({ label: label2, variant: variant2, size: size2 }) => menu.update({ label: label2, variant: variant2, size: size2 }),
+        obsolete: () => !!opening && !current(opening.content),
+        dispose() {
+          opening = null;
+          observer.disconnect();
+          events.abort();
+          menu.dispose();
+        }
+      };
+    }
+    function mount() {
+      control = mountTrigger();
+      trigger = root2.querySelector("button");
+      trigger.setAttribute("aria-haspopup", "menu");
+      trigger.setAttribute("aria-expanded", "false");
+      decorate(trigger);
+      paint();
+    }
+    function paint() {
+      trigger.disabled = !!props.disabled;
+      trigger.setAttribute("aria-label", props.name);
+      tooltip(trigger, props.hint ?? props.name);
+    }
+    function replace(restoreFocus = root2.contains(document.activeElement)) {
+      control.dispose();
+      mount();
+      if (restoreFocus && visibleActionTrigger(trigger)) trigger.focus({ preventScroll: true });
+    }
+    mount();
+    return {
+      get trigger() {
+        return trigger;
+      },
+      expanded,
+      retire() {
+        if (!expanded()) return;
+        if (props.formFactor === "desktop") replace();
+        else menus.retire(trigger);
+      },
+      reconcile() {
+        if (control.obsolete()) replace();
+      },
+      update(next) {
+        const previous = props;
+        props = { ...props, ...next };
+        const changedButton = previous.label !== props.label || previous.variant !== props.variant || previous.size !== props.size;
+        if (previous.formFactor === "desktop" !== (props.formFactor === "desktop") || control.obsolete() || props.formFactor === "desktop" && expanded() && changedButton)
+          replace();
+        else {
+          if (changedButton || previous.disabled !== props.disabled) control.update(props);
+          paint();
+        }
+      },
+      dispose() {
+        control.dispose();
+        root2.classList.remove("desktop-action-menu");
+      }
+    };
+  }
+  function mountActionMenus(host2, notify) {
+    const ownerId = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0")
+    ).join("");
+    let sequence = 0;
+    let supported = false;
+    let active2 = null;
+    function current(opening) {
+      return supported && visibleActionTrigger(opening.trigger) && sameActionMenu(opening.read(), opening.content);
+    }
+    function retire(opening, close, focus = false) {
+      if (active2 !== opening) return;
+      active2 = null;
+      opening.stop();
+      opening.trigger.setAttribute("aria-expanded", "false");
+      if (close) void host2.closePopover(opening.id).catch(() => {
+      });
+      if (focus && current(opening)) opening.trigger.focus({ preventScroll: true });
+    }
+    function reconcile() {
+      if (active2 && !current(active2)) retire(active2, true);
+    }
+    const offReady = host2.onReady((ready2) => {
+      supported = ready2.features?.popovers === true;
+      reconcile();
+    });
+    const offClosed = host2.onPopoverClosed(({ id, reason }) => {
+      if (active2?.id === id) retire(active2, false, reason === "escape");
+    });
+    const offSelection = host2.onServiceEvent(({ topic, data }) => {
+      if (!active2 || topic !== actionMenuSelectionTopic) return;
+      const opening = active2;
+      let selected;
+      try {
+        selected = decodeActionMenuSelection(data);
+      } catch {
+        return;
+      }
+      if (selected.ownerId !== ownerId || selected.openingId !== opening.id) return;
+      const choice = opening.choices.get(selected.itemId);
+      if (choice === void 0) return;
+      const applicable = current(opening);
+      retire(opening, true, applicable);
+      if (applicable && current(opening)) opening.content.select(choice);
+    });
+    return {
+      open(trigger, read) {
+        const content = read();
+        if (!content?.items.length || !visibleActionTrigger(trigger)) return;
+        if (active2) {
+          const same = active2.trigger === trigger && current(active2);
+          retire(active2, true);
+          if (same) return;
+        }
+        if (!supported) {
+          void notify("error", "Action menus require an OpenChamber host with popover support.");
+          return;
+        }
+        trigger.focus({ preventScroll: true });
+        const { x: x2, y: y2, width, height } = trigger.getBoundingClientRect();
+        const id = `${ownerId}-${++sequence}`;
+        const choices = /* @__PURE__ */ new Map();
+        const items = content.items.map((item, index) => {
+          if ("separator" in item) return item;
+          const key = String(index);
+          if (!item.disabled) choices.set(key, item.id);
+          return { id: key, label: item.label, disabled: item.disabled ?? false };
+        });
+        const data = { ownerId, label: content.label, items };
+        if (JSON.stringify(data).length > 16e3) {
+          void notify("error", "The action menu is too large to open.");
+          return;
+        }
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        const observer = new MutationObserver(reconcile);
+        const opening = {
+          id,
+          trigger,
+          read,
+          content,
+          choices,
+          stop: () => {
+            listeners.abort();
+            observer.disconnect();
+          }
+        };
+        const dismiss = () => retire(opening, true);
+        const outside = (event) => {
+          if (!event.composedPath().includes(trigger)) dismiss();
+        };
+        const escape2 = (event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          retire(opening, true, true);
+        };
+        const anchorActivity = () => {
+          if (active2 === opening)
+            void host2.setPopoverAnchorActive(
+              id,
+              trigger.matches(":hover") || document.activeElement === trigger
+            ).catch(() => {
+            });
+        };
+        active2 = opening;
+        trigger.setAttribute("aria-expanded", "true");
+        document.addEventListener("scroll", dismiss, { capture: true, signal });
+        document.addEventListener("pointerdown", outside, { capture: true, signal });
+        document.addEventListener("focusin", outside, { capture: true, signal });
+        window.addEventListener("keydown", escape2, { capture: true, signal });
+        window.addEventListener("resize", dismiss, { signal });
+        for (const event of ["pointerenter", "pointerleave", "focus", "blur"])
+          trigger.addEventListener(event, anchorActivity, { signal });
+        observer.observe(document.body, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ["hidden", "style", "class", "disabled"]
+        });
+        void host2.openPopover({
+          id,
+          anchor: { x: x2, y: y2, width, height },
+          width: 232,
+          height: Math.min(480, Math.max(48, 8 + items.length * 32)),
+          side: "bottom",
+          focus: true,
+          data
+        }).then(() => {
+          if (active2 === opening && current(opening)) anchorActivity();
+          else {
+            if (active2 === opening) retire(opening, false);
+            void host2.closePopover(id).catch(() => {
+            });
+          }
+        }).catch(() => {
+          if (active2 !== opening) return;
+          const applicable = current(opening);
+          retire(opening, true, applicable);
+          if (applicable) void notify("error", "Could not open the action menu.");
+        });
+      },
+      reconcile,
+      retire(trigger) {
+        if (active2?.trigger === trigger) retire(active2, true);
+      },
+      dispose() {
+        if (active2) retire(active2, true);
+        offReady();
+        offClosed();
+        offSelection();
+      }
+    };
+  }
+
   // src/panel/workflow-button.ts
-  function mountWorkflowButton(root2) {
+  function mountWorkflowButton(root2, menus) {
     const group = document.createElement("span");
     group.className = "workflow-button";
     const mainRoot = document.createElement("span");
@@ -3679,7 +4086,6 @@ ${GUEST_UI_LOOK_CSS}`;
     group.append(mainRoot, menuRoot);
     root2.append(group);
     let props = null;
-    let opened = null;
     const main = mountButton(mainRoot, {
       label: "",
       size: "sm",
@@ -3688,37 +4094,26 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     });
     mainRoot.querySelector("button").classList.add("workflow-main");
-    const menu = mountMenu(menuRoot, {
-      label: "\u25BE",
-      size: "sm",
-      items: [],
-      onSelect: (id) => {
-        const captured = opened;
-        opened = null;
-        if (!captured || props?.disabled || captured.identity !== props?.identity) return;
-        captured.select(id);
-      }
-    });
-    const arrow = menuRoot.querySelector("button");
-    arrow.classList.add("workflow-destination");
-    const capture = (event) => {
-      if (!props?.items.length || props.disabled) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      if (arrow.getAttribute("aria-expanded") !== "true") opened = props;
-    };
-    arrow.addEventListener("click", capture, true);
-    const labelPopup = () => {
-      menuRoot.querySelector('[role="menu"]')?.setAttribute("aria-label", `Run ${props?.label ?? ""} in`);
-    };
-    menuRoot.addEventListener("click", labelPopup);
+    const menu = mountActionMenu(
+      menuRoot,
+      menus,
+      () => {
+        const captured = props;
+        if (!captured?.items.length || captured.disabled) return null;
+        return {
+          label: `Run ${captured.label} in`,
+          identity: captured.identity,
+          items: captured.items,
+          select: captured.select
+        };
+      },
+      (button2) => button2.classList.add("workflow-destination"),
+      { label: "\u25BE", name: "", size: "sm", variant: "default" }
+    );
     return {
       setSize(size) {
         main.update({ size });
         menu.update({ size });
-        arrow.disabled = !!props?.disabled;
       },
       update(next) {
         props = next;
@@ -3727,19 +4122,20 @@ ${GUEST_UI_LOOK_CSS}`;
           variant: next.variant ?? "default",
           disabled: next.disabled
         });
-        menu.update({ variant: next.variant ?? "default", items: next.items });
-        arrow.disabled = !!next.disabled;
-        arrow.setAttribute("aria-label", `Run ${next.label} in`);
+        menu.update({
+          variant: next.variant ?? "default",
+          disabled: next.disabled,
+          formFactor: next.formFactor,
+          name: `Run ${next.label} in`,
+          hint: next.tooltip
+        });
         tooltip(mainRoot.querySelector("button"), next.tooltip);
-        tooltip(arrow, next.tooltip);
       },
       dispose() {
-        arrow.removeEventListener("click", capture, true);
-        menuRoot.removeEventListener("click", labelPopup);
         menu.dispose();
         main.dispose();
         group.remove();
-        props = opened = null;
+        props = null;
       }
     };
   }
@@ -3768,6 +4164,7 @@ ${GUEST_UI_LOOK_CSS}`;
     failed: "M4 4h16v16H4z",
     warning: "m12 3 10 18H2zM12 9v5M12 17v1",
     idle: "M6 12h12",
+    link: "M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7M14 11a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7",
     open: "M15 3h6v6M10 14 21 3M21 14v7H3V3h7",
     github: "M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.3-2-1-2 3-.3 6-1.5 6-6a5 5 0 0 0-1.5-3.5A5 5 0 0 0 18.4 3s-1.2-.4-3.8 1.4a13 13 0 0 0-7.2 0C4.8 2.6 3.6 3 3.6 3a5 5 0 0 0-.1 3.5A5 5 0 0 0 2 10c0 4.5 3 5.7 6 6-.7.6-1 1.4-1 2v4"
   };
@@ -3775,19 +4172,18 @@ ${GUEST_UI_LOOK_CSS}`;
     const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg2.setAttribute("viewBox", "0 0 24 24");
     svg2.setAttribute("aria-hidden", "true");
-    svg2.setAttribute("fill", "none");
-    svg2.setAttribute("stroke", "currentColor");
     svg2.setAttribute("stroke-width", "1.8");
     svg2.setAttribute("stroke-linecap", "round");
     svg2.setAttribute("stroke-linejoin", "round");
-    if (name === "failed") {
-      svg2.setAttribute("fill", "currentColor");
-      svg2.setAttribute("stroke", "none");
-    }
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", paths[name]);
-    svg2.append(path);
+    svg2.append(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+    updateIcon(svg2, name);
     return svg2;
+  }
+  function updateIcon(svg2, name) {
+    const filled = name === "failed";
+    svg2.setAttribute("fill", filled ? "currentColor" : "none");
+    svg2.setAttribute("stroke", filled ? "none" : "currentColor");
+    svg2.querySelector("path").setAttribute("d", paths[name]);
   }
   var iconStyles;
   function addButtonIcon(root2, name) {
@@ -3803,69 +4199,83 @@ ${GUEST_UI_LOOK_CSS}`;
     }
     root2.classList.add("loading-action");
     if (!root2.querySelector("button").textContent?.trim()) root2.classList.add("icon-control");
-    root2.querySelector("button").prepend(createIcon(name));
+    const icon2 = createIcon(name);
+    root2.querySelector("button").prepend(icon2);
+    return icon2;
   }
 
   // src/panel/primary-action.ts
   var actionLabel = (workflow) => workflow === "ff" ? "Fast-forward" : workflow[0].toUpperCase() + workflow.slice(1);
-  function mountPrimaryAction(root2) {
+  function mountPrimaryAction(root2, menus, { combined = false } = {}) {
     root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
     let state = null;
-    let opened = null;
+    let items = [];
+    const primaryRoot = document.createElement("span");
+    const primary2 = combined ? mountButton(primaryRoot, {
+      label: "",
+      size: "xs",
+      onClick: () => {
+        if (!state || state.disabled || state.pending) return;
+        const workflow = stageWorkflows(state.stage, state.available)[0];
+        if (workflow) state.action(`${workflow}:current`);
+      }
+    }) : null;
+    const primaryButton = primaryRoot.querySelector("button");
+    primaryButton?.classList.add("workflow-main");
     const moreRoot = document.createElement("span");
     moreRoot.className = "primary-more";
-    const more = mountMenu(moreRoot, {
-      label: "",
-      variant: "secondary",
-      size: "sm",
-      items: [],
-      onSelect: (id) => {
-        const captured = opened;
-        opened = null;
-        if (!captured || !state || state.disabled || state.pending || captured.id !== state.id || captured.stage !== state.stage)
-          return;
-        const intent = stageWorkflows(captured.stage, captured.available).slice(1).flatMap(
-          (workflow) => workflowDestinations(workflow).map(
-            (destination) => `${workflow}:${destination}`
-          )
-        ).find((intent2) => intent2 === id);
-        if (intent) captured.action(intent);
-      }
-    });
-    const trigger = moreRoot.querySelector("button");
-    trigger.classList.add("workflow-more");
-    addButtonIcon(moreRoot, "more");
-    trigger.setAttribute("aria-label", "More");
-    tooltip(trigger, "More");
-    const capture = (event) => {
-      if (!state || state.disabled || state.pending) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      if (trigger.getAttribute("aria-expanded") !== "true") opened = state;
-    };
-    trigger.addEventListener("click", capture, true);
+    let moreSize = combined ? "xs" : "sm";
     let revealScrollPending = false;
     let revealedLayout = "";
     let deferred = null;
     const presentation = () => root2.closest(".board-shell")?.dataset.presentation ?? "";
+    const identity = (captured) => JSON.stringify([captured.context, captured.id, captured.stage, presentation()]);
+    const readMore = () => {
+      const captured = state;
+      if (!captured || captured.disabled || captured.pending) return null;
+      return {
+        label: "More",
+        identity: identity(captured),
+        items,
+        select: (id) => {
+          if (id === "untrack") captured.untrack?.();
+          else captured.action(id);
+        }
+      };
+    };
+    const more = mountActionMenu(
+      moreRoot,
+      menus,
+      readMore,
+      (button2) => {
+        button2.classList.add("workflow-more");
+        addButtonIcon(moreRoot, "more");
+      },
+      { label: "", name: "More", variant: combined ? "ghost" : "secondary", size: moreSize }
+    );
     const ownedTrigger = (target) => target instanceof Element ? target.closest(".workflow-more, .workflow-main, .workflow-destination") : null;
     const revealFocus = () => {
-      if (getComputedStyle(root2).getPropertyValue("--constrained-actions").trim() !== "1") return;
+      const style = getComputedStyle(root2);
+      if (style.getPropertyValue("--constrained-actions").trim() !== "1") return;
       const button2 = ownedTrigger(document.activeElement);
       if (!button2 || !root2.contains(button2) || !root2.clientWidth) return;
       const viewport = root2.getBoundingClientRect();
       const box = button2.getBoundingClientRect();
-      const delta = box.left < viewport.left ? box.left - viewport.left : Math.max(0, box.right - viewport.right);
+      let right = viewport.right;
+      if (combined && button2 === primaryButton) {
+        right -= Math.min(parseFloat(style.paddingRight), Math.max(0, viewport.width - box.width));
+      }
+      const delta = box.left < viewport.left ? box.left - viewport.left : Math.max(0, box.right - right);
       const previous = root2.scrollLeft;
       root2.scrollLeft += delta;
       if (root2.scrollLeft !== previous) revealScrollPending = true;
     };
     const deferMenu = (event) => {
       const button2 = ownedTrigger(event.target);
-      if (!revealScrollPending || !button2 || button2.classList.contains("workflow-main")) return;
+      if (!button2 || button2.disabled || button2.classList.contains("workflow-main")) return;
+      button2.focus({ preventScroll: true });
+      if (!revealScrollPending) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (state && !state.disabled && !state.pending && !button2.disabled)
@@ -3889,9 +4299,9 @@ ${GUEST_UI_LOOK_CSS}`;
     return {
       reconcileLayout() {
         const style = getComputedStyle(root2);
-        const size = style.getPropertyValue("--constrained-actions").trim() === "1" ? "xs" : "sm";
+        const size = combined || style.getPropertyValue("--constrained-actions").trim() === "1" ? "xs" : "sm";
+        moreSize = size;
         more.update({ size });
-        trigger.disabled = !!state?.disabled || !!state?.pending;
         for (const control of controls.values()) control.handle.setSize(size);
         if (deferred?.presentation !== presentation()) deferred = null;
         const layout = JSON.stringify([presentation(), size, style.fontSize, root2.clientWidth]);
@@ -3904,8 +4314,15 @@ ${GUEST_UI_LOOK_CSS}`;
         deferred = null;
         state = next;
         const offered = stageWorkflows(next.stage, next.available);
-        const order = offered.slice(0, 1);
-        const hasMore = offered.length > 1;
+        const order = combined ? [] : offered.slice(0, 1);
+        const first = offered[0];
+        const hasMore = combined && !!first || offered.length > 1 || !!next.untrack;
+        if (primary2 && first) {
+          if (primaryRoot.parentElement !== root2) root2.append(primaryRoot);
+          const label = actionLabel(first);
+          primary2.update({ label, disabled: next.disabled || next.pending });
+          if (primaryButton) tooltip(primaryButton, `Prepare ${label} in the current chat.`);
+        } else primaryRoot.remove();
         if (!hasMore) moreRoot.remove();
         else if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
         for (const [workflow, control] of controls)
@@ -3918,7 +4335,7 @@ ${GUEST_UI_LOOK_CSS}`;
           let control = controls.get(workflow);
           if (!control) {
             const target = document.createElement("span");
-            control = { root: target, handle: mountWorkflowButton(target) };
+            control = { root: target, handle: mountWorkflowButton(target, menus) };
             controls.set(workflow, control);
           }
           const label = actionLabel(workflow);
@@ -3929,7 +4346,8 @@ ${GUEST_UI_LOOK_CSS}`;
             variant: workflow === offered[0] ? "default" : "secondary",
             tooltip: hint,
             disabled: next.disabled || next.pending,
-            identity: JSON.stringify([next.id, next.stage, next.action]),
+            formFactor: next.formFactor,
+            identity: identity(next),
             activate: () => next.action(`${workflow}:current`),
             items: destinations.filter((destination) => destination !== "current").map((destination) => ({
               id: destination,
@@ -3945,11 +4363,16 @@ ${GUEST_UI_LOOK_CSS}`;
           if (root2.children[position] !== control.root)
             root2.insertBefore(control.root, root2.children[position] ?? null);
         }
-        const items = [];
-        for (const workflow of offered.slice(1)) {
+        items = [];
+        for (const [index, workflow] of offered.entries()) {
+          if (index === 0 && !combined) continue;
+          const destinations = workflowDestinations(workflow).filter(
+            (destination) => index !== 0 || destination !== "current"
+          );
+          if (!destinations.length) continue;
           if (items.length) items.push({ separator: true });
           const label = actionLabel(workflow);
-          for (const destination of workflowDestinations(workflow)) {
+          for (const destination of destinations) {
             const place = { current: "current chat", chat: "new chat", worktree: "new worktree" }[destination];
             items.push({
               id: `${workflow}:${destination}`,
@@ -3958,8 +4381,15 @@ ${GUEST_UI_LOOK_CSS}`;
             });
           }
         }
-        more.update({ items });
-        trigger.disabled = next.disabled || !!next.pending;
+        if (next.untrack) {
+          if (items.length) items.push({ separator: true });
+          items.push({
+            id: "untrack",
+            label: "Untrack in this chat",
+            disabled: next.disabled || next.pending
+          });
+        }
+        more.update({ formFactor: next.formFactor, disabled: next.disabled || next.pending });
       },
       dispose() {
         deferred = null;
@@ -3968,8 +4398,9 @@ ${GUEST_UI_LOOK_CSS}`;
         root2.removeEventListener("focusout", focusLeft);
         root2.removeEventListener("click", deferMenu, true);
         root2.removeEventListener("scroll", scrolled);
-        state = opened = null;
-        trigger.removeEventListener("click", capture, true);
+        state = null;
+        primary2?.dispose();
+        primaryRoot.remove();
         more.dispose();
         moreRoot.remove();
         for (const control of controls.values()) {
@@ -4022,11 +4453,11 @@ ${GUEST_UI_LOOK_CSS}`;
     group.className = `affected-areas${compact ? " affected-areas-compact" : ""}`;
     group.hidden = true;
     parent.append(group);
-    let signature = "[]";
+    let signature2 = "[]";
     let handles = [];
     let targets = [];
     let frame = 0;
-    let disposed = false;
+    let disposed2 = false;
     const counterRoot = document.createElement("span");
     counterRoot.className = "area-count";
     counterRoot.hidden = true;
@@ -4083,7 +4514,7 @@ ${GUEST_UI_LOOK_CSS}`;
       if (counterRoot.getBoundingClientRect().width > width) counterRoot.hidden = true;
     }
     const schedule = () => {
-      if (!disposed && compact && !frame) frame = requestAnimationFrame(measure);
+      if (!disposed2 && compact && !frame) frame = requestAnimationFrame(measure);
     };
     const resize = compact ? new ResizeObserver(schedule) : null;
     resize?.observe(group);
@@ -4105,12 +4536,12 @@ ${GUEST_UI_LOOK_CSS}`;
     return {
       update(areas) {
         const next = JSON.stringify(areas);
-        if (signature === next) {
+        if (signature2 === next) {
           schedule();
           return;
         }
         clear();
-        signature = next;
+        signature2 = next;
         group.hidden = !areas.length;
         for (const label of areas) {
           const target = document.createElement("span");
@@ -4122,7 +4553,7 @@ ${GUEST_UI_LOOK_CSS}`;
         schedule();
       },
       dispose() {
-        disposed = true;
+        disposed2 = true;
         cancelAnimationFrame(frame);
         resize?.disconnect();
         typography?.disconnect();
@@ -4182,7 +4613,7 @@ ${GUEST_UI_LOOK_CSS}`;
   var release_features_default = {
     boardFiltering: true,
     projectAuthoring: false,
-    workStatus: false
+    workStatus: true
   };
 
   // src/panel/worktree.ts
@@ -4269,6 +4700,221 @@ ${GUEST_UI_LOOK_CSS}`;
     return project;
   }
 
+  // src/panel/collapse.ts
+  var collapseDefaults = () => ({
+    planning: false,
+    ready: false,
+    progress: false,
+    complete: false,
+    archived: true
+  });
+  function identityHash(value) {
+    let hash = 0xcbf29ce484222325n;
+    for (const byte of new TextEncoder().encode(value))
+      hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+    return hash.toString(16).padStart(16, "0");
+  }
+  function storageKey(projectId, root2) {
+    return `collapse:${identityHash(`${projectId}\0${root2}`)}`;
+  }
+  function createCollapse(host2, changed) {
+    let generation = 0;
+    let identity = null;
+    let state = collapseDefaults();
+    return {
+      get state() {
+        return state;
+      },
+      async enter(projectId, root2) {
+        const started = ++generation;
+        identity = { projectId, root: root2 };
+        state = collapseDefaults();
+        try {
+          const stored = await host2.storage.get(storageKey(projectId, root2));
+          if (started !== generation) return;
+          if (stored && typeof stored === "object" && !Array.isArray(stored) && stored.projectId === projectId && stored.root === root2 && stored.sections && typeof stored.sections === "object" && !Array.isArray(stored.sections)) {
+            for (const key of Object.keys(state)) {
+              const value = stored.sections[key];
+              if (typeof value === "boolean") state[key] = value;
+            }
+          }
+        } catch {
+        }
+      },
+      toggle(section, collapsed) {
+        if (section) state = { ...state, [section]: !state[section] };
+        else state = Object.fromEntries(Object.keys(state).map((key) => [key, !!collapsed]));
+        changed();
+        if (identity) {
+          const { projectId, root: root2 } = identity;
+          void host2.storage.set(storageKey(projectId, root2), { projectId, root: root2, sections: state }).catch(() => {
+          });
+        }
+      },
+      reset() {
+        generation++;
+        identity = null;
+        state = collapseDefaults();
+      }
+    };
+  }
+
+  // package.json
+  var openchamber = {
+    apiVersion: 1,
+    engines: {
+      openchamber: ">=2.9.0"
+    },
+    contributes: {
+      panel: {
+        id: "openspec-board",
+        name: "OpenSpec",
+        icon: "assets/openspec-logo.svg",
+        entry: "panel/index.html",
+        mobile: true
+      },
+      page: true,
+      statusSection: {
+        entry: "panel/status.html",
+        title: "OpenSpec",
+        height: 160,
+        requiresProject: true
+      },
+      capabilities: [
+        "prompt",
+        "sessions",
+        "model"
+      ],
+      service: {
+        entry: "service/main.js",
+        runtime: "host",
+        permissions: {
+          exec: [
+            "openspec"
+          ]
+        }
+      }
+    }
+  };
+  var package_default = {
+    name: "openchamber-openspec",
+    version: "1.5.0",
+    private: true,
+    type: "module",
+    scripts: {
+      preversion: "npm run check",
+      version: "npm run build && git add panel/main.js panel/status.js service/main.js",
+      build: "npm run build:panel && npm run build:status && npm run build:service",
+      "build:panel": "esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js",
+      "build:status": "esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js",
+      "build:service": "esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js",
+      "build:model:test": "esbuild src/model.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/model.mjs",
+      "build:resources:test": "esbuild src/panel/resources.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/resources.mjs",
+      check: "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
+      lint: "eslint src eslint.config.mjs",
+      "lint:fix": "eslint src eslint.config.mjs --fix",
+      "format:check": "prettier --check src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
+      format: "prettier --write src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
+      typecheck: "tsc --noEmit",
+      test: "npm run build:panel && npm run build:status && npm run build:service && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
+      clean: `node -e "for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })"`
+    },
+    openchamber,
+    dependencies: {
+      "@openchamber/sdk": "2.9.0",
+      "cross-spawn": "^7.1.0",
+      dompurify: "^3.4.16",
+      marked: "^18.0.14",
+      yaml: "^2.8.2"
+    },
+    devDependencies: {
+      "@eslint/js": "^10.0.1",
+      "@types/cross-spawn": "^6.0.6",
+      "@types/node": "^22.20.4",
+      esbuild: "^0.28.2",
+      eslint: "^10.11.0",
+      playwright: "^1.58.2",
+      prettier: "^3.9.9",
+      typescript: "^6.0.3",
+      "typescript-eslint": "^8.70.1"
+    }
+  };
+
+  // src/panel/panel-id.ts
+  var PANEL_ID = openchamber.contributes.panel.id;
+
+  // src/panel/tracked-change.ts
+  function trackingItem(scope, change) {
+    const id = identityHash(
+      JSON.stringify([PANEL_ID, scope.directory, scope.root, scope.planning, change])
+    );
+    return {
+      providerId: PANEL_ID,
+      id: `change:v1:${id}`,
+      title: change,
+      url: `https://openspec.dev/docs/quickstart#openchamber-change-v1-${id}`,
+      data: {
+        directory: scope.directory,
+        root: scope.root,
+        planning: scope.planning,
+        change,
+        collection: "active"
+      }
+    };
+  }
+  function matchesTrackingItem(scope, item, change) {
+    const data = item.data;
+    return !!data && typeof data === "object" && !Array.isArray(data) && data.kind !== "project" && data.directory === scope.directory && data.root === scope.root && data.planning === scope.planning && data.collection === "active" && data.change === change && item.id === trackingItem(scope, change).id;
+  }
+  function currentTrackedSession(scope, snapshot) {
+    if (!covered(scope, snapshot)) return null;
+    return snapshot.sessions.find(
+      (item) => item.id === scope.sessionId && item.projectId === scope.projectId && item.directory === scope.directory && !item.archivedAt
+    ) ?? null;
+  }
+  function covered(scope, snapshot) {
+    return snapshot !== null && snapshot.projectId === scope.projectId && snapshot.coverage.find((item) => item.directory === scope.directory)?.state === "ready";
+  }
+  async function changeTracking(host2, client, notify, scope, change, link, current, canDispatch) {
+    const action = link ? "track" : "untrack";
+    const uncertain = `Could not confirm ${action} for this chat. Inspect its links before trying again.`;
+    const item = trackingItem(scope, change);
+    const membership = async () => {
+      const session = currentTrackedSession(scope, await host2.listSessions(scope.projectId));
+      return session ? session.items.some((entry) => matchesTrackingItem(scope, entry, change)) : null;
+    };
+    let dispatched = false;
+    let rejected;
+    try {
+      const listing = await client.list(scope.directory, scope.root, scope.planning);
+      if (!current()) return;
+      if (!listing.changes.some(({ id }) => id === change))
+        throw new Error("This change is no longer available. Refresh before changing tracking.");
+      const before = await membership();
+      if (!current() || !canDispatch()) return;
+      if (before === null) throw new Error("Current chat link coverage is unavailable.");
+      if (before === link) return;
+      dispatched = true;
+      try {
+        if (link) await host2.sessionLink({ ...item, sessionId: scope.sessionId });
+        else await host2.sessionUnlink({ url: item.url, sessionId: scope.sessionId });
+      } catch (error) {
+        if (error instanceof HostRequestError && ["NOT_GRANTED", "NOT_FOUND", "UNSUPPORTED", "DISABLED", "NO_SESSION"].includes(error.code))
+          rejected = error;
+      }
+      const confirmed = await membership();
+      if (!current()) return;
+      if (confirmed !== link) void notify("error", rejected?.message ?? uncertain);
+      else if (!link) void notify("success", "Change untracked from this chat.");
+    } catch (caught) {
+      if (current())
+        void notify(
+          "error",
+          dispatched ? rejected?.message ?? uncertain : caught instanceof Error ? caught.message : `Could not ${action} this change.`
+        );
+    }
+  }
+
   // src/panel/activity.ts
   function activityState(session) {
     if (session.activity === "idle" && session.outcome === "failed") return "failed";
@@ -4281,6 +4927,7 @@ ${GUEST_UI_LOOK_CSS}`;
     let scope = null;
     let generation = 0;
     let sessions = [];
+    let snapshot = null;
     let off = null;
     return {
       setScope(next) {
@@ -4290,19 +4937,21 @@ ${GUEST_UI_LOOK_CSS}`;
         off?.();
         off = null;
         sessions = [];
+        snapshot = null;
         if (!next) return;
         void (async () => {
           const project = await inspectChatDestination(host2, next.directory);
           if (generation !== started) return;
           let updates = 0;
-          const accept = (snapshot) => {
+          const accept = (value) => {
             if (generation !== started) return;
-            sessions = snapshot.state === "ready" ? snapshot.sessions.filter((item) => item.projectId === project.id) : [];
+            snapshot = value.projectId === project.id ? value : null;
+            sessions = snapshot?.state === "ready" ? snapshot.sessions.filter((item) => item.projectId === project.id) : [];
             changed();
           };
-          const unsubscribe = await host2.onSessions(project.id, (snapshot) => {
+          const unsubscribe = await host2.onSessions(project.id, (snapshot2) => {
             updates++;
-            accept(snapshot);
+            accept(snapshot2);
           });
           if (generation !== started) {
             unsubscribe();
@@ -4315,18 +4964,22 @@ ${GUEST_UI_LOOK_CSS}`;
         })().catch(() => {
           if (generation === started) {
             sessions = [];
+            snapshot = null;
             changed();
           }
         });
+      },
+      trackingContext(sessionId) {
+        if (!scope || !snapshot || !sessionId) return null;
+        const captured = { ...scope, projectId: snapshot.projectId, sessionId };
+        const session = currentTrackedSession(captured, snapshot);
+        return session ? { scope: captured, session } : null;
       },
       forChange(change) {
         if (!scope) return null;
         const captured = scope;
         const candidates2 = sessions.filter(
-          (session2) => activityState(session2) && session2.items.some((item) => {
-            const data = item.data;
-            return data && typeof data === "object" && !Array.isArray(data) && data.kind !== "project" && data.directory === captured.directory && data.root === captured.root && data.planning === captured.planning && data.change === change && data.collection === "active";
-          })
+          (session2) => activityState(session2) && session2.items.some((item) => matchesTrackingItem(captured, item, change))
         );
         const priority = { failed: 0, waiting: 1, running: 2 };
         candidates2.sort(
@@ -4342,11 +4995,12 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     };
   }
-  function mountActivity(root2, open, { passive = false } = {}) {
+  function mountActivity(root2, open, { trackSlot = false } = {}) {
     const target = document.createElement("span");
     target.className = "session-activity";
     root2.append(target);
     let item = null;
+    let track;
     const handle = mountButton(target, {
       label: "",
       variant: "outline",
@@ -4354,23 +5008,22 @@ ${GUEST_UI_LOOK_CSS}`;
       disabled: true,
       onClick: () => {
         if (item) open(item.sessionId);
+        else track?.();
       }
     });
-    addButtonIcon(target, "idle");
+    const icon2 = addButtonIcon(target, trackSlot ? "link" : "idle");
     const button2 = target.querySelector("button");
     const labels = { failed: "Failed", waiting: "Waiting", running: "Running" };
     return {
-      update(next) {
-        const replaced = next?.state !== item?.state;
+      update(next, onTrack) {
+        const iconChanged = next?.state !== item?.state;
         item = next;
-        target.hidden = !next && !passive;
-        handle.update({ disabled: !next });
+        track = onTrack;
+        target.hidden = !next && !trackSlot;
+        handle.update({ disabled: !next && !track });
         target.dataset.state = next?.state ?? "idle";
-        if (replaced) {
-          target.querySelector("button > svg")?.remove();
-          addButtonIcon(target, next?.state ?? "idle");
-        }
-        const label = next ? `${labels[next.state]}: ${next.title}` : "No current session activity";
+        if (iconChanged) updateIcon(icon2, next?.state ?? (trackSlot ? "link" : "idle"));
+        const label = next ? `${labels[next.state]}: ${next.title}` : trackSlot ? "Track in this chat" : "No current session activity";
         button2.setAttribute("aria-label", label);
         tooltip(button2, label);
       },
@@ -4417,12 +5070,12 @@ ${GUEST_UI_LOOK_CSS}`;
       }
     };
   }
-  function mountIconButton(root2, icon2, label, onClick) {
+  function mountIconButton(root2, icon2, label, onClick, size = "sm") {
     root2.classList.add("icon-button");
     const handle = mountButton(root2, {
       label: "",
       variant: "ghost",
-      size: "sm",
+      size,
       onClick
     });
     addButtonIcon(root2, icon2);
@@ -4748,10 +5401,7 @@ ${GUEST_UI_LOOK_CSS}`;
     selector.control.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.isComposing) {
         event.preventDefault();
-        const first = selector.editor.querySelector(
-          ".metadata-suggestions button"
-        );
-        first?.click();
+        selector.editor.querySelector(".metadata-suggestions button")?.click();
       }
     });
     document.addEventListener("pointerdown", onPointer, true);
@@ -4792,7 +5442,7 @@ ${GUEST_UI_LOOK_CSS}`;
   }
 
   // src/panel/board-view.ts
-  function mountBoardView(root2, callbacks) {
+  function mountBoardView(root2, menus, callbacks) {
     const layout = mountLayout(root2, "board-shell");
     const { shell: main, header, content: body } = layout;
     header.classList.add("board-header");
@@ -4916,21 +5566,31 @@ ${GUEST_UI_LOOK_CSS}`;
     const overflowRoot = document.createElement("span");
     overflowRoot.className = "toolbar-overflow";
     let presentation = "board";
-    const overflow = mountMenu(overflowRoot, {
-      label: "",
-      variant: "outline",
-      items: [],
-      onSelect: (id) => {
-        if (!overflowButton.getClientRects().length) return;
-        if (id === "board" || id === "list" || id === "compact") callbacks.presentation(id);
-        else if (id === "collapse" || id === "expand")
-          callbacks.collapse?.(void 0, id === "collapse");
-      }
-    });
-    addButtonIcon(overflowRoot, "more");
-    const overflowButton = overflowRoot.querySelector("button");
-    overflowButton.setAttribute("aria-label", "View and section options");
-    tooltip(overflowButton, "View and section options");
+    const overflowLabel = "View and section options";
+    const overflowItems = [
+      { id: "board", label: "Card view" },
+      { id: "compact", label: "Compact view" },
+      { id: "list", label: "List view" },
+      { separator: true },
+      { id: "collapse", label: "Collapse all" },
+      { id: "expand", label: "Expand all" }
+    ];
+    const overflow = mountActionMenu(
+      overflowRoot,
+      menus,
+      () => ({
+        label: overflowLabel,
+        identity: JSON.stringify([actionContext, presentation]),
+        items: overflowItems,
+        select: (id) => {
+          if (id === "board" || id === "list" || id === "compact") callbacks.presentation(id);
+          else if (id === "collapse" || id === "expand")
+            callbacks.collapse?.(void 0, id === "collapse");
+        }
+      }),
+      () => addButtonIcon(overflowRoot, "more"),
+      { label: "", name: overflowLabel, variant: "outline", size: "default" }
+    );
     toolbar.append(searchRoot, labelFilterRoot, presentations, headingActions, overflowRoot);
     const notices = document.createElement("div");
     const setupNotice = mountAlert(notices);
@@ -4965,15 +5625,11 @@ ${GUEST_UI_LOOK_CSS}`;
     body.append(contextNotice, board);
     const cards = /* @__PURE__ */ new Map();
     function paintProgress(entry) {
-      const change = entry.current.change;
-      const artifacts = change.totalArtifacts > 0 && (change.completedArtifacts < change.totalArtifacts || !change.totalTasks);
-      const total = artifacts ? change.totalArtifacts : change.totalTasks;
-      const completed = artifacts ? change.completedArtifacts : change.completedTasks;
-      const label = total ? `${completed} of ${total} ${artifacts ? "artefacts" : "tasks"} complete` : void 0;
-      entry.progressRoot.hidden = !total;
+      const { artifacts, value, label } = changeProgress(entry.current.change);
+      entry.progressRoot.hidden = !label;
       entry.progressRoot.dataset.phase = artifacts ? "artifacts" : "tasks";
       entry.progress.update({
-        value: total ? Math.round(100 * completed / total) : 0,
+        value,
         tone: artifacts ? "primary" : void 0,
         label: presentation === "board" ? label : void 0
       });
@@ -4983,18 +5639,19 @@ ${GUEST_UI_LOOK_CSS}`;
     }
     let focusedControl = null;
     const rememberFocus = (event) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      focusedControl = target && overflowRoot.contains(target) ? overflowButton : target;
+      if (event.target instanceof HTMLElement)
+        focusedControl = overflowRoot.contains(event.target) ? overflowRoot : event.target;
     };
     const forgetFocus = (event) => {
-      if (event.relatedTarget || event.target instanceof HTMLElement && event.target.getClientRects().length)
+      const control = event.target instanceof Node && overflowRoot.contains(event.target) ? overflowRoot : event.target;
+      if (event.relatedTarget || control instanceof HTMLElement && control.getClientRects().length)
         focusedControl = null;
     };
     const restoreVisibleFocus = (candidate = focusedControl) => {
       if (!candidate || !main.contains(candidate) || candidate.getClientRects().length && !candidate.matches(".session-activity button:disabled"))
         return;
       if (toolbar.contains(candidate)) {
-        if (overflowButton.getClientRects().length) overflowButton.focus();
+        if (overflow.trigger.getClientRects().length) overflow.trigger.focus();
         else presentationControls.find(({ value }) => value === presentation)?.button.focus();
       } else
         candidate.closest(".change-card")?.querySelector(".card-main")?.focus();
@@ -5008,9 +5665,11 @@ ${GUEST_UI_LOOK_CSS}`;
         value: searchValue,
         placeholder: innerWidth <= 640 ? "Search" : "Search changes"
       });
-      const menuFocused = overflowButton.getAttribute("aria-expanded") === "true";
-      if (menuFocused && overflowButton.getClientRects().length) overflowButton.focus();
-      else restoreVisibleFocus(menuFocused ? overflowButton : focusedControl);
+      if (overflow.expanded()) {
+        overflow.retire();
+        if (overflow.trigger.getClientRects().length) overflow.trigger.focus({ preventScroll: true });
+        else restoreVisibleFocus(overflow.trigger);
+      } else restoreVisibleFocus();
     };
     main.addEventListener("focusin", rememberFocus);
     main.addEventListener("focusout", forgetFocus);
@@ -5035,7 +5694,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const progress = mountProgress(progressRoot, { value: 0, label: "Task completion" });
         const actionRoot = document.createElement("span");
         actionRoot.className = "card-actions";
-        const action = mountPrimaryAction(actionRoot);
+        const action = mountPrimaryAction(actionRoot, menus);
         title.addEventListener("click", () => cards.get(cardKey)?.current.open());
         const status = document.createElement("span");
         status.className = "stale-label";
@@ -5045,7 +5704,7 @@ ${GUEST_UI_LOOK_CSS}`;
         const activity = mountActivity(
           titleRow,
           (id) => cards.get(cardKey)?.current.openSession?.(id),
-          { passive: !item.archived }
+          { trackSlot: !item.archived }
         );
         titleRow.prepend(titleRow.querySelector(".session-activity"));
         const identity = document.createElement("div");
@@ -5093,7 +5752,7 @@ ${GUEST_UI_LOOK_CSS}`;
       }
       entry.node.classList.toggle("archived", !!item.archived);
       entry.node.classList.toggle("has-labels", !!item.change.affectedAreas.length);
-      entry.activity.update(item.archived ? null : item.activity ?? null);
+      entry.activity.update(item.archived ? null : item.activity ?? null, item.track);
       const change = item.change;
       entry.title.setAttribute("aria-label", change.id);
       const completion = change.totalTasks ? `${change.completedTasks} of ${change.totalTasks}` : "No tasks";
@@ -5111,10 +5770,13 @@ ${GUEST_UI_LOOK_CSS}`;
       else
         entry.action.update({
           id: change.id,
+          context: actionContext,
+          formFactor,
           stage: change.stage,
           disabled: item.unavailable,
           pending: item.pending,
           action: item.action,
+          untrack: item.untrack,
           available: currentAvailable
         });
       entry.actionRoot.hidden = !!item.archived;
@@ -5135,6 +5797,8 @@ ${GUEST_UI_LOOK_CSS}`;
       return entry.node;
     }
     let currentAvailable = null;
+    let actionContext = "";
+    let formFactor = null;
     return {
       get scrollTop() {
         return body.scrollTop;
@@ -5144,22 +5808,20 @@ ${GUEST_UI_LOOK_CSS}`;
       },
       setVisible(visible) {
         if (!visible) labelFilter?.close();
+        if (main.hidden === !visible) return;
         main.hidden = !visible;
+        if (!visible) {
+          overflow.reconcile();
+          for (const entry of cards.values()) entry.action.reconcileLayout();
+        }
       },
       update(state) {
+        actionContext = state.actionContext;
+        formFactor = state.formFactor;
         const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         main.dataset.presentation = state.presentation;
         presentation = state.presentation;
-        overflow.update({
-          items: [
-            { id: "board", label: "Card view" },
-            { id: "compact", label: "Compact view" },
-            { id: "list", label: "List view" },
-            { separator: true },
-            { id: "collapse", label: "Collapse all" },
-            { id: "expand", label: "Expand all" }
-          ]
-        });
+        overflow.update({ formFactor });
         for (const { value, button: button2 } of presentationControls)
           button2.setAttribute("aria-pressed", String(value === state.presentation));
         projectName.textContent = state.directory?.split("/").filter(Boolean).at(-1) ?? "No project selected";
@@ -8927,118 +9589,152 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // src/panel/metadata-view.ts
   function mountMetadata(root2, notify) {
-    const fieldsRoot = document.createElement("div");
-    fieldsRoot.className = "field-group";
-    root2.append(fieldsRoot);
+    const fields = document.createElement("div");
+    fields.className = "field-group";
+    root2.append(fields);
     let current = null;
+    let editing = false;
     let restoringFocus = false;
+    let draft = "";
+    let original = "";
+    let labelDraft = null;
+    const operations = {
+      goal: { generation: 0, pending: false },
+      labels: { generation: 0, pending: false }
+    };
     const nativeSizing = CSS.supports("field-sizing", "content");
-    const fields = /* @__PURE__ */ new Map();
-    for (const field2 of ["goal", "labels"]) {
-      const inputRoot = document.createElement("div");
-      inputRoot.className = "metadata-editor";
-      fieldsRoot.append(inputRoot);
-      const selector = field2 === "labels" ? mountLabelSelector(inputRoot, {
-        query: (text2) => {
-          fields.get("labels").draft = text2;
-          paintChoices();
-        },
-        select: addLabel,
-        remove: (label) => {
-          begin("labels");
-          const entry2 = fields.get("labels");
-          if (!entry2.editing) return;
-          entry2.labels = entry2.labels.filter((value) => value !== label);
-          paintChoices();
-          entry2.control.focus();
-        }
-      }) : void 0;
-      const input = selector?.input ?? mountTextField(inputRoot, {
-        label: field2 === "goal" ? "Goal" : "Labels",
-        value: "",
-        multiline: field2 === "goal",
-        rows: 1,
-        onChange: (text2) => {
-          fields.get(field2).draft = text2;
-          if (field2 === "goal") sizeGoal();
-          else paintChoices();
-        }
-      });
-      const control = inputRoot.querySelector(
-        "input, textarea"
-      );
-      control.setAttribute("aria-label", field2 === "goal" ? "Goal" : "Add label");
-      const sdkField = inputRoot.querySelector(".oc-sdk-field");
-      const editor = selector?.editor ?? sdkField;
-      const display = document.createElement("div");
-      const areas = field2 === "labels" ? mountAreaBadges(display) : void 0;
-      const wandRoot = document.createElement("span");
-      const wand = mountIconButton(
-        wandRoot,
-        "wand",
-        `Generate ${field2} with your small model`,
-        () => void generate(field2)
-      );
-      fieldLabelRow(inputRoot, wandRoot);
-      inputRoot.append(display);
-      const entry = {
-        editor,
-        display,
-        wandRoot,
-        wand,
-        input,
-        control,
-        areas,
-        selector,
-        editing: false,
-        pending: false,
-        draft: "",
-        labels: [],
-        original: "",
-        generation: 0
-      };
-      fields.set(field2, entry);
-      control.addEventListener("focus", () => {
-        if (!restoringFocus) begin(field2);
-        if (field2 === "goal") sizeGoal();
-      });
-      control.addEventListener("beforeinput", () => begin(field2));
-      editor.addEventListener("click", (event) => {
-        const target = event.target;
-        if (!target.closest("button")) begin(field2);
-        if (!target.closest("button, input, textarea")) control.focus();
-      });
-      editor.addEventListener("pointerdown", (event) => {
-        if (event.button === 0 && event.target.closest("button")) event.preventDefault();
-      });
-      editor.addEventListener("keydown", (event) => {
-        if (event.isComposing) return;
-        if (event.key === "Enter" && event.target === control) begin(field2);
-        if (!entry.editing) return;
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          end(field2);
-        } else if (event.key === "Enter" && event.target === control) {
-          event.preventDefault();
-          if (field2 === "labels") addLabel(entry.draft);
-          else void save(field2);
-        }
-      });
-      editor.addEventListener("focusout", (event) => {
-        if (event.relatedTarget instanceof Node && editor.contains(event.relatedTarget)) return;
-        queueMicrotask(() => {
-          if (field2 === "goal") sizeGoal();
-          if (entry.editing && !editor.contains(document.activeElement)) void save(field2);
-        });
-      });
+    const goalRoot = document.createElement("div");
+    goalRoot.className = "metadata-editor";
+    const labelsRoot = document.createElement("div");
+    labelsRoot.className = "metadata-editor";
+    fields.append(goalRoot, labelsRoot);
+    const goalInput = mountTextField(goalRoot, {
+      label: "Goal",
+      value: "",
+      multiline: true,
+      rows: 1,
+      onChange: (text2) => {
+        draft = text2;
+        sizeGoal();
+      }
+    });
+    const goal = goalRoot.querySelector("textarea");
+    goal.setAttribute("aria-label", "Goal");
+    const wandRoots = {
+      goal: document.createElement("span"),
+      labels: document.createElement("span")
+    };
+    const wand = (field2) => mountIconButton(wandRoots[field2], "wand", `Generate ${field2} with your small model`, () => {
+      if (!current?.canGenerate) return;
+      void run(field2, (captured) => captured.generate(field2), true);
+    });
+    const wands = { goal: wand("goal"), labels: wand("labels") };
+    fieldLabelRow(goalRoot, wandRoots.goal);
+    const selector = mountLabelSelector(labelsRoot, {
+      query: (text2) => {
+        if (!labelDraft) return;
+        labelDraft.query = text2;
+        paintLabels();
+      },
+      select: addLabel,
+      remove: (label) => {
+        const edit = beginLabels();
+        if (!edit) return;
+        edit.labels = edit.labels.filter((value) => value !== label);
+        paintLabels();
+        selector.control.focus();
+      }
+    });
+    fieldLabelRow(labelsRoot, wandRoots.labels);
+    const display = document.createElement("div");
+    const areas = mountAreaBadges(display);
+    labelsRoot.append(display);
+    function beginLabels() {
+      if (!current || current.disabled || current.readOnly || operations.labels.pending) return null;
+      if (!labelDraft) {
+        const labels = [...current.affectedAreas];
+        labelDraft = { query: "", labels, original: JSON.stringify(labels) };
+        paintLabels();
+      }
+      return labelDraft;
     }
+    function addLabel(text2) {
+      if (!labelDraft) return;
+      const label = text2.trim().toLowerCase();
+      if (label && !labelDraft.labels.includes(label)) labelDraft.labels.push(label);
+      labelDraft.query = "";
+      paintLabels();
+      selector.control.focus();
+    }
+    function paintLabels() {
+      const labels = current?.affectedAreas ?? [];
+      const disabled = !current || current.disabled || operations.labels.pending;
+      const { query, labels: selected } = labelDraft ?? { query: "", labels };
+      const candidate = query.trim().toLowerCase();
+      const available = current?.suggestions ?? [];
+      selector.editor.hidden = !current || current.readOnly;
+      selector.editor.dataset.editing = String(!!labelDraft);
+      selector.input.update({ value: query, disabled });
+      selector.update({
+        selected,
+        available,
+        query,
+        disabled,
+        editing: !!labelDraft,
+        caseSensitive: true,
+        create: candidate && !selected.includes(candidate) && !available.includes(candidate) ? candidate : void 0
+      });
+      display.hidden = !current?.readOnly;
+      areas.update(labels);
+    }
+    selector.control.addEventListener("focus", () => {
+      if (!restoringFocus) beginLabels();
+    });
+    selector.control.addEventListener("beforeinput", beginLabels);
+    selector.editor.addEventListener("click", (event) => {
+      const target = event.target;
+      if (target.closest("button") || !beginLabels()) return;
+      if (!target.closest("input")) selector.control.focus();
+    });
+    const keepLabelFocus = (event) => {
+      if (event.button === 0 && !event.target.closest("input")) event.preventDefault();
+    };
+    selector.editor.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse") keepLabelFocus(event);
+    });
+    selector.editor.addEventListener("mousedown", keepLabelFocus);
+    selector.editor.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.key === "Enter" && event.target === selector.control) {
+        const edit = beginLabels();
+        if (!edit) return;
+        event.preventDefault();
+        addLabel(edit.query);
+      } else if (event.key === "Escape" && labelDraft) {
+        event.preventDefault();
+        event.stopPropagation();
+        labelDraft = null;
+        restoringFocus = true;
+        selector.control.focus({ preventScroll: true });
+        restoringFocus = false;
+        paintLabels();
+      }
+    });
+    selector.editor.addEventListener("focusout", (event) => {
+      const edit = labelDraft;
+      if (!edit || event.relatedTarget instanceof Node && selector.editor.contains(event.relatedTarget))
+        return;
+      queueMicrotask(() => {
+        if (labelDraft !== edit || selector.editor.contains(document.activeElement)) return;
+        labelDraft = null;
+        if (JSON.stringify(edit.labels) === edit.original) paintLabels();
+        else void run("labels", (captured) => captured.save("labels", edit.labels));
+      });
+    });
     function sizeGoal() {
-      const control = fields.get("goal").control;
-      if (!control.getClientRects().length) return;
-      if (nativeSizing) return;
-      control.style.height = "auto";
-      control.style.height = `${control.scrollHeight}px`;
+      if (nativeSizing || !goal.getClientRects().length) return;
+      goal.style.height = "auto";
+      goal.style.height = `${goal.scrollHeight}px`;
     }
     let goalWidth = -1;
     const resize = nativeSizing ? null : new ResizeObserver(([entry]) => {
@@ -9046,160 +9742,135 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       goalWidth = entry.contentRect.width;
       sizeGoal();
     });
-    resize?.observe(fields.get("goal").editor);
-    function focus(field2) {
+    resize?.observe(goal);
+    const focusGoal = () => {
       restoringFocus = true;
-      fields.get(field2).control.focus({ preventScroll: true });
+      goal.focus({ preventScroll: true });
       restoringFocus = false;
-    }
-    function end(field2, restoreFocus = true) {
-      fields.get(field2).editing = false;
-      paint(field2);
-      if (restoreFocus) focus(field2);
-    }
-    function begin(field2) {
-      if (!current || current.readOnly || current.disabled) return;
-      const entry = fields.get(field2);
-      if (entry.pending || entry.editing) return;
-      entry.editing = true;
-      entry.draft = field2 === "goal" ? current.goal ?? "" : "";
-      entry.labels = [...current.affectedAreas];
-      entry.original = field2 === "goal" ? entry.draft.trim() : JSON.stringify(entry.labels);
-      paint(field2);
-      if (field2 === "labels") paintChoices();
-    }
-    function addLabel(text2) {
-      const entry = fields.get("labels");
-      const label = text2.trim().toLowerCase();
-      if (label && !entry.labels.includes(label)) entry.labels.push(label);
-      entry.draft = "";
-      entry.input.update({ value: "" });
-      paintChoices();
-      entry.control.focus();
-    }
-    function paintChoices() {
-      const entry = fields.get("labels");
-      const query = entry.draft.trim().toLowerCase();
-      entry.selector.update({
-        selected: entry.editing ? entry.labels : current?.affectedAreas ?? [],
-        available: current?.suggestions ?? [],
-        query: entry.draft,
-        disabled: Boolean(current?.disabled || entry.pending),
-        editing: entry.editing,
-        caseSensitive: true,
-        create: query && !entry.labels.includes(query) && !current?.suggestions.includes(query) ? query : void 0
-      });
-    }
-    async function save(field2) {
-      const entry = fields.get(field2);
-      if (!current || !entry.editing || entry.pending) return;
-      const restoreFocus = entry.editor.contains(document.activeElement);
-      const value = field2 === "goal" ? entry.draft.trim() : entry.labels;
-      if ((typeof value === "string" ? value : JSON.stringify(value)) === entry.original) {
-        end(field2, restoreFocus);
+    };
+    const beginGoal = () => {
+      if (editing || !current || current.readOnly || current.disabled || operations.goal.pending)
         return;
+      editing = true;
+      draft = current.goal ?? "";
+      original = draft.trim();
+      paintGoal();
+    };
+    goal.addEventListener("click", beginGoal);
+    goal.addEventListener("focus", () => {
+      if (!restoringFocus) beginGoal();
+      sizeGoal();
+    });
+    goal.addEventListener("beforeinput", beginGoal);
+    const saveGoal = () => {
+      if (!editing) return;
+      editing = false;
+      const value = draft.trim();
+      if (value === original) paintGoal();
+      else void run("goal", (captured) => captured.save("goal", value));
+    };
+    goal.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.key === "Enter") beginGoal();
+      if (!editing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        editing = false;
+        paintGoal();
+        focusGoal();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        saveGoal();
       }
+    });
+    goal.addEventListener(
+      "focusout",
+      () => queueMicrotask(() => {
+        sizeGoal();
+        if (document.activeElement !== goal) saveGoal();
+      })
+    );
+    function paintGoal() {
+      goalInput.update({
+        value: editing ? draft : current?.goal ?? "",
+        disabled: Boolean(current?.disabled || operations.goal.pending),
+        placeholder: current?.readOnly ? "" : "Empty. Click to write a goal, or use the wand."
+      });
+      goal.readOnly = current?.readOnly ?? true;
+      sizeGoal();
+    }
+    function paint() {
+      paintGoal();
+      paintLabels();
+      for (const field2 of ["goal", "labels"]) {
+        wandRoots[field2].hidden = !current || current.readOnly;
+        const pending = operations[field2].pending;
+        wands[field2].update({
+          disabled: !current?.canGenerate || current.disabled || pending,
+          loading: pending
+        });
+        tooltip(
+          wandRoots[field2].querySelector("button"),
+          current?.canGenerate ? `Generate ${field2} with your small model` : "Write a proposal before generating metadata."
+        );
+      }
+    }
+    async function run(field2, request, generate = false) {
       const captured = current;
-      const operation = ++entry.generation;
-      const active2 = () => current?.key === captured.key && entry.generation === operation;
-      entry.editing = false;
-      entry.pending = true;
-      paint(field2);
+      const operation = operations[field2];
+      if (!captured || captured.readOnly || captured.disabled || operation.pending) return;
+      const generation = ++operation.generation;
+      const active2 = () => current?.key === captured.key && operation.generation === generation;
+      const restoreFocus = field2 === "goal" && !generate && document.activeElement === goal;
+      const title = field2 === "goal" ? "Goal" : "Labels";
+      if (field2 === "goal") editing = false;
+      else labelDraft = null;
+      operation.pending = true;
+      paint();
       const unfocused = document.activeElement;
       try {
-        await captured.save(field2, value);
-        if (active2()) notify("success", `${field2 === "goal" ? "Goal" : "Labels"} saved.`);
+        await request(captured);
+        if (active2()) void notify("success", `${title}${generate ? " generated and" : ""} saved.`);
       } catch (caught) {
         if (active2())
-          notify("error", caught instanceof Error ? caught.message : "Metadata could not be saved.");
+          void notify(
+            "error",
+            caught instanceof Error ? caught.message : generate ? "Generation failed." : "Metadata could not be saved."
+          );
       } finally {
         if (active2()) {
-          entry.pending = false;
-          paint(field2);
+          operation.pending = false;
+          paint();
           if (restoreFocus && (document.activeElement === unfocused || document.activeElement === document.body))
-            focus(field2);
+            focusGoal();
         }
       }
-    }
-    async function generate(field2) {
-      const entry = fields.get(field2);
-      if (!current || current.readOnly || current.disabled || !current.canGenerate || entry.pending)
-        return;
-      const captured = current;
-      const operation = ++entry.generation;
-      const active2 = () => current?.key === captured.key && entry.generation === operation;
-      entry.editing = false;
-      entry.pending = true;
-      paint(field2);
-      try {
-        await captured.generate(field2);
-        if (active2())
-          notify("success", `${field2 === "goal" ? "Goal" : "Labels"} generated and saved.`);
-      } catch (caught) {
-        if (active2())
-          notify("error", caught instanceof Error ? caught.message : "Generation failed.");
-      } finally {
-        if (active2()) {
-          entry.pending = false;
-          paint(field2);
-        }
-      }
-    }
-    function paint(field2) {
-      if (!current) return;
-      const entry = fields.get(field2);
-      entry.editor.dataset.editing = String(entry.editing);
-      entry.display.hidden = field2 !== "labels" || !current.readOnly;
-      entry.editor.hidden = field2 === "labels" && current.readOnly;
-      entry.wandRoot.hidden = current.readOnly;
-      entry.input.update({
-        value: entry.editing ? entry.draft : field2 === "goal" ? current.goal ?? "" : "",
-        disabled: current.disabled || entry.pending,
-        placeholder: current.readOnly ? "" : field2 === "goal" ? "Empty. Click to write a goal, or use the wand." : "Add label..."
-      });
-      entry.control.readOnly = current.readOnly;
-      if (field2 === "goal") sizeGoal();
-      else if (!entry.editing) paintChoices();
-      entry.areas?.update(current.affectedAreas);
-      entry.wand.update({
-        disabled: current.disabled || !current.canGenerate || entry.pending,
-        loading: entry.pending
-      });
-      tooltip(
-        entry.wandRoot.querySelector("button"),
-        current.canGenerate ? `Generate ${field2} with your small model` : "Write a proposal before generating metadata."
-      );
     }
     return {
       update(next) {
         if (current?.key !== next?.key) {
-          for (const entry of fields.values()) {
-            entry.editing = entry.pending = false;
-            entry.generation++;
+          editing = false;
+          labelDraft = null;
+          for (const operation of Object.values(operations)) {
+            operation.generation++;
+            operation.pending = false;
           }
         }
         current = next;
-        if (next) {
-          paint("goal");
-          paint("labels");
-        } else {
-          for (const entry of fields.values()) {
-            entry.input.update({ value: "" });
-            entry.areas?.update([]);
-          }
-        }
+        if (next?.disabled || next?.readOnly) labelDraft = null;
+        paint();
       },
       dispose() {
         current = null;
+        labelDraft = null;
         resize?.disconnect();
-        for (const entry of fields.values()) {
-          entry.generation++;
-          if (entry.selector) entry.selector.dispose();
-          else entry.input.dispose();
-          entry.wand.dispose();
-          entry.areas?.dispose();
-        }
-        fieldsRoot.remove();
+        goalInput.dispose();
+        areas.dispose();
+        selector.dispose();
+        wands.goal.dispose();
+        wands.labels.dispose();
+        fields.remove();
       }
     };
   }
@@ -9228,7 +9899,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function taskArtifact(change) {
     return change.artifacts.some((artifact) => artifact.id === "tasks") ? "tasks" : null;
   }
-  function mountDetailView(root2, callbacks) {
+  function mountDetailView(root2, menus, callbacks) {
     const layout = mountDocumentLayout(root2, "detail");
     const { shell, header } = layout;
     shell.hidden = true;
@@ -9317,7 +9988,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const footer = layout.actions;
     layout.footer.classList.add("detail-footer");
     const actionRoot = document.createElement("span");
-    const action = mountPrimaryAction(actionRoot);
+    const action = mountPrimaryAction(actionRoot, menus);
     footer.append(actionRoot);
     layout.utilities.append(headingActions);
     let currentOwner = null;
@@ -9348,6 +10019,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       update(state) {
         shell.hidden = !state;
         if (!state) {
+          action.reconcileLayout();
           reset();
           changeId = "";
           return;
@@ -9367,16 +10039,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         refresh.update({ loading: state.loading });
         refreshTime.update(state.refreshedAt);
+        actionRoot.hidden = !!state.archived;
         if (!state.archived)
           action.update({
             id: state.change.id,
+            context: state.actionContext,
+            formFactor: state.formFactor,
             stage: state.change.stage,
             disabled: state.unavailable,
             pending: state.pending,
             action: state.primaryAction,
+            untrack: state.untrack,
             available: state.available
           });
-        actionRoot.hidden = !!state.archived;
+        else action.reconcileLayout();
         deleteRoot.hidden = !!state.archived;
         deleteAction.update({ disabled: state.unavailable });
         currentOwner = state.archived ? null : taskArtifact(state.change);
@@ -9388,11 +10064,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!currentOwner && !state.archived)
           items.push({ id: fallbackId, label: "Tasks", count: state.change.totalTasks });
         const activeId = state.activeView === "tasks" ? currentOwner ? tabId(currentOwner) : fallbackId : tabId(state.selectedArtifact);
-        const signature = JSON.stringify([items, activeId]);
-        if (signature !== tabSignature) {
+        const signature2 = JSON.stringify([items, activeId]);
+        if (signature2 !== tabSignature) {
           const focused = tabs.contains(document.activeElement);
           tabControl.update({ items, activeId });
-          tabSignature = signature;
+          tabSignature = signature2;
           tabs.querySelectorAll("[role=tab]").forEach((tab, index) => {
             tab.id = `change-detail-tab-${index}`;
             tab.setAttribute("aria-controls", panel.id);
@@ -9486,7 +10162,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let attempt = null;
     let draftScope = null;
     let generation = 0;
-    let disposed = false;
+    let disposed2 = false;
     const nameField = mountTextField(nameRoot, {
       label: "Change name",
       value: "",
@@ -9551,7 +10227,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!attempt && draftScope && !sameContext(draftScope)) discardDraft();
     });
     function paint() {
-      if (disposed) return;
+      if (disposed2) return;
       const current = callbacks.current();
       const origin = attempt?.scope ?? draftScope;
       const usable = origin ? sameContext(origin) : current !== null;
@@ -9561,7 +10237,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       submit.update({ disabled: busy || !usable, loading: busy });
     }
     async function submitChange() {
-      if (attempt || disposed) return;
+      if (attempt || disposed2) return;
       const current = callbacks.current();
       if (!current || draftScope && !sameContext(draftScope)) {
         paint();
@@ -9580,7 +10256,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       paint();
       try {
         await client.create(original.scope, original.name, original.goal);
-        if (disposed || currentGeneration !== generation) return;
+        if (disposed2 || currentGeneration !== generation) return;
         void callbacks.notify("success", "Change created." + contextNotice(original.scope));
         if (sameContext(original.scope)) callbacks.created(original.scope);
         if (dialog.open) dialog.close();
@@ -9588,7 +10264,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         discardDraft();
         paint();
       } catch (caught) {
-        if (disposed || currentGeneration !== generation) return;
+        if (disposed2 || currentGeneration !== generation) return;
         let message = caught instanceof Error ? caught.message : "Change could not be created.";
         const knownRejection = caught instanceof ServiceRequestError && !caught.outcome && caught.code !== "CLI_TIMEOUT";
         if (!knownRejection) {
@@ -9603,7 +10279,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             message += ` Creation was not confirmed and its outcome could not be checked. ${readError instanceof Error ? readError.message : "The original project could not be read."} Inspect the original project before another attempt.`;
           }
         }
-        if (disposed || currentGeneration !== generation) return;
+        if (disposed2 || currentGeneration !== generation) return;
         attempt = null;
         paint();
         void callbacks.notify("error", message + contextNotice(original.scope));
@@ -9611,7 +10287,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return {
       open() {
-        if (!disposed && !dialog.open) {
+        if (!disposed2 && !dialog.open) {
           if (!attempt && draftScope && !sameContext(draftScope)) discardDraft();
           draftScope ??= callbacks.current();
           paint();
@@ -9620,7 +10296,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       },
       update: paint,
       dispose() {
-        disposed = true;
+        disposed2 = true;
         generation++;
         dismiss.dispose();
         submit.dispose();
@@ -9648,7 +10324,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const deleteRoot = document.createElement("span");
     let target = null;
     let mode = "confirming";
-    let disposed = false;
+    let disposed2 = false;
     const unresolved = /* @__PURE__ */ new Set();
     const key = (attempt) => JSON.stringify([
       attempt.scope.directory,
@@ -9731,7 +10407,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           attempt.scope.root,
           attempt.scope.planning
         );
-        if (disposed || !matches(attempt) || target !== attempt) return;
+        if (disposed2 || !matches(attempt) || target !== attempt) return;
         unresolved.delete(key(attempt));
         if (!listing.changes.some((item) => item.id === attempt.name)) {
           close();
@@ -9742,7 +10418,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           display();
         }
       } catch {
-        if (disposed || !matches(attempt) || target !== attempt) return;
+        if (disposed2 || !matches(attempt) || target !== attempt) return;
         unresolved.add(key(attempt));
         mode = "unresolved";
         message = "Deletion outcome is unresolved. Retry the read of the original project before another attempt.";
@@ -9755,12 +10431,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       display();
       try {
         await client.delete(attempt.scope, attempt.name);
-        if (disposed || !matches(attempt) || target !== attempt) return;
+        if (disposed2 || !matches(attempt) || target !== attempt) return;
         unresolved.delete(key(attempt));
         close();
         callbacks.removed(attempt);
       } catch (caught) {
-        if (disposed) return;
+        if (disposed2) return;
         if (caught instanceof ServiceRequestError && caught.outcome !== "unknown" && caught.code !== "CHANGE_UNAVAILABLE") {
           if (!matches(attempt) || target !== attempt) return;
           mode = "present";
@@ -9773,7 +10449,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return {
       open(attempt) {
-        if (dialog.open || disposed || !matches(attempt)) return;
+        if (dialog.open || disposed2 || !matches(attempt)) return;
         target = attempt;
         mode = unresolved.has(key(attempt)) ? "unresolved" : "confirming";
         heading.textContent = `Delete ${attempt.name}?`;
@@ -9792,7 +10468,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       },
       dispose() {
-        disposed = true;
+        disposed2 = true;
         dialog.close();
         cancel.dispose();
         retry.dispose();
@@ -9876,159 +10552,7 @@ Use your skill tool to load and invoke the openspec-archive-change skill for eac
 
 Report archived, skipped and blocked changes with reasons. If none qualify, make no OpenSpec mutations and report that outcome.`;
 
-  // src/panel/collapse.ts
-  var collapseDefaults = () => ({
-    planning: false,
-    ready: false,
-    progress: false,
-    complete: false,
-    archived: true
-  });
-  function identityHash(value) {
-    let hash = 0xcbf29ce484222325n;
-    for (const byte of new TextEncoder().encode(value))
-      hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
-    return hash.toString(16).padStart(16, "0");
-  }
-  function storageKey(projectId, root2) {
-    return `collapse:${identityHash(`${projectId}\0${root2}`)}`;
-  }
-  function createCollapse(host2, changed) {
-    let generation = 0;
-    let identity = null;
-    let state = collapseDefaults();
-    return {
-      get state() {
-        return state;
-      },
-      async enter(projectId, root2) {
-        const started = ++generation;
-        identity = { projectId, root: root2 };
-        state = collapseDefaults();
-        try {
-          const stored = await host2.storage.get(storageKey(projectId, root2));
-          if (started !== generation) return;
-          if (stored && typeof stored === "object" && !Array.isArray(stored) && stored.projectId === projectId && stored.root === root2 && stored.sections && typeof stored.sections === "object" && !Array.isArray(stored.sections)) {
-            for (const key of Object.keys(state)) {
-              const value = stored.sections[key];
-              if (typeof value === "boolean") state[key] = value;
-            }
-          }
-        } catch {
-        }
-      },
-      toggle(section, collapsed) {
-        if (section) state = { ...state, [section]: !state[section] };
-        else state = Object.fromEntries(Object.keys(state).map((key) => [key, !!collapsed]));
-        changed();
-        if (identity) {
-          const { projectId, root: root2 } = identity;
-          void host2.storage.set(storageKey(projectId, root2), { projectId, root: root2, sections: state }).catch(() => {
-          });
-        }
-      },
-      reset() {
-        generation++;
-        identity = null;
-        state = collapseDefaults();
-      }
-    };
-  }
-
-  // package.json
-  var openchamber = {
-    apiVersion: 1,
-    engines: {
-      openchamber: ">=2.7.3"
-    },
-    contributes: {
-      panel: {
-        id: "openspec-board",
-        name: "OpenSpec",
-        icon: "assets/openspec-logo.svg",
-        entry: "panel/index.html",
-        mobile: true
-      },
-      page: true,
-      capabilities: [
-        "prompt",
-        "sessions",
-        "model"
-      ],
-      service: {
-        entry: "service/main.js",
-        runtime: "host",
-        permissions: {
-          exec: [
-            "openspec"
-          ]
-        }
-      }
-    }
-  };
-  var package_default = {
-    name: "openchamber-openspec",
-    version: "1.5.0",
-    private: true,
-    type: "module",
-    scripts: {
-      preversion: "npm run check",
-      version: "npm run build && git add panel/main.js panel/status.js service/main.js",
-      build: "npm run build:panel && npm run build:status && npm run build:service",
-      "build:panel": "esbuild src/panel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js",
-      "build:status": "esbuild src/status.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/status.js",
-      "build:service": "esbuild src/service.ts --bundle --format=cjs --platform=node --target=node22 --outfile=service/main.js",
-      "build:model:test": "esbuild src/model.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/model.mjs",
-      "build:resources:test": "esbuild src/panel/resources.ts --bundle --format=esm --platform=node --target=node22 --outfile=build/resources.mjs",
-      check: "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
-      lint: "eslint src eslint.config.mjs",
-      "lint:fix": "eslint src eslint.config.mjs --fix",
-      "format:check": "prettier --check src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
-      format: "prettier --write src test panel/*.html service/package.json package.json tsconfig.json eslint.config.mjs README.md .prettierrc .vscode/tasks.json",
-      typecheck: "tsc --noEmit",
-      test: "npm run build:panel && npm run build:status && npm run build:service && npm run build:model:test && npm run build:resources:test && node --test test/*.test.mjs",
-      clean: `node -e "for (const file of ['panel/main.js', 'panel/status.js', 'service/main.js']) require('node:fs').rmSync(file, { force: true })"`
-    },
-    openchamber,
-    dependencies: {
-      "@openchamber/sdk": "2.7.3",
-      "cross-spawn": "^7.1.0",
-      dompurify: "^3.4.16",
-      marked: "^18.0.14",
-      yaml: "^2.8.2"
-    },
-    devDependencies: {
-      "@eslint/js": "^10.0.1",
-      "@types/cross-spawn": "^6.0.6",
-      "@types/node": "^22.20.4",
-      esbuild: "^0.28.2",
-      eslint: "^10.11.0",
-      playwright: "^1.58.2",
-      prettier: "^3.9.9",
-      typescript: "^6.0.3",
-      "typescript-eslint": "^8.70.1"
-    }
-  };
-
-  // src/panel/panel-id.ts
-  var PANEL_ID = openchamber.contributes.panel.id;
-
   // src/panel/prompts.ts
-  function changeItem(scope, change) {
-    return {
-      providerId: PANEL_ID,
-      id: change,
-      title: change,
-      url: "https://openspec.dev/docs/quickstart",
-      data: {
-        directory: scope.directory,
-        root: scope.root,
-        planning: scope.planning,
-        change,
-        collection: "active"
-      }
-    };
-  }
   var projectContext = `Start with a fresh openspec list --json in this session's project context. Stop if the root is missing or unresolved; preserve any CLI-resolved store scope on subsequent commands. Read the effective config and agent guidance. Use config.yaml, or config.yml only when the primary is absent. Resolve paths from the running session, not another checkout.`;
   function projectPrompt(action) {
     if (action !== "generate specs") {
@@ -10093,7 +10617,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
   }
 
   // src/panel/project-view.ts
-  function mountProjectView(root2, client, resources, callbacks) {
+  function mountProjectView(root2, client, resources, menus, callbacks) {
     const layout = mountDocumentLayout(root2, "project-page");
     layout.panel.id = "project-document-panel";
     layout.shell.hidden = true;
@@ -10171,8 +10695,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const configActionRoot = document.createElement("span");
     const specsActionRoot = document.createElement("span");
     if (release_features_default.projectAuthoring) layout.actions.append(configActionRoot, specsActionRoot);
-    const configAction = release_features_default.projectAuthoring ? mountWorkflowButton(configActionRoot) : null;
-    const specsAction = release_features_default.projectAuthoring ? mountWorkflowButton(specsActionRoot) : null;
+    const configAction = release_features_default.projectAuthoring ? mountWorkflowButton(configActionRoot, menus) : null;
+    const specsAction = release_features_default.projectAuthoring ? mountWorkflowButton(specsActionRoot, menus) : null;
     let scope = null;
     let generation = 0;
     let scopeGeneration = 0;
@@ -10602,7 +11126,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     project.append(setupRoot);
     const tooltipRoot = document.createElement("div");
     let tooltips = true;
-    let disposed = false;
+    let disposed2 = false;
     let tooltipGeneration = 0;
     const tooltipsSwitch = mountSwitch(tooltipRoot, {
       label: "Tooltips",
@@ -10610,7 +11134,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       checked: true,
       onChange: (enabled2) => {
         const operation = ++tooltipGeneration;
-        const current = () => !disposed && tooltipGeneration === operation;
+        const current = () => !disposed2 && tooltipGeneration === operation;
         tooltips = enabled2;
         setTooltips(enabled2);
         tooltipsSwitch.update({ checked: enabled2 });
@@ -10637,7 +11161,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     });
     const initialTooltipGeneration = tooltipGeneration;
     void host2.storage.get("settings:tooltips").then((value) => {
-      if (disposed || initialTooltipGeneration !== tooltipGeneration || typeof value !== "boolean")
+      if (disposed2 || initialTooltipGeneration !== tooltipGeneration || typeof value !== "boolean")
         return;
       tooltips = value;
       setTooltips(value);
@@ -10747,7 +11271,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const capturedScope = scope;
       const submitted = [...selectedWorkflows];
       let saved = false;
-      const current = () => !disposed && directory === capturedDirectory && scope === capturedScope;
+      const current = () => !disposed2 && directory === capturedDirectory && scope === capturedScope;
       applying = true;
       workflowFailure = null;
       paintWorkflows();
@@ -10806,7 +11330,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       } finally {
         if (current()) workflowFailure = null;
         applying = false;
-        if (!disposed) paintWorkflows();
+        if (!disposed2) paintWorkflows();
       }
     }
     function paintTelemetry() {
@@ -10824,7 +11348,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         if (!directory || telemetryMutation || !telemetryReady) return;
         const captured = directory;
         const mutation = { value: enabled2 };
-        const current = () => !disposed && directory === captured;
+        const current = () => !disposed2 && directory === captured;
         telemetryGeneration++;
         telemetryMutation = mutation;
         paintTelemetry();
@@ -10867,7 +11391,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
         ).finally(() => {
           if (telemetryMutation === mutation) telemetryMutation = null;
-          if (!disposed) paintTelemetry();
+          if (!disposed2) paintTelemetry();
         });
       }
     });
@@ -11011,7 +11535,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         }
       },
       dispose() {
-        disposed = true;
+        disposed2 = true;
         generation++;
         dialog.close();
         setup.dispose();
@@ -11046,7 +11570,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     const retryRoot = document.createElement("span");
     let target = null;
     let pending = false;
-    let disposed = false;
+    let disposed2 = false;
     const unresolved = /* @__PURE__ */ new Set();
     const cancel = mountButton(cancelRoot, {
       label: "Cancel",
@@ -11094,17 +11618,17 @@ Check archival prerequisites, including verification and spec synchronisation; d
       try {
         await client.list(origin);
         unresolved.delete(origin);
-        if (!disposed && callbacks.current() === origin) {
+        if (!disposed2 && callbacks.current() === origin) {
           dialog.close();
           callbacks.ready(origin);
         }
       } catch (caught) {
         unresolved.add(origin);
-        if (!disposed && target === origin && callbacks.current() === origin)
+        if (!disposed2 && target === origin && callbacks.current() === origin)
           message = `Setup outcome is unresolved. Retry the read of the original project. ${caught instanceof Error ? caught.message : ""}`;
       } finally {
         pending = false;
-        if (!disposed) paint();
+        if (!disposed2) paint();
       }
     }
     async function setup(origin) {
@@ -11113,13 +11637,13 @@ Check archival prerequisites, including verification and spec synchronisation; d
       paint();
       try {
         await client.setup(origin);
-        if (!disposed && callbacks.current() === origin) {
+        if (!disposed2 && callbacks.current() === origin) {
           dialog.close();
           callbacks.ready(origin);
         }
       } catch (caught) {
         if (caught instanceof ServiceRequestError && caught.outcome !== "unknown") {
-          if (!disposed && target === origin && callbacks.current() === origin)
+          if (!disposed2 && target === origin && callbacks.current() === origin)
             message = caught.message;
         } else {
           unresolved.add(origin);
@@ -11127,7 +11651,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         }
       } finally {
         pending = false;
-        if (!disposed) paint();
+        if (!disposed2) paint();
       }
     }
     return {
@@ -11147,7 +11671,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         }
       },
       dispose() {
-        disposed = true;
+        disposed2 = true;
         dialog.close();
         cancel.dispose();
         confirm.dispose();
@@ -11155,6 +11679,115 @@ Check archival prerequisites, including verification and spec synchronisation; d
         dialog.remove();
       }
     };
+  }
+
+  // src/panel/workflow-dispatch.ts
+  async function prepareChangePrompt(host2, notify, change, workflow, current) {
+    try {
+      await host2.compose({ text: actionPrompt(change, workflow), mode: "replace" });
+    } catch (caught) {
+      if (current())
+        await notify(
+          "error",
+          caught instanceof HostRequestError ? caught.message : "The workflow prompt could not be prepared."
+        );
+      return false;
+    }
+    if (!current()) return false;
+    void notify("success", "Workflow prompt prepared in the open composer.");
+    return true;
+  }
+  async function startWorkflow(host2, client, notify, scope, launch, current) {
+    const { workflow, change, name, item, text: text2, destination } = launch;
+    let dispatched = false;
+    let knownSession = null;
+    try {
+      const project = destination === "worktree" ? await inspectWorktreeDestination(host2, scope.directory, name) : await inspectChatDestination(host2, scope.directory);
+      if (!current()) return;
+      const listing = await client.list(scope.directory, scope.root, scope.planning);
+      if (!current()) return;
+      if (change && !listing.changes.some(({ id }) => id === change))
+        throw new Error("This change is no longer available. Refresh before starting a workflow.");
+      dispatched = true;
+      const result = await host2.startSession({
+        ...item,
+        projectId: project.id,
+        ...destination === "worktree" ? { worktree: { kind: "new", name } } : scope.directory !== project.directory ? { worktree: { kind: "existing", directory: scope.directory } } : {},
+        navigation: "preserve",
+        text: text2
+      });
+      knownSession = result.sessionId;
+      const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
+      if (destination === "worktree" && result.sessionId && (!result.directory || !result.worktree || result.worktree.name !== name || result.worktree.directory !== result.directory)) {
+        if (current(true))
+          await notify(
+            "error",
+            `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`
+          );
+        return;
+      }
+      let linkIssue = result.sessionId && result.linked === false ? " Its workflow reference could not be saved." : "";
+      if (destination === "worktree" && result.sessionId && result.directory && change) {
+        try {
+          const target = await client.list(result.directory);
+          if (!target.changes.some(({ id }) => id === change))
+            throw new Error("The change is not active in the new worktree.");
+          const sessionId = result.sessionId;
+          const targetScope = {
+            directory: target.directory,
+            root: target.root,
+            planning: target.planning,
+            projectId: project.id,
+            sessionId
+          };
+          const link = trackingItem(targetScope, change);
+          if (link.url !== item.url) {
+            let failure;
+            try {
+              await host2.sessionLink({ ...link, sessionId });
+            } catch (caught) {
+              failure = caught;
+            }
+            const readSession = async () => currentTrackedSession(targetScope, await host2.listSessions(project.id));
+            const session = await readSession();
+            if (!session?.items.some((entry) => matchesTrackingItem(targetScope, entry, change)))
+              throw failure ?? new Error("Could not confirm the new worktree's tracking link.");
+            const hasLaunchLink = (record2) => record2.items.some((entry) => matchesTrackingItem(scope, entry, change));
+            if (hasLaunchLink(session)) {
+              try {
+                await host2.sessionUnlink({ url: item.url, sessionId });
+              } catch (caught) {
+                const confirmed = await readSession();
+                if (!confirmed || hasLaunchLink(confirmed)) throw caught;
+              }
+            }
+            linkIssue = "";
+          }
+        } catch (caught) {
+          linkIssue = ` Could not finish tracking in the new worktree. ${caught instanceof Error ? caught.message : "Inspect its session links."}`;
+        }
+      }
+      if (!current(true)) return;
+      if (!result.sessionId || result.sent !== "sent") {
+        await notify(
+          "error",
+          result.sessionId ? `Session ${result.sessionId} exists, but ${workflow} submission was not confirmed (${result.sent}).${resource}${linkIssue} Inspect it before another attempt.` : `${workflow} creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`
+        );
+        return;
+      }
+      await notify(
+        linkIssue ? "info" : "success",
+        `${workflow} submitted in session ${result.sessionId}.${linkIssue}`
+      );
+      if (current()) await host2.openSession(result.sessionId);
+    } catch (caught) {
+      if (!current(dispatched)) return;
+      const refused = !knownSession && caught instanceof HostRequestError && ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY"].includes(caught.code);
+      await notify(
+        "error",
+        knownSession ? `${workflow} session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : refused ? `${workflow} launch refused: ${caught.message}` : dispatched ? `${workflow} launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
+      );
+    }
   }
 
   // src/panel/controller.ts
@@ -11175,6 +11808,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
   function mountController(host2, appRoot) {
     const client = createClient(host2);
     const notify = createNotifier(host2);
+    const menus = mountActionMenus(host2, notify);
     const resources = createResources(client, {
       onError: (error) => notify("error", `${error.message} Use Refresh to try again.`)
     });
@@ -11188,7 +11822,9 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let sessionGeneration = 0;
     let receivedReady = false;
     let presentation = "board";
+    let formFactor = null;
     let deviceStorage = false;
+    let sessionLinks = false;
     let presentationSelection = 0;
     let presentationWrites = Promise.resolve();
     let touch = false;
@@ -11235,8 +11871,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let boardScroll = 0;
     let archivePending = false;
     const worktreePending = /* @__PURE__ */ new Set();
+    const draftPending = /* @__PURE__ */ new Set();
+    const trackingPending = /* @__PURE__ */ new Set();
     const worktreeKey = (scope2, id) => JSON.stringify([scope2.directory, scope2.root, scope2.planning, id]);
-    let disposed = false;
+    let disposed2 = false;
     let boardSurface = "panel";
     let claimWanted = true;
     let claiming = false;
@@ -11605,22 +12243,64 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
         return;
       }
-      const expectedSession = sessionId;
-      const expectedSessionGeneration = sessionGeneration;
-      const currentSession = () => scope === captured && epoch === originatingEpoch && sessionId === expectedSession && sessionGeneration === expectedSessionGeneration;
+      const currentAction = () => !disposed2 && scope === captured && epoch === originatingEpoch && sessionId === originatingSession && sessionGeneration === originatingSessionGeneration && !unavailableIds.has(change.id) && changes.some(
+        (item) => item.id === change.id && item.stage === change.stage && stageWorkflows(item.stage, availableWorkflows(skills)).includes(workflow)
+      );
+      const key = JSON.stringify([originatingSessionGeneration, worktreeKey(captured, change.id)]);
+      if (draftPending.has(key)) return;
+      const projectId = activity.trackingContext(originatingSession)?.scope.projectId;
+      draftPending.add(key);
       try {
-        await host2.compose({ text: actionPrompt(current, workflow), mode: "replace" });
-        if (!currentSession()) return;
-        await host2.attach(changeItem(captured, change.id));
-        if (!currentSession()) return;
-        await notify("success", "Workflow prompt prepared in the open composer.");
-      } catch (caught) {
-        if (!currentSession()) return;
-        await notify(
-          "error",
-          caught instanceof HostRequestError ? caught.message : "The workflow prompt could not be prepared."
+        if (!await prepareChangePrompt(host2, notify, current, workflow, currentAction)) return;
+        const { track, pending } = trackingActions(
+          change.id,
+          false,
+          () => currentAction() && !!projectId && activity.trackingContext(originatingSession)?.scope.projectId === projectId
         );
+        if (track) await track();
+        else if (originatingSession && !pending && currentAction())
+          void notify("info", "The draft is ready, but tracking is unavailable in this chat.");
+      } finally {
+        draftPending.delete(key);
       }
+    }
+    function trackingActions(change, archived2 = false, current = () => true) {
+      const captured = scope;
+      const generation = sessionGeneration;
+      const tracking = activity.trackingContext(sessionId);
+      const valid = () => !disposed2 && sessionLinks && scope === captured && sessionGeneration === generation && !archived2 && !loading && !staleIds.has(change) && !unavailableIds.has(change) && changes.some(({ id }) => id === change) && current();
+      if (!tracking || !valid()) return {};
+      const key = JSON.stringify([tracking.scope.sessionId, worktreeKey(tracking.scope, change)]);
+      const pending = trackingPending.has(key);
+      const linked = tracking.session.items.some(
+        (item) => matchesTrackingItem(tracking.scope, item, change)
+      );
+      const update = async (link) => {
+        if (!valid() || trackingPending.has(key)) return;
+        if (activity.trackingContext(sessionId)?.scope.projectId !== tracking.scope.projectId) return;
+        trackingPending.add(key);
+        render();
+        try {
+          await changeTracking(
+            host2,
+            client,
+            notify,
+            tracking.scope,
+            change,
+            link,
+            valid,
+            () => activity.trackingContext(sessionId)?.scope.projectId === tracking.scope.projectId
+          );
+        } finally {
+          trackingPending.delete(key);
+          if (!disposed2) render();
+        }
+      };
+      return {
+        track: pending ? void 0 : () => update(true),
+        untrack: linked ? () => void update(false) : void 0,
+        pending: pending || worktreePending.has(worktreeKey(tracking.scope, change))
+      };
     }
     async function runWorkflow(target, captured, originatingEpoch, destination) {
       const { workflow } = target;
@@ -11632,70 +12312,43 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const expectedSession = sessionId;
       const expectedSessionGeneration = sessionGeneration;
       const opening = projectSelection;
-      const current = (launched = false) => !disposed && scope === captured && epoch === originatingEpoch && sessionId === expectedSession && sessionGeneration === expectedSessionGeneration && (target.kind === "project" ? launched || projectOpen && projectSelection === opening : !unavailableIds.has(target.change.id) && changes.some(
+      const current = (launched = false) => !disposed2 && scope === captured && epoch === originatingEpoch && sessionId === expectedSession && sessionGeneration === expectedSessionGeneration && (target.kind === "project" ? launched || projectOpen && projectSelection === opening : !unavailableIds.has(target.change.id) && changes.some(
         (item) => item.id === target.change.id && item.stage === target.change.stage && stageWorkflows(item.stage, availableWorkflows(skills)).includes(target.workflow)
       ));
       worktreePending.add(key);
       render();
-      let dispatched = false;
-      let knownSession = null;
       try {
         const name = target.kind === "project" ? `project-${workflow}` : workflow === "apply" ? target.change.id : `${target.change.id}-${workflow}`;
         const item = target.kind === "project" ? projectItem(captured, target.workflow, target.action) : {
-          ...changeItem(captured, target.change.id),
+          ...trackingItem(captured, target.change.id),
           title: `${workflow[0].toUpperCase()}${workflow.slice(1)} ${target.change.id}`
         };
-        const project = destination === "worktree" ? await inspectWorktreeDestination(host2, captured.directory, name) : await inspectChatDestination(host2, captured.directory);
-        if (!current()) return;
-        const listing = await client.list(captured.directory, captured.root, captured.planning);
-        if (!current()) return;
-        if (target.kind === "change" && !listing.changes.some((item2) => item2.id === target.change.id))
-          throw new Error("This change is no longer available. Refresh before starting a workflow.");
-        dispatched = true;
-        const result = await host2.startSession({
-          ...item,
-          projectId: project.id,
-          ...destination === "worktree" ? { worktree: { kind: "new", name } } : captured.directory !== project.directory ? { worktree: { kind: "existing", directory: captured.directory } } : {},
-          navigation: "preserve",
-          text: target.kind === "project" ? projectPrompt(target.action) : actionPrompt(target.change, target.workflow)
-        });
-        knownSession = result.sessionId;
-        if (!current(true)) return;
-        const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
-        if (!result.sessionId || result.sent !== "sent") {
-          await notify(
-            "error",
-            result.sessionId ? `Session ${result.sessionId} exists, but ${workflow} submission was not confirmed (${result.sent}).${resource} Inspect it before another attempt.` : `${workflow} creation failed (${"failure" in result ? result.failure : "unknown"}).${resource} Inspect worktrees and sessions before another attempt.`
-          );
-          return;
-        }
-        if (destination === "worktree" && (!result.directory || !result.worktree || result.worktree.name !== name || result.worktree.directory !== result.directory)) {
-          await notify(
-            "error",
-            `Session ${result.sessionId} was returned with an unexpected worktree result.${resource} Inspect it before another attempt.`
-          );
-          return;
-        }
-        await notify(
-          result.linked === false ? "info" : "success",
-          `${workflow} submitted in session ${result.sessionId}.${result.linked === false ? " Its workflow reference could not be saved." : ""}`
+        await startWorkflow(
+          host2,
+          client,
+          notify,
+          captured,
+          {
+            workflow,
+            change: target.kind === "change" ? target.change.id : void 0,
+            name,
+            item,
+            destination,
+            text: target.kind === "project" ? projectPrompt(target.action) : actionPrompt(target.change, target.workflow)
+          },
+          current
         );
-        if (current()) await host2.openSession(result.sessionId);
       } catch (caught) {
-        if (!current(dispatched)) return;
-        const refused = !knownSession && caught instanceof HostRequestError && ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY"].includes(caught.code);
-        await notify(
-          "error",
-          knownSession ? `${workflow} session ${knownSession} exists, but it could not be opened. Inspect that session; submission will not be repeated.` : refused ? `${workflow} launch refused: ${caught.message}` : dispatched ? `${workflow} launch outcome is uncertain. A worktree, session or sent prompt may already exist. Inspect worktrees and sessions before another attempt; this launch will not be retried automatically. ${caught instanceof Error ? caught.message : ""}` : caught instanceof Error ? caught.message : "Worktree inspection failed. No creation was requested."
-        );
+        if (current())
+          await notify("error", caught instanceof Error ? caught.message : "Workflow launch failed.");
       } finally {
         worktreePending.delete(key);
-        if (!disposed) render();
+        if (!disposed2) render();
       }
     }
     async function prepareProjectPrompt(action, destination, captured, originatingEpoch, originatingSession, originatingSessionGeneration) {
       const opening = projectSelection;
-      const current = () => !disposed && !!captured && scope === captured && epoch === originatingEpoch && sessionId === originatingSession && sessionGeneration === originatingSessionGeneration && projectOpen && projectSelection === opening;
+      const current = () => !disposed2 && !!captured && scope === captured && epoch === originatingEpoch && sessionId === originatingSession && sessionGeneration === originatingSessionGeneration && projectOpen && projectSelection === opening;
       if (!current() || !captured) return;
       if (destination !== "current") {
         await runWorkflow(
@@ -12014,7 +12667,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
       } finally {
         archivePending = false;
-        if (!disposed) render();
+        if (!disposed2) render();
       }
     }
     const archiveView = mountArchiveDialog(appRoot, {
@@ -12025,13 +12678,13 @@ Check archival prerequisites, including verification and spec synchronisation; d
         });
       }
     });
-    const boardView = mountBoardView(appRoot, {
+    const boardView = mountBoardView(appRoot, menus, {
       presentation: (value) => {
         presentation = value;
         presentationSelection++;
         if (deviceStorage)
           presentationWrites = presentationWrites.then(
-            () => disposed ? void 0 : host2.storage.set("presentation:changes", value, { scope: "device" })
+            () => disposed2 ? void 0 : host2.storage.set("presentation:changes", value, { scope: "device" })
           ).catch(() => {
           });
         render();
@@ -12092,7 +12745,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         queueMicrotask(focusBoard);
       }
     });
-    const detailView = mountDetailView(detailRoot, {
+    const detailView = mountDetailView(detailRoot, menus, {
       notify,
       copyName: () => {
         const name = selectedChange?.id;
@@ -12153,7 +12806,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         if (selectedChange) void preparePrompt(selectedChange, scope, epoch, intent);
       }
     });
-    const projectView = mountProjectView(appRoot, client, resources, {
+    const projectView = mountProjectView(appRoot, client, resources, menus, {
       notify,
       skillsChanged: refreshSkills,
       close: () => {
@@ -12193,6 +12846,14 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const originatingSessionGeneration = sessionGeneration;
       const captured = scope;
       const originatingEpoch = epoch;
+      const actionContext = JSON.stringify([
+        boardSurface,
+        directory,
+        captured,
+        originatingEpoch,
+        originatingSession,
+        originatingSessionGeneration
+      ]);
       if (pendingProjectItem && captured) {
         const item = pendingProjectItem;
         pendingProjectItem = null;
@@ -12203,6 +12864,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
         }
       }
       const detailChange = selectedChange;
+      const detailTracking = detailChange ? trackingActions(detailChange.id, selectedArchived) : {};
       createView.update();
       deleteView.update();
       archiveView.update();
@@ -12230,6 +12892,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
       settingsView.update(directory, canSetup, scope);
       setupView.update();
       boardView.update({
+        actionContext,
+        formFactor,
         presentation,
         directory,
         canCreate: !!scope,
@@ -12251,6 +12915,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           stale: staleIds.has(change.id),
           unavailable: unavailableIds.has(change.id),
           pending: !!captured && worktreePending.has(worktreeKey(captured, change.id)),
+          ...trackingActions(change.id),
           activity: activity.forChange(change.id),
           openSession: (id) => void host2.openSession(id).catch(() => {
           }),
@@ -12294,6 +12959,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
       boardView.setVisible(!selectedChange && !projectOpen);
       detailView.update(
         selectedChange ? {
+          actionContext: JSON.stringify([actionContext, detailOpening, selection2]),
+          formFactor,
           change: selectedChange,
           selectedArtifact,
           activeView,
@@ -12302,7 +12969,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           unavailable: (selectedArchived ? archivedUnavailable : unavailableIds).has(
             selectedChange.id
           ),
-          pending: !!captured && worktreePending.has(worktreeKey(captured, selectedChange.id)),
+          pending: detailTracking.pending || !!captured && worktreePending.has(worktreeKey(captured, selectedChange.id)),
           loading,
           refreshedAt: refreshedAt.get(`${selectedArchived ? "archived:" : ""}${selectedChange.id}`) ?? null,
           archived: selectedArchived,
@@ -12310,6 +12977,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           activity: activity.forChange(selectedChange.id),
           openSession: (id) => void host2.openSession(id).catch(() => {
           }),
+          untrack: detailTracking.untrack,
           metadata: {
             key: JSON.stringify([captured, selectedArchived, selectedChange.id]),
             goal: selectedChange.goal,
@@ -12346,15 +13014,18 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
         } : null
       );
+      menus.reconcile();
     }
     const offReady = host2.onReady((ready2) => {
+      sessionLinks = ready2.features?.sessionLinks === true;
       deviceStorage = ready2.features?.deviceStorage === true;
+      formFactor = ready2.device?.formFactor ?? null;
       if (!receivedReady) {
         presentation = ready2.device?.formFactor === "phone" ? "compact" : ready2.device?.formFactor === "tablet" ? "list" : "board";
         if (deviceStorage) {
           const selection3 = presentationSelection;
           void host2.storage.get("presentation:changes", { scope: "device" }).then((value) => {
-            if (!disposed && selection3 === presentationSelection && (value === "board" || value === "list" || value === "compact")) {
+            if (!disposed2 && selection3 === presentationSelection && (value === "board" || value === "list" || value === "compact")) {
               presentation = value;
               render();
             }
@@ -12421,7 +13092,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       }
     });
     async function claimBoard() {
-      if (disposed || boardSurface !== "panel" || !claimWanted || claiming || loading || boardActive || !scope)
+      if (disposed2 || boardSurface !== "panel" || !claimWanted || claiming || loading || boardActive || !scope)
         return;
       claimWanted = false;
       claiming = true;
@@ -12429,7 +13100,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const capturedSession = sessionId;
       const generation = epoch;
       const version = claimVersion;
-      const valid = () => !disposed && scope === captured && sessionId === capturedSession && epoch === generation && boardSurface === "panel" && version === claimVersion;
+      const valid = () => !disposed2 && scope === captured && sessionId === capturedSession && epoch === generation && boardSurface === "panel" && version === claimVersion;
       try {
         const project = await inspectChatDestination(host2, captured.directory).catch(
           (caught) => {
@@ -12487,7 +13158,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       }
     });
     return () => {
-      disposed = true;
+      disposed2 = true;
       epoch++;
       selection2++;
       detailOpening++;
@@ -12496,6 +13167,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       offSession();
       offItem();
       offService();
+      menus.dispose();
       resources.dispose();
       activity.dispose();
       boardView.dispose();
@@ -12568,24 +13240,144 @@ Check archival prerequisites, including verification and spec synchronisation; d
     };
   }
 
+  // src/panel/action-menu-content.ts
+  function decodeContent(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new Error("Invalid action menu.");
+    const { ownerId, label, items } = value;
+    if (typeof label !== "string" || !label.trim() || label.length > 160 || !Array.isArray(items) || !items.length || items.length > 32)
+      throw new Error("Invalid action menu.");
+    const ids = /* @__PURE__ */ new Set();
+    const rows = items.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item))
+        throw new Error("Invalid action menu item.");
+      const row = item;
+      if (row.separator === true && Object.keys(row).length === 1) return { separator: true };
+      const id = decodeActionMenuId(row.id);
+      if (ids.has(id) || typeof row.label !== "string" || !row.label.trim() || row.label.length > 160 || row.disabled !== void 0 && typeof row.disabled !== "boolean")
+        throw new Error("Invalid action menu item.");
+      ids.add(id);
+      return { id, label: row.label, disabled: row.disabled === true };
+    });
+    return { ownerId: decodeActionMenuId(ownerId), label, items: rows };
+  }
+  function mountActionMenuContent(root2, host2, popover) {
+    const resize = new ResizeObserver(() => {
+      void host2.setHeight(Math.ceil(root2.getBoundingClientRect().height)).catch(() => {
+      });
+    });
+    resize.observe(root2);
+    let content;
+    let openingId;
+    try {
+      content = decodeContent(popover?.data);
+      openingId = decodeActionMenuId(popover?.id);
+    } catch {
+      root2.textContent = "This action menu is unavailable.";
+      root2.setAttribute("role", "alert");
+      return () => resize.disconnect();
+    }
+    const client = createClient(host2);
+    const menu = document.createElement("div");
+    menu.className = "action-menu-list";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", content.label);
+    menu.tabIndex = -1;
+    root2.append(menu);
+    const items = content.items.filter((row) => "id" in row);
+    const buttons = /* @__PURE__ */ new Map();
+    const handles = [];
+    let attempted = false;
+    let selected = null;
+    function focusItem(id) {
+      selected = id;
+      for (const [key, button2] of buttons) button2.tabIndex = key === id ? 0 : -1;
+      (id === null ? menu : buttons.get(id))?.focus();
+    }
+    function select(itemId) {
+      if (attempted) return;
+      attempted = true;
+      for (const handle of handles) handle.update({ disabled: true });
+      menu.focus({ preventScroll: true });
+      void client.selectActionMenu({ ownerId: content.ownerId, openingId, itemId }).catch(() => {
+        const message = "Could not confirm delivery of the menu selection.";
+        void host2.toast({ kind: "error", message }).catch(() => {
+          const alert = document.createElement("p");
+          alert.setAttribute("role", "alert");
+          alert.textContent = message;
+          root2.append(alert);
+        });
+      });
+    }
+    for (const row of content.items) {
+      if ("separator" in row) {
+        const separator = document.createElement("div");
+        separator.setAttribute("role", "separator");
+        menu.append(separator);
+        continue;
+      }
+      const handle = mountButton(menu, {
+        label: row.label,
+        variant: "ghost",
+        disabled: row.disabled,
+        onClick: () => select(row.id)
+      });
+      const button2 = menu.lastElementChild;
+      button2.setAttribute("role", "menuitem");
+      handles.push(handle);
+      buttons.set(row.id, button2);
+    }
+    const navigate = (event) => {
+      if (event.target === menu && (event.key === "Enter" || event.key === " ") && selected !== null && !attempted) {
+        event.preventDefault();
+        buttons.get(selected)?.click();
+        return;
+      }
+      const key = navigationKey(event, "vertical");
+      if (!key || attempted) return;
+      event.preventDefault();
+      focusItem(moveListSelection(items, selected, key));
+    };
+    menu.addEventListener("keydown", navigate);
+    focusItem(moveListSelection(items, null, "first"));
+    return () => {
+      resize.disconnect();
+      menu.removeEventListener("keydown", navigate);
+      for (const handle of handles) handle.dispose();
+      menu.remove();
+    };
+  }
+
   // src/panel.ts
   var root = document.querySelector("#root");
   if (!root) throw new Error("Panel root is missing");
   var host = connectHost();
   var device = mountDevice();
+  var mounted = false;
+  var unmount;
+  var disposed = false;
   var offTheme = host.onReady((ready2) => {
     applyHostReady(ready2, document.documentElement);
     device.update(ready2.device, ready2.surface);
     document.documentElement.classList.add("oc-themed");
     root.style.visibility = "visible";
+    if (mounted) return;
+    mounted = true;
+    if (ready2.surface === "popover") {
+      unmount = mountActionMenuContent(root, host, ready2.popover);
+    } else if (ready2.surface === "panel" || ready2.surface === "dialog" || ready2.surface === "page") {
+      queueMicrotask(() => {
+        if (!disposed) unmount = mountController(host, root);
+      });
+    }
   });
-  var unmount = mountController(host, root);
   window.addEventListener(
     "pagehide",
     () => {
+      disposed = true;
       offTheme();
       device.dispose();
-      unmount();
+      unmount?.();
       host.dispose();
     },
     { once: true }

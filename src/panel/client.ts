@@ -17,7 +17,9 @@ import {
   decodeProjectConfig,
   decodeProjectConfigDocument,
   decodeBoardRequest,
+  decodeActionMenuSelection,
   sameBoardScope,
+  type ActionMenuSelection,
   type BoardScope,
   type BoardAction,
   type Metadata,
@@ -156,6 +158,11 @@ export function createClient(host: HostClient) {
       const value = record(await request("/settings/notify", { directory, key }));
       if (value.notified !== true) throw invalid();
     },
+    selectActionMenu: async (selection: ActionMenuSelection): Promise<void> => {
+      const input = decode(selection, decodeActionMenuSelection);
+      const value = record(await request("/action-menu/select", input));
+      if (value.notified !== true) throw invalid();
+    },
     setBoardRequest: async (
       scope: BoardScope,
       requestId: string,
@@ -274,6 +281,7 @@ export function createClient(host: HostClient) {
     summaries: async (
       scope: Scope,
       entries: ListingEntry[],
+      { selected = false } = {},
     ): Promise<
       ({ id: string; summary: ChangeSummary } | { id: string; error: ServiceRequestError })[]
     > => {
@@ -282,6 +290,7 @@ export function createClient(host: HostClient) {
           directory: scope.directory,
           expectedRoot: scope.root,
           expectedPlanning: scope.planning,
+          ...(selected ? { changeIds: entries.map(({ id }) => id) } : {}),
         }),
         decodeSummaries,
       );

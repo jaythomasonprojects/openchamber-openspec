@@ -22,6 +22,23 @@
         margin: 0;
         font-size: 0.875rem;
       }
+      :root[data-oc-surface="popover"],
+      :root[data-oc-surface="popover"] body {
+        min-height: 0;
+      }
+      .action-menu-list {
+        display: grid;
+        padding: 4px;
+      }
+      .action-menu-list [role="menuitem"] {
+        justify-content: start;
+        text-align: start;
+        white-space: normal;
+      }
+      .action-menu-list [role="separator"] {
+        border-top: 1px solid var(--oc-border);
+        margin: 3px 4px;
+      }
       button,
       input,
       textarea {
@@ -175,14 +192,14 @@
       .label-filter-dropdown .oc-sdk-field-label {
         display: none;
       }
-      .label-filter-dropdown .metadata-chips button,
-      .label-filter-dropdown .metadata-chips .oc-sdk-badge {
+      .metadata-chips button,
+      .metadata-chips .oc-sdk-badge {
         max-width: 100%;
         height: auto;
         white-space: normal;
         overflow-wrap: anywhere;
       }
-      .label-filter-dropdown .metadata-chips > span {
+      .metadata-chips > span {
         max-width: 100%;
       }
       .presentation-choice {
@@ -420,6 +437,9 @@
       }
       .card-actions {
         justify-content: flex-end;
+      }
+      .desktop-action-menu [role="menu"] {
+        max-height: min(calc(320rem / 14), var(--action-menu-room, 100vh));
       }
       .card-main {
         border: 0;
@@ -747,9 +767,9 @@
           width: 100%;
         }
       }
-      html,
-      body,
-      #root {
+      :root:not([data-oc-surface="popover"]),
+      :root:not([data-oc-surface="popover"]) body,
+      :root:not([data-oc-surface="popover"]) #root {
         height: 100dvh;
         overflow: hidden;
       }
@@ -831,7 +851,7 @@
       .metadata-editor .metadata-label-box:hover:focus-within {
         background-image: none;
       }
-      /* Edit state also lets Escape collapse the row while preserving the input's existing focus. */
+      /* Edit state lets Escape collapse the row while preserving the input's focus. */
       .metadata-label-box[data-editing="false"]:has(.metadata-chips:not(:empty)):has(
           input:placeholder-shown
         )
@@ -953,7 +973,7 @@
         border-top-right-radius: 0;
         border-bottom-right-radius: 0;
       }
-      .workflow-button > span:last-child > .oc-sdk-menu > .oc-sdk-btn {
+      .workflow-button .oc-sdk-btn.workflow-destination {
         border-top-left-radius: 0;
         border-bottom-left-radius: 0;
       }

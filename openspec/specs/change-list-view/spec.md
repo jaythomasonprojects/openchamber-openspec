@@ -170,25 +170,23 @@ available.
 
 ### Requirement: List activity remains separate from accessible task completion
 
-List SHALL expose exact task meaning such as `6 of 10 tasks complete`, or `No tasks`, accessibly
-without a visible count or progress graphic. Activity SHALL use the native outline green play,
-yellow pause or red filled-square button for running, waiting or failed. Without qualifying
-activity, the same native button SHALL be disabled with a horizontal dash. It SHALL NOT imply
-tasklessness or completion, and no activity-dependent row border or task ring SHALL be added.
+List SHALL expose exact task counts or `No tasks` accessibly without visible counts or progress
+graphics. Qualifying activity SHALL retain outline green play, yellow pause or red filled-square
+buttons. Otherwise the outline button SHALL show a neutral chain-link icon named
+`Track in this chat`. Neither state SHALL imply tasklessness or completion, add a row border or show
+a task ring.
 
 #### Scenario: Running partially complete change
 
 - **WHEN** a running change has six completed tasks out of ten
 - **THEN** its row exposes `6 of 10 tasks complete` accessibly and shows a native outline green play
-  activity control
 - **AND** it has no visible completion text, arc or progress block
 - **AND** an activity-only update leaves its task counts unchanged
 
 #### Scenario: Idle and failed are distinct
 
 - **WHEN** an ordinarily completed session becomes idle
-- **THEN** its retained activity button becomes a disabled horizontal dash without changing
-  accessible task counts
+- **THEN** its retained slot offers Track without changing accessible task counts or removing links
 - **AND** red filled square stop remains reserved for the existing failed outcome
 - **AND** the native button outline remains, without an activity-dependent row border
 
@@ -200,10 +198,12 @@ tasklessness or completion, and no activity-dependent row border or task ring SH
 
 #### Scenario: Idle taskless change
 
-- **WHEN** a taskless change has no current activity
-- **THEN** `No tasks` remains accessible and the disabled dash button retains name alignment
-- **AND** its accessible name is `No current session activity`
-- **AND** no inactive session button enters sequential keyboard navigation
+- **WHEN** a taskless change has no qualifying current activity
+- **THEN** `No tasks` remains accessible and the Track slot retains name alignment
+- **AND** Track is named accessibly and keyboard-reachable when its current-chat context is ready
+- **AND** its accessible name and enabled tooltip read `Track in this chat`, using the chain-link
+  icon
+- **AND** unavailable Track uses native disabled behaviour
 - **AND** no task progress or failed activity is invented
 
 #### Scenario: Zero and fully complete tasks
@@ -211,14 +211,14 @@ tasklessness or completion, and no activity-dependent row border or task ring SH
 - **WHEN** task counts are zero of ten or ten of ten
 - **THEN** the row exposes `0 of 10 tasks complete` or `10 of 10 tasks complete` accessibly
 - **AND** it invents no visible count, percentage or capacity-warning colour
-- **AND** activity remains independently determined by the existing session classification
+- **AND** activity and tracking remain independent of task completion
 
 ### Requirement: List activity preserves existing session navigation
 
-Active List items SHALL use the existing qualifying sessions, urgency ordering and live updates. An
-enabled activity button SHALL name and open the representative session. The disabled idle dash
-button SHALL NOT have session-opening behaviour or enter sequential keyboard navigation. The name
-SHALL open Change separately, and task completion SHALL NOT choose the session or activity state.
+Active List items SHALL retain qualifying-session scope, urgency ordering and live updates.
+Qualifying activity SHALL name and open the representative session. With no qualifying activity,
+Track SHALL link the current existing chat without navigation or a sent prompt. The name SHALL open
+Change separately; task completion SHALL NOT choose either the session or activity state.
 
 #### Scenario: Several linked sessions
 
@@ -230,27 +230,32 @@ SHALL open Change separately, and task completion SHALL NOT choose the session o
 #### Scenario: Activity-only update
 
 - **WHEN** a qualifying session changes activity
-- **THEN** the retained List activity button updates its icon, accessible identity and disabled
-  state without loading Board or Change data
+- **THEN** the retained List slot updates its icon, accessible identity and applicable action
+- **AND** it does not load Board or Change data
+
+#### Scenario: Track from the List slot
+
+- **WHEN** an unlinked List change offers Track and the user activates it in a ready current chat
+- **THEN** it persists that chat's explicit change link without modifying or sending the draft
+- **AND** the same membership and ordinary-chat activity rules as Card and Compact apply
 
 ### Requirement: List workflows retain primary destinations at narrow widths
 
-Active List items SHALL retain the existing stage/profile-aware primary action and destination
-arrow, with More before primary at every width when secondary workflows exist. Controls SHALL stay
-on one row with unchanged single-line captions. Labels and constrained names SHALL yield first;
-unavoidable overflow SHALL scroll only within the action strip. Every full button SHALL remain
-reachable by panning and keyboard focus reveal. Workflow targets, destinations and guards SHALL
-remain unchanged.
+Active List items SHALL retain the stage/profile-aware primary action and destination arrow, with
+More before primary when secondary workflows or Untrack in this chat are available. Controls SHALL
+stay on one row with unchanged captions. Labels and constrained names SHALL yield first; unavoidable
+overflow SHALL scroll only within the action strip. Full buttons SHALL remain reachable by panning
+and keyboard reveal. Workflow targets, destinations and guards SHALL remain unchanged.
 
 #### Scenario: Narrow Apply row
 
 - **WHEN** an in-progress change is shown at or below 640px panel width with Apply available
-- **THEN** More, Apply and its destination arrow remain reachable at the right on one line when
-  secondary workflows exist
-- **AND** the main button keeps current-chat behaviour and the arrow keeps its applicable new-chat
-  and new-worktree destinations
-- **AND** More exposes the same existing secondary workflows and destinations as full Card and
-  Change
+- **THEN** applicable More, Apply and its destination arrow remain reachable at the right on one
+  line
+- **AND** the main button keeps current-chat behaviour and the arrow keeps applicable new-chat and
+  new-worktree destinations
+- **AND** More exposes the same secondary workflows and destinations as full Card and Change, plus
+  Untrack in this chat when the current chat has a matching link
 - **AND** labels use only remaining capacity after the natural name and native controls, yielding
   completely rather than displacing the primary action
 - **AND** the name truncates accessibly only after labels yield, while actions remain on one line
@@ -261,7 +266,8 @@ remain unchanged.
 - **THEN** the name's minimum inline width yields, including its shared coarse-pointer 44px width
   floor, while its full accessible identity, Change-opening activation and keyboard focus remain
 - **AND** its text uses ellipsis where it can be rendered and may be almost wholly truncated
-- **AND** this name-only exception does not reduce activity, More, primary or destination targets
+- **AND** this name-only exception does not reduce activity, Track, More, primary or destination
+  targets
 - **AND** no minimum readable name width is claimed from a tiny remaining allocation
 
 #### Scenario: Keep every supported primary caption at enlarged text
@@ -287,7 +293,8 @@ remain unchanged.
   outside its viewport until revealed
 - **AND** panning can fully reveal More, the full labelled primary and the destination arrow
   individually without reducing their actual target sizes
-- **AND** the activity slot, 8px identity gap, row gutters and page remain outside that scroll area
+- **AND** the activity/Track slot, 8px identity gap, row gutters and page remain outside that scroll
+  area
 - **AND** no action-strip scrolling is required when the intrinsic controls fit
 - **AND** this exception does not change Card/Compact geometry or their label-folding rules
 
@@ -334,26 +341,26 @@ remain unchanged.
 #### Scenario: Planning and archived rows
 
 - **WHEN** planning and archived changes appear in the same list
-- **THEN** the planning row uses its existing available primary workflow rather than a forced Apply
-- **AND** More appears only when that profile/stage offers secondary workflows, including Compact
-  and narrow List
-- **AND** a profile with only one offered workflow has no More target or reserved More space
-- **AND** the archived row has no workflow controls or empty reserved action column
+- **THEN** the planning row uses its available primary workflow rather than a forced Apply
+- **AND** More appears when secondary workflows or Untrack in this chat are available
+- **AND** a profile with one workflow still has More when the current chat links to that change
+- **AND** without either secondary workflows or Untrack there is no More target or reserved space
+- **AND** the archived row has no workflow, Untrack or empty reserved action column
 
 ### Requirement: Compact presentation preserves accessible retained interaction
 
 Task completion SHALL expose exact counts accessibly without depending on tooltips or visible
-progress. Activity SHALL have textual state and session identity where available, not colour alone.
-Theme and ordinary updates SHALL retain applicable controls and focus. Switching presentations SHALL
-preserve shared-control focus or move it to a visible equivalent without activating an action.
+progress. Activity and Track SHALL have textual accessible meaning, not colour alone. Theme and
+ordinary updates SHALL retain applicable controls and focus. Switching presentations SHALL preserve
+shared-control focus or move it to a visible equivalent without activating an action.
 
 #### Scenario: Inspect an indicator
 
 - **WHEN** assistive technology encounters a partially complete active row
 - **THEN** it can identify exact task counts separately from session activity
 - **AND** disabling tooltips does not remove those accessible descriptions
-- **AND** opening the enabled activity control opens the representative session while the name opens
-  Change
+- **AND** qualifying activity opens the representative session, Track links the current chat, and
+  the name opens Change
 
 #### Scenario: Update or change presentation with focus
 
@@ -361,9 +368,10 @@ preserve shared-control focus or move it to a visible equivalent without activat
 - **THEN** the applicable control remains mounted and focused while enabled
 - **WHEN** switching presentations removes a focused presentation-specific control
 - **THEN** focus moves to its visible equivalent or the change name without triggering it
-- **WHEN** the focused activity button becomes disabled because its session becomes idle
-- **THEN** it ceases to be a sequential keyboard target without activating any action
-- **AND** focus moves to the same change's name without opening Change or a session
+- **WHEN** the focused activity slot changes to an enabled Track
+- **THEN** focus remains without activating Track
+- **WHEN** Track becomes unavailable because the current context is not ready
+- **THEN** it is disabled without activating any action
 
 #### Scenario: Busy workflow and toolbar controls are not idle activity
 
@@ -381,25 +389,22 @@ preserve shared-control focus or move it to a visible equivalent without activat
 - **AND** any fitting label preview stays on that line and yields before the name truncates
 - **AND** no visible completion counts or progress blocks appear on that line or a lower row
 - **AND** full names and exact counts remain accessible despite stronger name truncation
-- **AND** activity/workflow touch targets are not reduced to retain a single row; only the
-  constrained name's minimum inline width may yield
+- **AND** activity/Track/workflow touch targets are not reduced to retain a single row; only the
+  constrained name's minimum width may yield
 
 #### Scenario: Compact indicator spacing preserves native targets
 
 - **WHEN** List is shown at or below 640px panel width at reference touch text scale
-- **THEN** its horizontal padding is 12px and activity-to-name gap is 8px, matching unchanged
-  Compact and Card identity placement, while roomy List retains its existing spacing
-- **AND** activity uses ordinary native small outline-button metrics on fine pointers, not a custom
-  ring slot
-- **AND** idle dash and active play use the same native button and preserve the same title start
-  across presentations without changing Card/Compact body geometry
-- **AND** activity/workflow controls retain at least 44×44px targets on coarse pointers and grow
-  with native text; the constrained List name alone may yield its minimum width
+- **THEN** its horizontal padding is 12px and activity-to-name gap is 8px, matching Compact and Card
+- **AND** activity and Track use ordinary native small outline-button metrics on fine pointers
+- **AND** Track and active play use the same native slot and preserve the same title start across
+  presentations without changing Card/Compact body geometry
+- **AND** activity/Track/workflow controls retain at least 44×44px targets on coarse pointers and
+  grow with native text; the constrained List name alone may yield its minimum width
 - **AND** the action viewport retains a visible trailing gutter and existing panel gutters, even
   when its contents require local scrolling
-- **AND** the visible native disabled button keeps taskless, idle and busy names aligned without a
-  separate passive slot or invisible active button
-- **AND** archived names without activity reserve no activity track or gap and match Compact's
+- **AND** the slot keeps taskless, idle and busy names aligned without an invisible active button
+- **AND** archived names without activity reserve no activity or Track slot and match Compact's
   content inset
 
 #### Scenario: Retain unavailable and stale information

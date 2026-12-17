@@ -1,0 +1,9 @@
+schema: spec-driven
+affected_areas:
+  - improvement
+  - 1.6.0
+created: 2026-12-15
+goal:
+  Replace the main panel’s simple SDK action dropdowns with host popovers for anchored desktop menus
+  and native mobile bottom sheets, preserving existing actions and safeguards and excluding Labels,
+  form selects and the separate Work Status change.

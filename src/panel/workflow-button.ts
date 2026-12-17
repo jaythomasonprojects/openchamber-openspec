@@ -1,10 +1,7 @@
-import {
-  mountButton,
-  mountMenu,
-  type ButtonSize,
-  type ButtonVariant,
-  type MenuItem,
-} from "@openchamber/sdk/ui";
+import { mountButton, type ButtonSize, type ButtonVariant } from "@openchamber/sdk/ui";
+import type { HostDevice } from "@openchamber/sdk";
+import { mountActionMenu, type ActionMenus } from "./action-menus.js";
+import type { ActionMenuRow } from "./action-menu-content.js";
 import { tooltip } from "./tooltips.js";
 
 type Props = {
@@ -12,13 +9,14 @@ type Props = {
   variant?: ButtonVariant;
   tooltip: string;
   disabled?: boolean;
+  formFactor?: HostDevice["formFactor"] | null;
   identity: string;
   activate: () => void;
-  items: MenuItem[];
+  items: ActionMenuRow[];
   select: (id: string) => void;
 };
 
-export function mountWorkflowButton(root: HTMLElement) {
+export function mountWorkflowButton(root: HTMLElement, menus: ActionMenus) {
   const group = document.createElement("span");
   group.className = "workflow-button";
   const mainRoot = document.createElement("span");
@@ -26,7 +24,6 @@ export function mountWorkflowButton(root: HTMLElement) {
   group.append(mainRoot, menuRoot);
   root.append(group);
   let props: Props | null = null;
-  let opened: Props | null = null;
   const main = mountButton(mainRoot, {
     label: "",
     size: "sm",
@@ -35,40 +32,26 @@ export function mountWorkflowButton(root: HTMLElement) {
     },
   });
   mainRoot.querySelector("button")!.classList.add("workflow-main");
-  const menu = mountMenu(menuRoot, {
-    label: "▾",
-    size: "sm",
-    items: [],
-    onSelect: (id) => {
-      const captured = opened;
-      opened = null;
-      if (!captured || props?.disabled || captured.identity !== props?.identity) return;
-      captured.select(id);
+  const menu = mountActionMenu(
+    menuRoot,
+    menus,
+    () => {
+      const captured = props;
+      if (!captured?.items.length || captured.disabled) return null;
+      return {
+        label: `Run ${captured.label} in`,
+        identity: captured.identity,
+        items: captured.items,
+        select: captured.select,
+      };
     },
-  });
-  const arrow = menuRoot.querySelector("button")!;
-  arrow.classList.add("workflow-destination");
-  const capture = (event: Event) => {
-    if (!props?.items.length || props.disabled) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
-    if (arrow.getAttribute("aria-expanded") !== "true") opened = props;
-  };
-  arrow.addEventListener("click", capture, true);
-  const labelPopup = () => {
-    menuRoot
-      .querySelector('[role="menu"]')
-      ?.setAttribute("aria-label", `Run ${props?.label ?? ""} in`);
-  };
-  menuRoot.addEventListener("click", labelPopup);
+    (button) => button.classList.add("workflow-destination"),
+    { label: "▾", name: "", size: "sm", variant: "default" },
+  );
   return {
     setSize(size: ButtonSize) {
       main.update({ size });
       menu.update({ size });
-      // Menu props omit disabled; its native trigger repaint must retain our guard.
-      arrow.disabled = !!props?.disabled;
     },
     update(next: Props) {
       props = next;
@@ -77,19 +60,20 @@ export function mountWorkflowButton(root: HTMLElement) {
         variant: next.variant ?? "default",
         disabled: next.disabled,
       });
-      menu.update({ variant: next.variant ?? "default", items: next.items });
-      arrow.disabled = !!next.disabled;
-      arrow.setAttribute("aria-label", `Run ${next.label} in`);
+      menu.update({
+        variant: next.variant ?? "default",
+        disabled: next.disabled,
+        formFactor: next.formFactor,
+        name: `Run ${next.label} in`,
+        hint: next.tooltip,
+      });
       tooltip(mainRoot.querySelector("button")!, next.tooltip);
-      tooltip(arrow, next.tooltip);
     },
     dispose() {
-      arrow.removeEventListener("click", capture, true);
-      menuRoot.removeEventListener("click", labelPopup);
       menu.dispose();
       main.dispose();
       group.remove();
-      props = opened = null;
+      props = null;
     },
   };
 }

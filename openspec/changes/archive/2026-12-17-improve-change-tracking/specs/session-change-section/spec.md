@@ -5,7 +5,7 @@
 - FROM: `### Requirement: Remove manual tracking and workflows`
 - TO: `### Requirement: Use session links instead of manual tracking lists`
 - FROM: `### Requirement: Show non-expandable activity and progress rows`
-- TO: `### Requirement: Show List-style tracked-change rows`
+- TO: `### Requirement: Show borderless tracked-change rows`
 - FROM: `### Requirement: Read progress from the scoped listing`
 - TO: `### Requirement: Read scoped data for tracked-change workflows`
 
@@ -14,7 +14,7 @@
 ### Requirement: Track automatically with exact directory coverage
 
 Tracking SHALL remain scoped to the current project, chat, exact checkout, OpenSpec root, planning
-target and installation. The section SHALL show every matching explicit active-change link on that
+target and installation. The section SHALL show every matching new-format active-change link on that
 chat, deduplicated in listing order. Other chats, worktree names, titles and conversation text SHALL
 NOT establish membership. Activity and task completion SHALL NOT determine membership.
 
@@ -90,8 +90,8 @@ all control.
 
 #### Scenario: No matching change
 
-- **WHEN** no qualifying current-chat change link exists
-- **THEN** the section shows its existing empty state
+- **WHEN** the scoped listing and required link coverage confirm no qualifying current-chat link
+- **THEN** the section has no tracked rows
 - **AND** changes are linked through Track in the main panel or existing workflow linking, not a
   separate Work Status tracking list
 
@@ -101,48 +101,78 @@ all control.
 - **THEN** that row disappears after authoritative link removal
 - **AND** other changes and other chats' links remain untouched
 
-### Requirement: Show List-style tracked-change rows
+### Requirement: Show borderless tracked-change rows
 
-Each tracked change SHALL use the main panel's single-line List-style row without labels: compact
-passive activity icon, clickable change name, stage/profile-aware primary workflow, destination menu
-and applicable More. There SHALL be no separate Open button, visible task count, progress ring/bar,
-goal, expansion or hidden detail strip. Exact task counts and activity SHALL remain accessible and
-available in enabled tooltips.
+Each tracked change SHALL use a borderless row with a passive activity icon, clickable name and
+inline workflow controls, with More before the labelled primary and no separate destination arrow. A
+slim native-themed bar underneath SHALL show meaningful progress using the main board's task or
+planning-artefact metric. Exact progress and activity SHALL remain accessible and available in
+enabled tooltips, without visible counts.
 
 #### Scenario: Apply the show non-expandable activity and progress rows constraints
 
 - **WHEN** the enabled section shows an active linked change
-- **THEN** it uses the same workflow selection, captions, ordering, destinations and guards as the
-  main List
-- **AND** More includes Untrack in this chat independently of secondary workflow availability
+- **THEN** it uses the main List's workflow selection, primary captions, destinations and guards
+- **AND** the primary action prepares the current-chat draft; More contains alternate destinations,
+  applicable secondary workflows and Untrack in this chat
+- **AND** More remains available when any of those choices are available and is omitted otherwise
 - **AND** no labels, copied board toolbar or board stage-section controls are introduced
+- **AND** rows add no individual border, card background or disclosure control
+- **AND** the host's section surface is not duplicated by a guest wrapper
+- **AND** no tracked-count caption, separate Open button, progress ring, goal, expansion toggle or
+  hidden detail strip is introduced
 
 #### Scenario: Complete change
 
 - **WHEN** a tracked change has one completed task out of one
-- **THEN** accessible progress reads `1 of 1 tasks complete` without a visible progress graphic
+- **THEN** accessible progress reads `1 of 1 tasks complete` and the slim task bar is full
+- **AND** no task-count caption is visible
 - **AND** task completion does not imply running activity or verification
 
 #### Scenario: Tasks added to a taskless change
 
 - **WHEN** a tracked change has zero tasks
-- **THEN** the row exposes `No tasks` without an invented percentage or progressbar role
+- **THEN** the row exposes `No tasks` without an invented task percentage or task progressbar
+- **AND** any planning-artefact bar uses actual planning readiness, names that distinct metric
+  accessibly and does not imply task completion
 - **AND** its passive activity slot, name and applicable workflow controls remain
 - **WHEN** a subsequent scoped read reports tasks
-- **THEN** accessible exact task counts update without adding a visible progress graphic
+- **THEN** accessible exact task counts and the task progress bar update from those counts
+
+#### Scenario: Planning progress
+
+- **WHEN** a tracked planning change has current artefact readiness but no task progress
+- **THEN** its bar reflects that artefact readiness using the main board's progress semantics
+- **AND** exact artefact progress is accessible without a visible count or percentage caption
 
 #### Scenario: Long name
 
 - **WHEN** a name cannot fit alongside the native actions
 - **THEN** it truncates accessibly before any action target is reduced
-- **AND** unavoidable action overflow uses the main List's local action-strip scrolling and keyboard
-  reveal, not whole-row or page overflow
+
+#### Scenario: Actions fit within the section
+
+- **WHEN** the native workflow controls fit in the Work Status action strip
+- **THEN** the full controls and the final primary button's native edge treatment are visible
+  without horizontal scrolling or clipping at the strip or iframe edge
+
+#### Scenario: Keyboard reveals a scrolled action
+
+- **WHEN** the native controls cannot fit together, but each target can fit within the strip
+- **THEN** native horizontal panning can fully reveal each action individually
+- **AND** Tab and Shift+Tab reveal the full focused action, including the final primary button's
+  trailing clearance; resizing preserves reveal of an applicable focused action
+- **AND** revealing an action scrolls only the local strip, without reducing targets, moving focus
+  away from the target or dispatching an action
 
 #### Scenario: Refresh retains stale counts
 
-- **WHEN** a read is pending or fails after task counts were shown
-- **THEN** retained information is marked `Last known`
-- **AND** stale row information enables no navigation, workflow or Untrack
+- **WHEN** a same-context refresh is pending and already-shown rows still belong
+- **THEN** those rows and their progress remain mounted and the retained rows and footer do not
+  shift while the refresh control spins
+- **AND** the rows remain inactive without inline loading text, counts retain their accessible
+  `Last known` label and stale data enables no navigation, workflow or Untrack
+- **AND** authoritative removal or context replacement still retires affected rows
 
 ### Requirement: Activity reflects the shown session
 
@@ -167,7 +197,9 @@ the topic of the chat's work.
 #### Scenario: Already running when linked
 
 - **WHEN** Track links a change to the currently running chat
-- **THEN** its Work Status row reflects the chat's current activity as soon as the link is observed
+- **THEN** the Work Status row reflects the chat's current activity when first shown
+- **AND** already-displayed rows continue following live activity without another change-data read
+  for the activity update itself
 - **AND** no prompt is submitted or work restarted
 
 #### Scenario: Several linked changes
@@ -190,12 +222,24 @@ workflow readiness.
 - **THEN** the section obtains a scoped listing and workflow data for only that tracked change
 - **AND** no unlinked summaries, task contents or documents are read
 
+#### Scenario: Initial rows reveal together
+
+- **WHEN** the first read for the current context is in flight, awaiting the scoped listing, exact
+  link coverage, selected summaries or skills/profile
+- **THEN** the body footer and refresh spinner remain visible without counts-only rows, fabricated
+  progress or a confirmed empty state
+- **WHEN** the required reads settle for that same context
+- **THEN** qualifying rows appear together in listing order with their applicable actions and actual
+  task or planning-artefact progress; the footer may move once to make room
+- **AND** a taskless row without a meaningful planning-artefact metric has no progress bar
+
 #### Scenario: Workflow data unavailable
 
-- **WHEN** a tracked change's summary is pending or fails
-- **THEN** its unavailable state is shown and its workflow actions are not enabled from cached
-  counts
-- **AND** an error is not converted into a ready stage or `No tasks`
+- **WHEN** a tracked change's summary or the skills/profile read settles unsuccessfully
+- **THEN** the existing unavailable feedback remains and workflow actions are not enabled from
+  cached counts
+- **AND** only legitimately available progress is shown, and the failure is not converted into a
+  ready stage, fabricated zero progress or `No tasks`
 
 ### Requirement: Refresh on context and finished turns
 
@@ -229,9 +273,11 @@ reads.
 
 ### Requirement: Keep display-only stale counts
 
-Available prior counts SHALL remain explicitly `Last known` while a read is pending or fails.
-Optional display caching SHALL remain bounded and scoped to the full current-chat context. Cached
-data SHALL NOT establish links, workflow readiness or action authority.
+Already-displayed prior counts SHALL retain their accessible `Last known` label while a read is
+pending or fails. Display `Last known` on stale rows once the read has ended. A restored counts-only
+snapshot SHALL NOT be shown during the initial load. Optional display caching SHALL remain bounded
+and scoped to the full current-chat context. Cached data SHALL NOT establish links, workflow
+readiness or action authority.
 
 #### Scenario: Apply the keep display-only stale counts constraints
 
@@ -243,11 +289,19 @@ data SHALL NOT establish links, workflow readiness or action authority.
   instance-storage fallback
 - **AND** no cached count enables navigation, workflows or Untrack
 
+#### Scenario: First read fails with eligible cached counts
+
+- **WHEN** the first read fails after the current links and active listing have established
+  membership
+- **THEN** a matching restored snapshot can show only those confirmed rows as non-actionable
+  `Last known` fallback
+- **AND** unknown or unavailable membership cannot be populated from a snapshot
+
 #### Scenario: Failed listing
 
 - **WHEN** a refresh fails after counts were shown
-- **THEN** a persistent native error toast reports the failure, prior information remains stale and
-  non-actionable, and Refresh remains available
+- **THEN** a persistent native error toast reports the failure, prior information is visibly marked
+  `Last known` and remains non-actionable, and Refresh remains available
 
 ### Requirement: Open the main-panel Change view through the SDK
 
@@ -265,7 +319,6 @@ browser HTTP or cross-frame DOM access.
 - **AND** no full-screen extension page is opened
 - **AND** requests remain bounded, latest-wins per scope, consumed once, cancellable and expiring
 - **AND** lost or failed replies do not trigger automatic retries
-- **AND** header New change retains its existing scoped creation-dialogue handoff
 
 #### Scenario: Open a tracked change
 
@@ -284,37 +337,39 @@ browser HTTP or cross-frame DOM access.
 
 ### Requirement: Preserve native geometry and mounted controls
 
-Work Status SHALL use shared List-style row typography and workflow controls rather than bespoke
-progress-row geometry. Its status glyph SHALL remain compact and passive; interactive controls SHALL
-retain native targets and scale with user text. Existing host gutters, section header controls,
-automatic scrollbar gutter and auto-height reporting SHALL remain. Ordinary updates SHALL retain
-applicable keyed controls, focus and preference-aware tooltips.
+Work Status SHALL reuse native typography, controls, host gutters and height reporting. Activity
+glyphs SHALL remain passive, and interactive targets SHALL scale with user text. Ordinary updates
+SHALL retain applicable keyed controls, focus and preference-aware tooltips.
 
 #### Scenario: Apply the preserve native geometry and mounted controls constraints
 
 - **WHEN** Work Status is shown on a desktop or touch device
 - **THEN** the existing 13px desktop and 16px touch activity glyphs remain passive
-- **AND** header controls retain their standard small icon-button presentation and 4px gap
-- **AND** the header retains its 24px desktop minimum and 2px following gap, or 36px touch minimum
-  and 6px following gap, growing to contain user-scaled controls
-- **AND** rows grow to contain native List-style controls, with interactive coarse-pointer targets
-  at least 44×44px
+- **AND** body-footer utilities use stock ghost icon buttons that scale with user text
+- **AND** the host-owned section heading/disclosure keeps its native geometry without a guest
+  toolbar
+- **AND** rows grow to contain native SDK controls, with interactive coarse-pointer targets at least
+  44×44px
 - **AND** the existing total body inset remains 4px desktop and 10px touch: the host supplies 4px
   side margins, the guest adds zero desktop or 6px touch horizontal padding and no vertical padding
 - **AND** the host touch tint and 2px vertical padding are not duplicated by a section wrapper
-- **AND** there is no article top margin or indented progress block
+- **AND** progress sits immediately under its title/action line without an indented detail block
+- **AND** at the 14px reference text size, keep 6px from a row to its progress and from the last
+  change to the footer, and 12px between distinct changes, scaling with host text
 - **AND** row gutters do not duplicate the main panel's outer layout
+- **AND** automatic scrollbar gutters and auto-height reporting remain
 
 #### Scenario: Inspect desktop control targets
 
 - **WHEN** Work Status is shown with a fine pointer at the reference text scale
-- **THEN** row actions reuse the main List's native metrics rather than custom compact hit targets
+- **THEN** the primary action, ghost More and footer icons use stock SDK `xs` sizing
+- **AND** they are visible at rest and retain stock hover and focus treatment
 - **AND** the passive status icon does not reserve a button-sized interaction target
 
 #### Scenario: Inspect touch controls
 
 - **WHEN** Work Status is shown with a coarse pointer at the reference text scale
-- **THEN** primary, destination, More and name activation remain reachable without reduced targets
+- **THEN** primary, More, name activation and the footer remain reachable without reduced targets
 - **AND** the passive status glyph is not made into a button merely to match those targets
 
 #### Scenario: Retain focus and fit a long name
@@ -323,5 +378,102 @@ applicable keyed controls, focus and preference-aware tooltips.
   applicable row control has focus
 - **THEN** that control remains mounted and focused
 - **AND** the name retains accessible identity and local action-strip scrolling reveals full actions
-- **AND** automatic height reporting includes the complete rows and header
+- **AND** automatic height reporting includes complete rows, progress bars and body-footer utilities
 - **AND** disabled tooltips do not remove accessible activity or task counts
+
+#### Scenario: Empty status height
+
+- **WHEN** the empty message and footer fit within the host's height limit
+- **THEN** the reported height includes the empty message's spacing and the complete footer
+- **AND** the section does not need a vertical scrollbar
+
+## ADDED Requirements
+
+### Requirement: Keep footer navigation, Refresh and an honest empty state
+
+Work Status SHALL group `New change`, `Open board` and `Refresh` in the body footer. The only normal
+empty message SHALL be `Nothing tracked`. Extension-owned labels, tooltips and accessible names
+SHALL use sentence case. Literal change names and attached label data SHALL retain their spelling;
+mailbox actions, storage values and dispatched prompts SHALL remain unchanged.
+
+#### Scenario: Section-wide actions
+
+- **WHEN** the Work Status section is expanded
+- **THEN** the body footer provides the three named controls without a tracked count or a guest
+  toolbar in the section heading
+
+#### Scenario: Create from the footer
+
+- **WHEN** New change is activated in a fresh ready scope, including with no qualifying change links
+- **THEN** it uses the existing scoped mailbox to open the matching rail's creation dialogue,
+  without reloading an already loaded matching board or automatically creating a change
+
+#### Scenario: Reveal the board from the footer
+
+- **WHEN** Open board is activated with a selected directory
+- **THEN** it reveals this installation's board through the SDK without sending a mailbox action
+- **AND** a ready OpenSpec scope is not required
+
+#### Scenario: Confirm there are no tracked changes
+
+- **WHEN** the successful scoped listing and required link coverage resolve with no qualifying rows
+- **THEN** the section shows only `Nothing tracked` as its empty message
+- **AND** a pending first read or unresolved link coverage does not show that empty message
+
+#### Scenario: Project has no OpenSpec root
+
+- **WHEN** the listing confirms that the project has no OpenSpec root
+- **THEN** the section shows `Nothing tracked` without an error toast or retained rows
+- **AND** New change is disabled while Open board and Refresh remain available
+
+#### Scenario: Tracking is unavailable
+
+- **WHEN** a broken OpenSpec root or a genuine read failure prevents a current tracking result
+- **THEN** the section reports the error without showing `Nothing tracked`
+- **AND** if there are no rows to display, the section shows `Tracking unavailable`
+
+### Requirement: Work Status menus use host popovers
+
+Work Status's single More menu SHALL use a host popover outside the section iframe with native SDK
+controls. Desktop SHALL use the anchored container and mobile the host's bottom sheet. Workflow and
+Untrack availability, supported destinations and captured-context guards SHALL be preserved. This
+layout SHALL NOT change main-panel menus or the custom Labels filter.
+
+#### Scenario: Open a desktop menu
+
+- **WHEN** the user activates a ready Work Status More trigger
+- **THEN** its menu opens outside the section iframe without clipping at the section boundary
+- **AND** opening or dismissal performs no workflow, link mutation or additional change-data read
+
+#### Scenario: Use mobile Work Status
+
+- **WHEN** the user opens the same menu from mobile Work Status
+- **THEN** its choices appear in the native bottom sheet with native touch targets and fitted height
+- **AND** selecting a valid choice closes that opening and dispatches the chosen action at most once
+- **AND** dismissal without selection leaves the chat, links and composer unchanged
+
+#### Scenario: Keyboard and retained owner controls
+
+- **WHEN** a menu is opened and used by keyboard
+- **THEN** menu/item names, focus entry, navigation and Escape dismissal remain accessible
+- **AND** closing recovers focus to the applicable owner trigger or a retained visible equivalent
+- **AND** owner removal or a changed context retires the opening without automatic reopening
+
+#### Scenario: Stale child selection
+
+- **WHEN** the chat, change, stage, installation or permitted action changes after a menu opens
+- **THEN** a late selection cannot compose, launch or unlink in the replacement context
+- **AND** replacing or dismissing one opening cannot dispatch or close a newer opening
+
+#### Scenario: Popover support unavailable
+
+- **WHEN** the host does not advertise popover support or rejects opening
+- **THEN** unavailable menu behaviour is reported honestly, without a false successful opening
+- **AND** no silently clipped iframe dropdown or unapproved host upgrade substitutes for support
+
+## REMOVED Requirements
+
+### Requirement: Keep header navigation, Refresh and an honest empty state
+
+**Reason**: Work Status places its utilities in the body footer and uses one normal empty message.
+**Migration**: Use `Keep footer navigation, Refresh and an honest empty state`.

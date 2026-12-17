@@ -1,23 +1,5 @@
 import type { DerivedChange } from "../model.js";
 import { workflowSkills, type Workflow, type ProjectAction } from "./workflow.js";
-import type { Scope } from "./client.js";
-import { PANEL_ID } from "./panel-id.js";
-
-export function changeItem(scope: Scope, change: string) {
-  return {
-    providerId: PANEL_ID,
-    id: change,
-    title: change,
-    url: "https://openspec.dev/docs/quickstart",
-    data: {
-      directory: scope.directory,
-      root: scope.root,
-      planning: scope.planning,
-      change,
-      collection: "active",
-    },
-  };
-}
 
 const projectContext = `Start with a fresh openspec list --json in this session's project context. Stop if the root is missing or unresolved; preserve any CLI-resolved store scope on subsequent commands. Read the effective config and agent guidance. Use config.yaml, or config.yml only when the primary is absent. Resolve paths from the running session, not another checkout.`;
 

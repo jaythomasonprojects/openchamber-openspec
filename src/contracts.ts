@@ -34,6 +34,8 @@ export type ProjectConfigDocument = ProjectConfig & { content: string | null };
 export type BoardScope = Context & { projectId: string; sessionId: string | null };
 export type BoardAction = { action: "create" } | { action: "change"; change: string };
 export type BoardRequest = BoardScope & BoardAction & { requestId: string };
+export type ActionMenuSelection = { ownerId: string; openingId: string; itemId: string };
+export const actionMenuSelectionTopic = "action-menu-selection";
 export const coreWorkflows = ["propose", "explore", "apply", "update", "sync", "archive"] as const;
 /** The server account's profile; null when the CLI cannot report it. */
 export type Profile = { name: string; workflows: string[] } | null;
@@ -363,6 +365,22 @@ export function decodeBoardScope(value: unknown): BoardScope {
 
 export function decodeRequestId(value: unknown): string {
   return boundedString(value, 512);
+}
+
+export function decodeActionMenuId(value: unknown): string {
+  const id = boundedString(value, 80);
+  if (/[^a-zA-Z0-9_-]/.test(id)) throw new Error("Invalid action menu identity.");
+  return id;
+}
+
+export function decodeActionMenuSelection(value: unknown): ActionMenuSelection {
+  const item = record(value);
+  if (Object.keys(item).length !== 3) throw new Error("Invalid action menu selection.");
+  return {
+    ownerId: decodeActionMenuId(item.ownerId),
+    openingId: decodeActionMenuId(item.openingId),
+    itemId: decodeActionMenuId(item.itemId),
+  };
 }
 
 export function decodeBoardAction(value: unknown): BoardAction {

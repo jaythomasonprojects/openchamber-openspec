@@ -86,6 +86,7 @@
 
 ## Behaviour constraints
 
+- Use SDK toasts only for feedback the host does not already provide for the action.
 - Load the board only on initial/context loads, explicit Refresh, and after the panel's own create
   or delete. Apply, Sync and setup re-read skills and discard Project's dry-run check without
   reloading the listing (initial setup still loads the new board). Do not add polling, visibility
