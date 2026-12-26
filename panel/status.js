@@ -3416,16 +3416,114 @@ ${GUEST_UI_LOOK_CSS}`;
 
   // src/panel/tooltips.ts
   var enabled = true;
-  function tooltip(node, text) {
+  var refreshHint;
+  var dismissHint;
+  function tooltip(node, text, mode = "native") {
+    if (mode !== "native") {
+      node.removeAttribute("title");
+      delete node.dataset.tooltip;
+      node.dataset.actionHint = text;
+      node.toggleAttribute("data-hint-clipped", mode === "clipped");
+      if (!refreshHint) mountActionHints();
+      refreshHint?.(node);
+      return;
+    }
     node.dataset.tooltip = text;
     if (enabled && text) node.title = text;
     else node.removeAttribute("title");
   }
   function setTooltips(value) {
     enabled = value;
+    if (!enabled) dismissHint?.();
     document.querySelectorAll("[data-tooltip]").forEach((node) => {
       tooltip(node, node.dataset.tooltip ?? "");
     });
+  }
+  function mountActionHints() {
+    const hint = document.createElement("div");
+    hint.className = "action-hint";
+    hint.setAttribute("aria-hidden", "true");
+    Object.assign(hint.style, {
+      position: "fixed",
+      pointerEvents: "none",
+      zIndex: "100",
+      width: "max-content",
+      maxWidth: "min(24rem, calc(100% - 8px))",
+      padding: "4px 8px",
+      border: "1px solid var(--oc-border)",
+      borderRadius: "5px",
+      background: "var(--oc-bg)",
+      color: "var(--oc-fg)",
+      fontSize: "0.875rem",
+      lineHeight: "1.35",
+      overflowWrap: "anywhere"
+    });
+    let anchor = null;
+    const observer = new ResizeObserver(() => paint());
+    const gap = 4;
+    function paint(node) {
+      if (!anchor || node && node !== anchor) return;
+      if (!anchor.isConnected) {
+        dismiss();
+        return;
+      }
+      const box = anchor.getBoundingClientRect();
+      if (!box.width || !box.height || box.bottom <= 0 || box.top >= innerHeight || box.right <= 0 || box.left >= innerWidth || anchor.matches(':disabled, [aria-expanded="true"]') || getComputedStyle(anchor).visibility !== "visible" || anchor.hasAttribute("data-hint-clipped") && anchor.scrollWidth <= anchor.clientWidth) {
+        hint.remove();
+        return;
+      }
+      const text = anchor.dataset.actionHint ?? "";
+      if (hint.textContent !== text) hint.textContent = text;
+      if (!hint.isConnected) document.body.append(hint);
+      const { width, height } = hint.getBoundingClientRect();
+      const below = box.bottom + gap;
+      const top = below + height + gap <= innerHeight ? below : box.top - height - gap;
+      hint.style.left = `${Math.max(gap, Math.min(box.left, innerWidth - width - gap))}px`;
+      hint.style.top = `${Math.max(gap, top)}px`;
+    }
+    function dismiss() {
+      anchor = null;
+      observer.disconnect();
+      hint.remove();
+    }
+    function find(target) {
+      return target instanceof Element ? target.closest("[data-action-hint]") : null;
+    }
+    function enter(target) {
+      const next = find(target);
+      if (!enabled || !next || next === anchor) return;
+      dismiss();
+      anchor = next;
+      observer.observe(next);
+      paint();
+    }
+    document.addEventListener("pointerover", (event) => {
+      if (event.pointerType !== "touch" && find(event.target) !== find(event.relatedTarget))
+        enter(event.target);
+    });
+    document.addEventListener("pointerout", (event) => {
+      if (anchor && find(event.target) === anchor && find(event.relatedTarget) !== anchor) dismiss();
+    });
+    document.addEventListener("focusin", (event) => {
+      if (find(event.target)?.matches(":focus-visible")) enter(event.target);
+    });
+    document.addEventListener("focusout", (event) => {
+      if (anchor && find(event.target) === anchor) dismiss();
+    });
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("click", dismiss, true);
+    window.addEventListener("blur", dismiss);
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") dismiss();
+      },
+      true
+    );
+    window.addEventListener("resize", () => paint());
+    document.addEventListener("scroll", () => paint(), true);
+    refreshHint = paint;
+    dismissHint = dismiss;
   }
 
   // src/panel/button-icon.ts
@@ -3641,7 +3739,7 @@ ${GUEST_UI_LOOK_CSS}`;
     function paint() {
       trigger.disabled = !!props.disabled;
       trigger.setAttribute("aria-label", props.name);
-      tooltip(trigger, props.hint ?? props.name);
+      tooltip(trigger, props.hint ?? props.name, props.hintMode);
     }
     function replace(restoreFocus = root2.contains(document.activeElement)) {
       control.dispose();
@@ -3885,9 +3983,14 @@ ${GUEST_UI_LOOK_CSS}`;
           disabled: next.disabled,
           formFactor: next.formFactor,
           name: `Run ${next.label} in`,
-          hint: next.tooltip
+          hint: next.destinationHint ?? next.tooltip,
+          hintMode: next.destinationHint ? "action" : void 0
         });
-        tooltip(mainRoot.querySelector("button"), next.tooltip);
+        tooltip(
+          mainRoot.querySelector("button"),
+          next.tooltip,
+          next.destinationHint ? "action" : "native"
+        );
       },
       dispose() {
         menu.dispose();
@@ -3939,6 +4042,7 @@ ${GUEST_UI_LOOK_CSS}`;
 
   // src/panel/primary-action.ts
   var actionLabel = (workflow) => workflow === "ff" ? "Fast-forward" : workflow[0].toUpperCase() + workflow.slice(1);
+  var draftHint = (label) => `Prepare an unsent ${label} draft in the current chat.`;
   function mountPrimaryAction(root2, menus, { combined = false } = {}) {
     root2.classList.add("workflow-actions");
     const controls = /* @__PURE__ */ new Map();
@@ -3985,7 +4089,14 @@ ${GUEST_UI_LOOK_CSS}`;
         button2.classList.add("workflow-more");
         addButtonIcon(moreRoot, "more");
       },
-      { label: "", name: "More", variant: combined ? "ghost" : "secondary", size: moreSize }
+      {
+        label: "",
+        name: "More",
+        hint: "Show more actions for this change.",
+        hintMode: "action",
+        variant: combined ? "ghost" : "secondary",
+        size: moreSize
+      }
     );
     const ownedTrigger = (target) => target instanceof Element ? target.closest(".workflow-more, .workflow-main, .workflow-destination") : null;
     const revealFocus = () => {
@@ -3995,11 +4106,14 @@ ${GUEST_UI_LOOK_CSS}`;
       if (!button2 || !root2.contains(button2) || !root2.clientWidth) return;
       const viewport = root2.getBoundingClientRect();
       const box = button2.getBoundingClientRect();
+      let left = viewport.left;
       let right = viewport.right;
       if (combined && button2 === primaryButton) {
-        right -= Math.min(parseFloat(style.paddingRight), Math.max(0, viewport.width - box.width));
+        const clearance = Math.max(0, Math.floor((viewport.width - box.width) / 2));
+        left += Math.min(parseFloat(style.paddingLeft), clearance);
+        right -= Math.min(parseFloat(style.paddingRight), clearance);
       }
-      const delta = box.left < viewport.left ? box.left - viewport.left : Math.max(0, box.right - right);
+      const delta = box.left < left ? box.left - left : Math.max(0, box.right - right);
       const previous = root2.scrollLeft;
       root2.scrollLeft += delta;
       if (root2.scrollLeft !== previous) revealScrollPending = true;
@@ -4051,13 +4165,16 @@ ${GUEST_UI_LOOK_CSS}`;
         const first = offered[0];
         const hasMore = combined && !!first || offered.length > 1 || !!next.untrack;
         if (primary2 && first) {
-          if (primaryRoot.parentElement !== root2) root2.append(primaryRoot);
+          if (primaryRoot.parentElement !== root2) root2.prepend(primaryRoot);
           const label = actionLabel(first);
           primary2.update({ label, disabled: next.disabled || next.pending });
-          if (primaryButton) tooltip(primaryButton, `Prepare ${label} in the current chat.`);
+          if (primaryButton) tooltip(primaryButton, draftHint(label), "action");
         } else primaryRoot.remove();
         if (!hasMore) moreRoot.remove();
-        else if (moreRoot.parentElement !== root2) root2.prepend(moreRoot);
+        else if (moreRoot.parentElement !== root2) {
+          if (combined) root2.append(moreRoot);
+          else root2.prepend(moreRoot);
+        }
         for (const [workflow, control] of controls)
           if (!order.includes(workflow)) {
             control.handle.dispose();
@@ -4072,23 +4189,24 @@ ${GUEST_UI_LOOK_CSS}`;
             controls.set(workflow, control);
           }
           const label = actionLabel(workflow);
-          const destinations = workflowDestinations(workflow);
-          const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+          const destinations = workflowDestinations(workflow).filter((item) => item !== "current");
+          const items2 = destinations.map((destination) => ({
+            id: destination,
+            label: destination === "chat" ? "New chat" : "New worktree",
+            disabled: next.disabled || next.pending
+          }));
           control.handle.update({
             label,
             variant: workflow === offered[0] ? "default" : "secondary",
-            tooltip: hint,
+            tooltip: draftHint(label),
+            destinationHint: `Choose where to run ${label}: ${items2.map((item) => item.label.toLowerCase()).join(" or ")}.`,
             disabled: next.disabled || next.pending,
             formFactor: next.formFactor,
             identity: identity(next),
             activate: () => next.action(`${workflow}:current`),
-            items: destinations.filter((destination) => destination !== "current").map((destination) => ({
-              id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
-              disabled: next.disabled || next.pending
-            })),
+            items: items2,
             select: (id) => {
-              const destination = destinations.find((item) => item !== "current" && item === id);
+              const destination = destinations.find((item) => item === id);
               if (destination) next.action(`${workflow}:${destination}`);
             }
           });
@@ -4279,10 +4397,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
         return;
       }
-      await notify(
-        linkIssue ? "info" : "success",
-        `${workflow} submitted in session ${result.sessionId}.${linkIssue}`
-      );
+      if (linkIssue || !change)
+        await notify(
+          linkIssue ? "info" : "success",
+          `${workflow} submitted in session ${result.sessionId}.${linkIssue}`
+        );
       if (current()) await host2.openSession(result.sessionId);
     } catch (caught) {
       if (!current(dispatched)) return;
@@ -4332,6 +4451,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       parent.append(target);
       const handle = mountIconButton(target, name, label, click, "xs");
       const node = target.querySelector("button");
+      tooltip(node, label, "action");
       return { handle, node };
     };
     const create = icon2(
@@ -4543,7 +4663,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
             "aria-description",
             row.unavailable ? `${counts}. Workflow data unavailable.` : counts
           );
-          tooltip(name, id);
+          tooltip(name, id, "clipped");
           const change = row.change;
           actions2.hidden = !change;
           if (change)

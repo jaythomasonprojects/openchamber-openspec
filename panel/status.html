@@ -126,9 +126,12 @@
         --constrained-actions: 1;
       }
       .status-actions:not(:empty) {
-        /* Keep the native primary shadow inside the scrollport, including at the iframe edge. */
         padding-block: 1px 3px;
         padding-inline-end: 3px;
+      }
+      .status-actions:has(.workflow-main) {
+        /* The leading primary's native shadow needs room inside the scrollport. */
+        padding-inline-start: 2px;
       }
       .status-actions > span {
         flex: none;
@@ -153,6 +156,9 @@
         :root:not([data-oc-surface="popover"]) #root {
           /* Context rows use px-2.5; the host's iframe wrapper already supplies mx-1. */
           padding-inline: calc((10rem - 4rem) / 14);
+        }
+        :root:not([data-oc-surface="popover"]) .status-message-muted {
+          margin-inline-start: calc((6rem / 16) - (6rem / 14));
         }
         body {
           font-size: 1rem;

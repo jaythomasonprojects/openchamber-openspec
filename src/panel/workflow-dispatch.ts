@@ -147,10 +147,12 @@ export async function startWorkflow(
       );
       return;
     }
-    await notify(
-      linkIssue ? "info" : "success",
-      `${workflow} submitted in session ${result.sessionId}.${linkIssue}`,
-    );
+    // The host already confirms successful change launches.
+    if (linkIssue || !change)
+      await notify(
+        linkIssue ? "info" : "success",
+        `${workflow} submitted in session ${result.sessionId}.${linkIssue}`,
+      );
     if (current()) await host.openSession(result.sessionId);
   } catch (caught) {
     if (!current(dispatched)) return;

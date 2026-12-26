@@ -40,6 +40,7 @@ type TriggerProps = {
   variant: ButtonVariant;
   size: ButtonSize;
   hint?: string;
+  hintMode?: "action";
   disabled?: boolean;
   formFactor?: HostDevice["formFactor"] | null;
 };
@@ -178,7 +179,7 @@ export function mountActionMenu(
   function paint() {
     trigger.disabled = !!props.disabled;
     trigger.setAttribute("aria-label", props.name);
-    tooltip(trigger, props.hint ?? props.name);
+    tooltip(trigger, props.hint ?? props.name, props.hintMode);
   }
   function replace(restoreFocus = root.contains(document.activeElement)) {
     control.dispose();

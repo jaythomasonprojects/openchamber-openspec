@@ -88,6 +88,7 @@ export function mountDetailView(
   titleRow.className = "detail-title-row";
   const backRoot = document.createElement("span");
   const back = mountBackButton(backRoot, callbacks.close);
+  tooltip(backRoot.querySelector("button")!, "Back to changes", "action");
   const title = document.createElement("h1");
   title.id = "change-detail-title";
   shell.setAttribute("aria-labelledby", title.id);
@@ -105,7 +106,7 @@ export function mountDetailView(
   });
   const copyButton = copyRoot.querySelector("button")!;
   copyButton.setAttribute("aria-label", "Copy change name");
-  tooltip(copyButton, "Copy change name");
+  tooltip(copyButton, "Copy change name", "action");
   addButtonIcon(copyRoot, "copy");
   nameGroup.append(title, copyRoot);
   titleGroup.append(nameGroup);
@@ -122,7 +123,7 @@ export function mountDetailView(
   });
   addButtonIcon(refreshRoot, "refresh");
   refreshRoot.querySelector("button")!.setAttribute("aria-label", "Refresh");
-  tooltip(refreshRoot.querySelector("button")!, "Refresh");
+  tooltip(refreshRoot.querySelector("button")!, "Refresh", "action");
   const deleteRoot = document.createElement("span");
   deleteRoot.className = "detail-delete";
   const deleteAction = mountButton(deleteRoot, {
@@ -133,7 +134,7 @@ export function mountDetailView(
   });
   const deleteButton = deleteRoot.querySelector("button")!;
   deleteButton.setAttribute("aria-label", "Delete change");
-  tooltip(deleteButton, "Delete change");
+  tooltip(deleteButton, "Delete change", "action");
   addButtonIcon(deleteRoot, "delete");
   headingActions.append(deleteRoot, refreshRoot);
   const refreshTime = mountRefreshTime(headingActions);

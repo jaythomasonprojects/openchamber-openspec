@@ -895,6 +895,21 @@
         padding: calc(4rem / 14);
         border-top: 1px solid var(--oc-border);
       }
+      .detail-metadata .metadata-label-box {
+        position: relative;
+      }
+      .detail-metadata .metadata-suggestions {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 10;
+        max-height: min(18rem, 40dvh);
+        overflow-y: auto;
+        background: var(--oc-elevated);
+        border: 1px solid var(--oc-border);
+        box-shadow: var(--oc-sdk-float);
+      }
       .metadata-suggestions .oc-sdk-option {
         height: calc(28rem / 14);
         /* Menu gutter plus option padding matches the input's text inset. */

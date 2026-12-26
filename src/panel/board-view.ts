@@ -37,6 +37,7 @@ export type BoardState = {
   directory: string | null;
   canCreate: boolean;
   canSetup?: boolean;
+  setupError?: string | null;
   canArchive: boolean;
   archivePending: boolean;
   search: string;
@@ -144,7 +145,7 @@ export function mountBoardView(
   });
   addButtonIcon(refreshRoot, "refresh");
   refreshRoot.querySelector("button")!.setAttribute("aria-label", "Refresh");
-  tooltip(refreshRoot.querySelector("button")!, "Refresh");
+  tooltip(refreshRoot.querySelector("button")!, "Refresh", "action");
   const helpRoot = document.createElement("span");
   const help = mountHelpButton(helpRoot, callbacks.help);
   const settingsRoot = document.createElement("span");
@@ -509,7 +510,9 @@ export function mountBoardView(
               title: "OpenSpec is not set up",
               body: "Open Settings to set up OpenSpec for this project.",
             }
-          : null,
+          : state.setupError
+            ? { tone: "error", title: "OpenSpec setup cannot be used", body: state.setupError }
+            : null,
       );
       const allCards = [...state.cards, ...(state.archived ?? [])];
       labelFilter?.update(

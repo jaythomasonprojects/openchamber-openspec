@@ -8,6 +8,7 @@ type Props = {
   label: string;
   variant?: ButtonVariant;
   tooltip: string;
+  destinationHint?: string;
   disabled?: boolean;
   formFactor?: HostDevice["formFactor"] | null;
   identity: string;
@@ -65,9 +66,14 @@ export function mountWorkflowButton(root: HTMLElement, menus: ActionMenus) {
         disabled: next.disabled,
         formFactor: next.formFactor,
         name: `Run ${next.label} in`,
-        hint: next.tooltip,
+        hint: next.destinationHint ?? next.tooltip,
+        hintMode: next.destinationHint ? "action" : undefined,
       });
-      tooltip(mainRoot.querySelector("button")!, next.tooltip);
+      tooltip(
+        mainRoot.querySelector("button")!,
+        next.tooltip,
+        next.destinationHint ? "action" : "native",
+      );
     },
     dispose() {
       menu.dispose();

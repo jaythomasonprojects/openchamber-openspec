@@ -122,6 +122,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
   let projectSelection = 0;
   let pendingProjectItem: (Scope & { workflow: ProjectWorkflow }) | null = null;
   let canSetup = false;
+  let setupError: string | null = null;
   let selectedArtifact = "";
   let activeView: "document" | "tasks" = "document";
   let taskState: ReadState<Task[]> | null = null;
@@ -185,6 +186,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     projectOpen = false;
     projectSelection++;
     canSetup = false;
+    setupError = null;
     selectedArtifact = "";
     taskState = null;
     files = new Map();
@@ -264,6 +266,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         const current = scope;
         planningRoot = listing.planningRoot;
         canSetup = false;
+        setupError = null;
         resources.setContext(current);
         activity.setScope(current);
         if (contextChanged) {
@@ -400,7 +403,19 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           invalidate();
           canSetup = true;
           render();
-        } else notify("error", `${errorMessage} Use Refresh to try again.`);
+        } else if (
+          caught instanceof ServiceRequestError &&
+          caught.code === "NO_OPENSPEC_ROOT" &&
+          caught.openspec === "present"
+        ) {
+          const diagnostic = errorMessage;
+          invalidate();
+          setupError = `An openspec path exists but cannot be used. ${diagnostic} Use Refresh to try again.`;
+          render();
+        } else {
+          setupError = null;
+          notify("error", `${errorMessage} Use Refresh to try again.`);
+        }
       } finally {
         if (
           epoch === startingEpoch &&
@@ -1130,12 +1145,12 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       });
       if (!current()) return;
       if (result.sessionId && result.sent === "sent") {
-        await notify(
-          result.linked !== false ? "success" : "info",
-          result.linked !== false
-            ? `Archive prompt submitted in session ${result.sessionId}. Use refresh to see updates.`
-            : `Archive prompt submitted in session ${result.sessionId}, but its workflow reference could not be saved.`,
-        );
+        if (result.linked === false) {
+          await notify(
+            "info",
+            `Archive prompt submitted in session ${result.sessionId}, but its workflow reference could not be saved.`,
+          );
+        }
       } else {
         const reason =
           result.sent === "no-model" ? "No model was available." : `Submission ${result.sent}.`;
@@ -1408,6 +1423,7 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
       directory,
       canCreate: !!scope,
       canSetup,
+      setupError,
       canArchive: canArchive(),
       archivePending,
       search,

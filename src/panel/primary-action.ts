@@ -29,6 +29,8 @@ type State = {
 const actionLabel = (workflow: Workflow) =>
   workflow === "ff" ? "Fast-forward" : workflow[0]!.toUpperCase() + workflow.slice(1);
 
+const draftHint = (label: string) => `Prepare an unsent ${label} draft in the current chat.`;
+
 export function mountPrimaryAction(
   root: HTMLElement,
   menus: ActionMenus,
@@ -85,7 +87,14 @@ export function mountPrimaryAction(
       button.classList.add("workflow-more");
       addButtonIcon(moreRoot, "more");
     },
-    { label: "", name: "More", variant: combined ? "ghost" : "secondary", size: moreSize },
+    {
+      label: "",
+      name: "More",
+      hint: "Show more actions for this change.",
+      hintMode: "action",
+      variant: combined ? "ghost" : "secondary",
+      size: moreSize,
+    },
   );
   const ownedTrigger = (target: EventTarget | null) =>
     target instanceof Element
@@ -98,12 +107,14 @@ export function mountPrimaryAction(
     if (!button || !root.contains(button) || !root.clientWidth) return;
     const viewport = root.getBoundingClientRect();
     const box = button.getBoundingClientRect();
+    let left = viewport.left;
     let right = viewport.right;
     if (combined && button === primaryButton) {
-      right -= Math.min(parseFloat(style.paddingRight), Math.max(0, viewport.width - box.width));
+      const clearance = Math.max(0, Math.floor((viewport.width - box.width) / 2));
+      left += Math.min(parseFloat(style.paddingLeft), clearance);
+      right -= Math.min(parseFloat(style.paddingRight), clearance);
     }
-    const delta =
-      box.left < viewport.left ? box.left - viewport.left : Math.max(0, box.right - right);
+    const delta = box.left < left ? box.left - left : Math.max(0, box.right - right);
     const previous = root.scrollLeft;
     root.scrollLeft += delta;
     if (root.scrollLeft !== previous) revealScrollPending = true;
@@ -169,13 +180,16 @@ export function mountPrimaryAction(
       const first = offered[0];
       const hasMore = (combined && !!first) || offered.length > 1 || !!next.untrack;
       if (primary && first) {
-        if (primaryRoot.parentElement !== root) root.append(primaryRoot);
+        if (primaryRoot.parentElement !== root) root.prepend(primaryRoot);
         const label = actionLabel(first);
         primary.update({ label, disabled: next.disabled || next.pending });
-        if (primaryButton) tooltip(primaryButton, `Prepare ${label} in the current chat.`);
+        if (primaryButton) tooltip(primaryButton, draftHint(label), "action");
       } else primaryRoot.remove();
       if (!hasMore) moreRoot.remove();
-      else if (moreRoot.parentElement !== root) root.prepend(moreRoot);
+      else if (moreRoot.parentElement !== root) {
+        if (combined) root.append(moreRoot);
+        else root.prepend(moreRoot);
+      }
       for (const [workflow, control] of controls)
         if (!order.includes(workflow)) {
           control.handle.dispose();
@@ -190,25 +204,24 @@ export function mountPrimaryAction(
           controls.set(workflow, control);
         }
         const label = actionLabel(workflow);
-        const destinations = workflowDestinations(workflow);
-        const hint = `Add ${label} to the current chat. Use the arrow to run it in a new chat${destinations.includes("worktree") ? " or worktree" : ""}.`;
+        const destinations = workflowDestinations(workflow).filter((item) => item !== "current");
+        const items = destinations.map((destination) => ({
+          id: destination,
+          label: destination === "chat" ? "New chat" : "New worktree",
+          disabled: next.disabled || next.pending,
+        }));
         control.handle.update({
           label,
           variant: workflow === offered[0] ? "default" : "secondary",
-          tooltip: hint,
+          tooltip: draftHint(label),
+          destinationHint: `Choose where to run ${label}: ${items.map((item) => item.label.toLowerCase()).join(" or ")}.`,
           disabled: next.disabled || next.pending,
           formFactor: next.formFactor,
           identity: identity(next),
           activate: () => next.action(`${workflow}:current`),
-          items: destinations
-            .filter((destination) => destination !== "current")
-            .map((destination) => ({
-              id: destination,
-              label: destination === "chat" ? "New chat" : "New worktree",
-              disabled: next.disabled || next.pending,
-            })),
+          items,
           select: (id) => {
-            const destination = destinations.find((item) => item !== "current" && item === id);
+            const destination = destinations.find((item) => item === id);
             if (destination) next.action(`${workflow}:${destination}`);
           },
         });

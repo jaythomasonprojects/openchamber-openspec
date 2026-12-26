@@ -81,6 +81,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     parent.append(target);
     const handle = mountIconButton(target, name, label, click, "xs");
     const node = target.querySelector("button")!;
+    tooltip(node, label, "action");
     return { handle, node };
   };
   const create = icon(
@@ -325,7 +326,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           "aria-description",
           row.unavailable ? `${counts}. Workflow data unavailable.` : counts,
         );
-        tooltip(name, id);
+        tooltip(name, id, "clipped");
         const change = row.change;
         actions.hidden = !change;
         if (change)

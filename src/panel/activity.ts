@@ -141,7 +141,7 @@ export function mountActivity(
           ? "Track in this chat"
           : "No current session activity";
       button.setAttribute("aria-label", label);
-      tooltip(button, label);
+      tooltip(button, label, "action");
     },
     dispose() {
       handle.dispose();
