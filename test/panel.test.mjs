@@ -1213,6 +1213,9 @@ test("Board and Change action menus use desktop SDK dropdowns and host placement
     const apply = card.getByRole("button", { name: "Apply", exact: true });
     const arrow = card.getByRole("button", { name: "Run Apply in", exact: true });
     const hint = panel.locator(".action-hint:visible");
+    const applyHint = hint.getByText("Prepare an unsent Apply draft in the current chat.", {
+      exact: true,
+    });
     const destinations = card.getByRole("menu", { name: "Run Apply in", exact: true });
     const popup = page.locator("#action-popover");
     const host = page.frameLocator("#action-popover");
@@ -1263,15 +1266,30 @@ test("Board and Change action menus use desktop SDK dropdowns and host placement
       assert.equal(split.gap, 6);
       assert.equal(split.seam, 0);
       assert.deepEqual(split.radii, ["0px", "0px"]);
+      await page.mouse.move(1, 845);
       await focusOnBoard(more);
       await page.keyboard.press("Tab");
-      await apply.and(panel.locator(":focus")).waitFor();
-      await hint
-        .getByText("Prepare an unsent Apply draft in the current chat.", { exact: true })
-        .waitFor({ timeout: 2500 });
+      await apply.and(panel.locator(":focus-visible")).waitFor();
+      await applyHint.waitFor({ timeout: 2500 });
       assert.equal(await apply.getAttribute("title"), null);
+      if (mode === "board") {
+        await apply.hover();
+        await page.mouse.move(1, 845);
+        await applyHint.waitFor({ timeout: 2500 });
+        const moreHint = hint.getByText("Show more actions for this change.", { exact: true });
+        await more.hover();
+        await moreHint.waitFor();
+        await page.mouse.move(1, 845);
+        await applyHint.waitFor({ timeout: 2500 });
+        await page.keyboard.press("Escape");
+        await hint.waitFor({ state: "hidden" });
+        await more.hover();
+        await moreHint.waitFor();
+        await page.mouse.move(1, 845);
+        await hint.waitFor({ state: "hidden" });
+      }
       await page.keyboard.press("Tab");
-      await arrow.and(panel.locator(":focus")).waitFor();
+      await arrow.and(panel.locator(":focus-visible")).waitFor();
       await hint
         .getByText("Choose where to run Apply: new chat or new worktree.", { exact: true })
         .waitFor();
@@ -11825,12 +11843,36 @@ test("status rows retain name focus, passive activity and native layout across a
       });
       await row.getByRole("img", { name: "Running", exact: true }).waitFor();
       await page.evaluate(() => {
+        __holdListing();
         __edit("new");
         __lifecycle("started");
         __lifecycle("completed");
       });
+      await row.getByRole("progressbar", { name: "Last known: 1 of 2 tasks complete" }).waitFor();
+      assert.deepEqual(
+        await open.evaluate((node) => ({
+          focused: document.activeElement === node,
+          disabled: node.disabled,
+          ariaDisabled: node.getAttribute("aria-disabled"),
+        })),
+        { focused: true, disabled: false, ariaDisabled: "true" },
+      );
+      await page.keyboard.press("Enter");
+      // Deliver a click directly as well, so pointer hit-testing cannot hide an activation bug.
+      await open.evaluate((node) => node.click());
+      await page.evaluate(() => __releaseListing());
       await row.getByRole("progressbar", { name: "2 of 2 tasks complete" }).waitFor();
-      assert.equal(await original.evaluate((n) => n.isConnected), true);
+      assert.equal(
+        await original.evaluate((n) => n.isConnected && document.activeElement === n),
+        true,
+      );
+      assert.equal(await open.getAttribute("aria-disabled"), null);
+      assert.deepEqual(
+        await page.evaluate(() =>
+          __requests.filter(({ path }) => path === "/board-request" || path === "open-surface"),
+        ),
+        [],
+      );
       await open.focus();
       await page.evaluate(() => __theme("light"));
       assert.equal(
@@ -13029,7 +13071,8 @@ test(
         viewport: { width: 750, height: 700 },
         hasTouch: true,
       });
-      await page.goto(`${url}?status`);
+      await page.goto(`${url}?status&hold-ready`);
+      await page.waitForFunction(() => typeof window.__releaseReady === "function");
       await page.evaluate(() => {
         const name = "a-very-long-change-name-that-must-truncate-at-phone-width";
         __rename("first-change", name);
@@ -13055,12 +13098,11 @@ test(
             items: [name],
           },
         ]);
+        // Seed the first Status read; the Board opened by the tap uses normal Ready delivery.
+        history.replaceState(null, "", "?status");
+        __releaseReady();
       });
       const section = page.frameLocator("#status");
-      await section
-        .getByRole("button", { name: "Refresh", exact: true })
-        .and(section.locator(":enabled"))
-        .press("Enter");
       const row = section.locator("article");
       await row.getByRole("button", { name: "Apply", exact: true }).waitFor();
       assert.equal(await row.getByRole("progressbar").count(), 0);

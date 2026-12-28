@@ -50,15 +50,20 @@ function mountActionHints() {
     overflowWrap: "anywhere",
   });
   let anchor: HTMLElement | null = null;
+  let keyboardAnchor: HTMLElement | null = null;
+  let hoverAnchor: HTMLElement | null = null;
   const observer = new ResizeObserver(() => paint());
   const gap = 4;
 
   function paint(node?: HTMLElement) {
-    if (!anchor || (node && node !== anchor)) return;
+    if (!anchor) return;
     if (!anchor.isConnected) {
-      dismiss();
+      if (anchor === keyboardAnchor) keyboardAnchor = null;
+      if (anchor === hoverAnchor) hoverAnchor = null;
+      setAnchor(focusedAnchor() ?? (hoverAnchor?.isConnected ? hoverAnchor : null));
       return;
     }
+    if (node && node !== anchor) return;
     const box = anchor.getBoundingClientRect();
     if (
       !box.width ||
@@ -67,7 +72,7 @@ function mountActionHints() {
       box.top >= innerHeight ||
       box.right <= 0 ||
       box.left >= innerWidth ||
-      anchor.matches(':disabled, [aria-expanded="true"]') ||
+      anchor.matches(':disabled, [aria-disabled="true"], [aria-expanded="true"]') ||
       getComputedStyle(anchor).visibility !== "visible" ||
       (anchor.hasAttribute("data-hint-clipped") && anchor.scrollWidth <= anchor.clientWidth)
     ) {
@@ -83,34 +88,57 @@ function mountActionHints() {
     hint.style.left = `${Math.max(gap, Math.min(box.left, innerWidth - width - gap))}px`;
     hint.style.top = `${Math.max(gap, top)}px`;
   }
+  function setAnchor(next: HTMLElement | null) {
+    if (next !== anchor) {
+      observer.disconnect();
+      anchor = next;
+      if (anchor) observer.observe(anchor);
+    }
+    if (anchor) paint();
+    else hint.remove();
+  }
   function dismiss() {
-    anchor = null;
-    observer.disconnect();
-    hint.remove();
+    keyboardAnchor = null;
+    hoverAnchor = null;
+    setAnchor(null);
   }
   function find(target: EventTarget | null) {
     return target instanceof Element ? target.closest<HTMLElement>("[data-action-hint]") : null;
   }
-  function enter(target: EventTarget | null) {
-    const next = find(target);
-    if (!enabled || !next || next === anchor) return;
-    dismiss();
-    anchor = next;
-    observer.observe(next);
-    paint();
+  function focusedAnchor() {
+    return keyboardAnchor === document.activeElement && keyboardAnchor?.matches(":focus-visible")
+      ? keyboardAnchor
+      : null;
   }
   document.addEventListener("pointerover", (event) => {
-    if (event.pointerType !== "touch" && find(event.target) !== find(event.relatedTarget))
-      enter(event.target);
+    const next = find(event.target);
+    if (!enabled || event.pointerType === "touch" || !next || next === find(event.relatedTarget))
+      return;
+    hoverAnchor = next;
+    setAnchor(next);
   });
   document.addEventListener("pointerout", (event) => {
-    if (anchor && find(event.target) === anchor && find(event.relatedTarget) !== anchor) dismiss();
+    if (
+      event.pointerType === "touch" ||
+      !hoverAnchor ||
+      find(event.target) !== hoverAnchor ||
+      find(event.relatedTarget) === hoverAnchor
+    )
+      return;
+    const leaving = hoverAnchor;
+    hoverAnchor = null;
+    if (leaving === anchor) setAnchor(focusedAnchor());
   });
   document.addEventListener("focusin", (event) => {
-    if (find(event.target)?.matches(":focus-visible")) enter(event.target);
+    const next = find(event.target);
+    if (!enabled || !next?.matches(":focus-visible")) return;
+    keyboardAnchor = next;
+    setAnchor(next);
   });
   document.addEventListener("focusout", (event) => {
-    if (anchor && find(event.target) === anchor) dismiss();
+    const leaving = find(event.target);
+    if (leaving === keyboardAnchor) keyboardAnchor = null;
+    if (leaving && leaving === anchor) setAnchor(hoverAnchor?.isConnected ? hoverAnchor : null);
   });
   document.addEventListener("pointerdown", dismiss, true);
   document.addEventListener("click", dismiss, true);

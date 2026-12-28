@@ -311,8 +311,12 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       reconcileLayout: workflow.reconcileLayout,
       update(row: Row) {
         const live = ready && row.live;
+        // Preserve keyboard focus during a same-scope read; openBoard still requires a live row.
+        const retainFocus = !live && !!reading && scope !== null && document.activeElement === name;
         element.dataset.stale = String(!live);
-        open.update({ disabled: !live });
+        open.update({ disabled: !live && !retainFocus });
+        if (retainFocus) name.setAttribute("aria-disabled", "true");
+        else name.removeAttribute("aria-disabled");
         lastKnown.hidden = live || !!reading;
         const captured = scope;
         const session = captured && currentTrackedSession(captured, snapshot);
