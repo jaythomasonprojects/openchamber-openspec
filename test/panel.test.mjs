@@ -13036,7 +13036,10 @@ test(
         ]);
       });
       const section = page.frameLocator("#status");
-      await section.getByRole("button", { name: "Refresh" }).click();
+      await section
+        .getByRole("button", { name: "Refresh", exact: true })
+        .and(section.locator(":enabled"))
+        .press("Enter");
       const row = section.locator("article");
       await row.getByRole("button", { name: "Apply", exact: true }).waitFor();
       assert.equal(await row.getByRole("progressbar").count(), 0);
@@ -13053,7 +13056,7 @@ test(
       const hint = section.locator(".action-hint:visible");
       await name.press("Tab");
       await page.keyboard.press("Shift+Tab");
-      await name.and(section.locator(":focus")).waitFor();
+      await name.and(section.locator(":focus-visible")).waitFor();
       assert.equal(await name.evaluate((n) => n.scrollWidth <= n.clientWidth), true);
       assert.equal(await name.getAttribute("title"), null);
       assert.equal(await hint.count(), 0);
@@ -13064,6 +13067,7 @@ test(
       });
       await page.setViewportSize({ width: 320, height: 700 });
       await page.waitForFunction(() => __nameHintResizes.at(-1) === 320);
+      assert.equal(await name.evaluate((n) => n.matches(":focus-visible")), true);
       assert.equal(await name.evaluate((n) => n.scrollWidth > n.clientWidth), true);
       await hint.getByText(await name.textContent(), { exact: true }).waitFor({ timeout: 2500 });
       assert.ok(
