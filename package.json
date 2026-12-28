@@ -59,8 +59,8 @@
   },
   "dependencies": {
     "@openchamber/sdk": "2.9.0",
-    "cross-spawn": "^7.1.0",
-    "dompurify": "^3.4.16",
+    "cross-spawn": "^7.1.1",
+    "dompurify": "^3.5.0",
     "marked": "^18.0.14",
     "yaml": "^2.8.2"
   },

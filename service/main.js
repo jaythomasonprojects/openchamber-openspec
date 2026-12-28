@@ -7584,6 +7584,10 @@ var require_resolveCommand = __commonJS({
     var path = require("path");
     var which = require_which();
     var getPathKey = require_path_key();
+    function getPathExt(env) {
+      const key = Object.keys(env).find((name) => name.toUpperCase() === "PATHEXT");
+      return key ? env[key] : void 0;
+    }
     function resolveCommandAttempt(parsed, withoutPathExt) {
       const env = parsed.options.env || process.env;
       const cwd = process.cwd();
@@ -7599,7 +7603,7 @@ var require_resolveCommand = __commonJS({
       try {
         resolved = which.sync(parsed.command, {
           path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path.delimiter : void 0
+          pathExt: withoutPathExt ? path.delimiter : getPathExt(env)
         });
       } catch (e) {
       } finally {
@@ -7652,8 +7656,7 @@ var require_escape = __commonJS({
     }
     function escapeCommand(arg) {
       assertNoLineBreaks(arg);
-      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
-      return arg;
+      return `"${escapePercent(arg)}"`;
     }
     function escapeArgument(arg) {
       arg = `${arg}`;
@@ -7745,7 +7748,7 @@ var require_parse = __commonJS({
     var isWin = process.platform === "win32";
     var isExecutableRegExp = /\.(?:com|exe)$/i;
     var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
-    var trailingDotsAndSpacesRegExp = /[. ]+$/;
+    var trailingDotsAndSpacesRegExp = /[.\s]+$/;
     function detectShebang(parsed) {
       parsed.file = resolveCommand(parsed);
       const shebang = parsed.file && readShebang(parsed.file);
@@ -7768,6 +7771,7 @@ var require_parse = __commonJS({
       if (!isWin) {
         return parsed;
       }
+      parsed.command = parsed.command.replace(/"/g, "");
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
