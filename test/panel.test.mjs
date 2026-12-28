@@ -944,8 +944,10 @@ function hostHtml(status = false) {
       }
       if (message.type === "resize") {
         const frame = [...document.querySelectorAll("iframe")].find(frame => frame.contentWindow === source);
-        (frame?.id === "action-popover" ? __menuRequests : __requests).push({ path: "resize", body: message.payload });
-        if (frame?.id === "status" || frame?.id === "action-popover")
+        // A queued resize can still carry the window of a detached popover.
+        if (!frame) return;
+        (frame.id === "action-popover" ? __menuRequests : __requests).push({ path: "resize", body: message.payload });
+        if (frame.id === "status" || frame.id === "action-popover")
           frame.style.height = Math.min(480, Math.max(24, message.payload.height)) + "px";
         reply(); return;
       }
@@ -2131,6 +2133,7 @@ test("list view heading icon groups keep native focus and an inline search integ
       }
       await page.evaluate(() => __fontSize("14px"));
     }
+    await page.waitForFunction(() => __deviceStored()["presentation:changes"] === "compact");
     const operations = await page.evaluate(() => __requests.length);
     await compact.focus();
     await page.setViewportSize({ width: 640, height: 800 });
@@ -2163,17 +2166,34 @@ test("list view heading icon groups keep native focus and an inline search integ
     await page.waitForFunction(() => __panelResizes.at(-1) === "1000x800");
     await popover.getByRole("menu").waitFor({ state: "hidden" });
     assert.equal(await compact.evaluate((node) => node === document.activeElement), true);
-    await page.evaluate(
-      ({ data, id }) =>
-        __serviceEvent("action-menu-selection", {
-          ownerId: data.ownerId,
-          openingId: id,
-          itemId: "0",
-        }),
-      obsolete,
-    );
+    await page.evaluate(({ data, id }) => {
+      const owner = document.querySelector("#panel").contentWindow;
+      owner.addEventListener("message", function received(event) {
+        const message = event.data;
+        if (
+          event.source !== window ||
+          message?.channel !== "openchamber.sdk" ||
+          message.type !== "service-event" ||
+          message.payload?.topic !== "action-menu-selection" ||
+          message.payload?.data?.openingId !== id
+        )
+          return;
+        owner.removeEventListener("message", received);
+        window.__obsoleteSelectionReceived = id;
+      });
+      __serviceEvent("action-menu-selection", {
+        ownerId: data.ownerId,
+        openingId: id,
+        itemId: "0",
+      });
+    }, obsolete);
+    await page.waitForFunction((id) => window.__obsoleteSelectionReceived === id, obsolete.id);
     assert.equal(await panel.locator(".board-shell").getAttribute("data-presentation"), "compact");
-    assert.equal(await page.evaluate(() => __requests.length), operations);
+    const { count, extra } = await page.evaluate(
+      (baseline) => ({ count: __requests.length, extra: __requests.slice(baseline) }),
+      operations,
+    );
+    assert.equal(count, operations, `Unexpected Board requests: ${JSON.stringify(extra)}`);
     if (releaseFeatures.boardFiltering) {
       await filter.click();
       await panel.getByRole("button", { name: "Clear label filter", exact: true }).click();
@@ -5644,6 +5664,7 @@ test("inline label draft survives internal focus, saves once on blur and discard
     assert.equal(await goal.evaluate((node) => node === document.activeElement), true);
     await input.evaluate((node) => node.focus());
     assert.equal(await goal.evaluate((node) => node === document.activeElement), true);
+    await page.waitForFunction(() => __requests.some(({ path }) => path === "/metadata"));
     assert.deepEqual(await writes(), [["second-change", ["saved"]]]);
     await page.evaluate(() => __releaseMetadata());
     await editor.locator("input:enabled").waitFor();
@@ -13057,6 +13078,7 @@ test(
       await name.press("Tab");
       await page.keyboard.press("Shift+Tab");
       await name.and(section.locator(":focus-visible")).waitFor();
+      const focusedName = await name.elementHandle();
       assert.equal(await name.evaluate((n) => n.scrollWidth <= n.clientWidth), true);
       assert.equal(await name.getAttribute("title"), null);
       assert.equal(await hint.count(), 0);
@@ -13065,9 +13087,30 @@ test(
         window.__nameHintResizes = [];
         frame.addEventListener("resize", () => __nameHintResizes.push(frame.innerWidth));
       });
-      await page.setViewportSize({ width: 320, height: 700 });
-      await page.waitForFunction(() => __nameHintResizes.at(-1) === 320);
-      assert.equal(await name.evaluate((n) => n.matches(":focus-visible")), true);
+      // Resize the host's Work Status frame without changing browser viewport emulation.
+      const resizeStatus = async (width) => {
+        await page.locator("#status").evaluate((frame, size) => {
+          frame.style.width = `${size}px`;
+        }, width);
+        await page.waitForFunction((size) => __nameHintResizes.at(-1) === size, width);
+      };
+      await resizeStatus(320);
+      const focus = await name.evaluate(
+        (node, original) => ({
+          retained: node === original,
+          focusVisible: node.matches(":focus-visible"),
+          active:
+            document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName,
+          documentFocused: document.hasFocus(),
+          frameWidth: innerWidth,
+          viewportWidth: parent.innerWidth,
+        }),
+        focusedName,
+      );
+      assert.ok(
+        focus.retained && focus.focusVisible,
+        `Name focus after resize: ${JSON.stringify(focus)}`,
+      );
       assert.equal(await name.evaluate((n) => n.scrollWidth > n.clientWidth), true);
       await hint.getByText(await name.textContent(), { exact: true }).waitFor({ timeout: 2500 });
       assert.ok(
@@ -13078,12 +13121,10 @@ test(
           );
         }),
       );
-      await page.setViewportSize({ width: 750, height: 700 });
-      await page.waitForFunction(() => __nameHintResizes.at(-1) === 750);
+      await resizeStatus(750);
       await hint.waitFor({ state: "hidden" });
       assert.equal(await name.evaluate((n) => n.scrollWidth <= n.clientWidth), true);
-      await page.setViewportSize({ width: 320, height: 700 });
-      await page.waitForFunction(() => __nameHintResizes.at(-1) === 320);
+      await resizeStatus(320);
       await name.tap();
       await page
         .frameLocator("#board")
