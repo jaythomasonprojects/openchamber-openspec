@@ -1,8 +1,0 @@
-schema: spec-driven
-created: 2026-11-27
-goal:
-  Review and enable project config/spec authoring workflows after explicit acceptance, retaining the
-  implemented baseline and read-only Project documents.
-affected_areas:
-  - feature
-  - 2.0.0
