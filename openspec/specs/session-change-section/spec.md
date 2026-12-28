@@ -129,8 +129,8 @@ not reintroduce archived, deleted or unrelated changes.
 ### Requirement: Show borderless tracked-change rows
 
 Each tracked change SHALL use a borderless row with a passive activity icon, clickable name and
-inline workflow controls, with More before the labelled primary and no separate destination arrow. A
-slim native-themed bar underneath SHALL show meaningful progress using the main board's task or
+inline workflow controls, with the labelled primary before More and no separate destination arrow.
+A slim native-themed bar underneath SHALL show meaningful progress using the main board's task or
 planning-artefact metric. Exact progress and activity SHALL remain accessible and available in
 enabled tooltips, without visible counts.
 
@@ -175,20 +175,33 @@ enabled tooltips, without visible counts.
 - **WHEN** a name cannot fit alongside the native actions
 - **THEN** it truncates accessibly before any action target is reduced
 
+#### Scenario: Each primary workflow precedes More
+
+- **WHEN** a tracked row has both a primary action and More, with Apply or another workflow primary
+- **THEN** the primary precedes More visually, in the DOM and by Tab order
+- **AND** the gap is 6 px and both coarse-pointer targets are at least 44 × 44 px
+- **AND** Board and Change keep their existing action order
+
 #### Scenario: Actions fit within the section
 
 - **WHEN** the native workflow controls fit in the Work Status action strip
-- **THEN** the full controls and the final primary button's native edge treatment are visible
-  without horizontal scrolling or clipping at the strip or iframe edge
+- **THEN** both controls and the primary button's native edge treatment are visible without
+  horizontal scrolling or clipping at the strip or iframe edge
 
 #### Scenario: Keyboard reveals a scrolled action
 
 - **WHEN** the native controls cannot fit together, but each target can fit within the strip
 - **THEN** native horizontal panning can fully reveal each action individually
-- **AND** Tab and Shift+Tab reveal the full focused action, including the final primary button's
-  trailing clearance; resizing preserves reveal of an applicable focused action
+- **AND** Tab and Shift+Tab reveal the full focused action with its native edge treatment; resizing
+  preserves reveal of an applicable focused action
 - **AND** revealing an action scrolls only the local strip, without reducing targets, moving focus
   away from the target or dispatching an action
+
+#### Scenario: Touch operates the actions in a narrow row
+
+- **WHEN** a long title truncates in a narrow coarse-pointer row
+- **THEN** a tap on the primary prepares the current-chat draft and a tap on More opens its menu
+- **AND** panning the strip alone does not activate either control
 
 #### Scenario: Refresh retains stale counts
 
@@ -269,10 +282,10 @@ workflow readiness.
 ### Requirement: Refresh on context and finished turns
 
 Reads SHALL occur on mount, current-chat/context replacement, explicit Refresh, current-chat
-completed turns and changes to matching link membership or resolved pending coverage. Initial
-signals SHALL coalesce, reads SHALL not overlap and at most one refresh SHALL queue. Activity-only
-updates, other chats' completions, polling and visibility changes SHALL NOT trigger change-data
-reads.
+completed turns and changes to matching link membership or resolved pending coverage. New exact
+current-chat links absent from the cached listing SHALL trigger a read. Initial signals SHALL
+coalesce, reads SHALL not overlap and at most one refresh SHALL queue. Activity-only updates, other
+chats' completions, polling and visibility changes SHALL NOT trigger change-data reads.
 
 #### Scenario: Other session finishes
 
@@ -290,6 +303,21 @@ reads.
 - **WHEN** the current chat gains or loses a matching change link
 - **THEN** the section reconciles membership and required data in that same scoped context
 - **AND** a removed link cannot survive through a restored display cache
+
+#### Scenario: Track a change created after Work Status mounted
+
+- **WHEN** the current chat gains an exact link absent from the previous covered snapshot and from
+  the section's cached listing
+- **THEN** the section queues one normal read without a manual Refresh or a Board reload
+- **AND** the change only appears if the fresh active listing includes it, with summaries read only
+  for qualifying linked changes
+
+#### Scenario: An absent link does not cause repeated reads
+
+- **WHEN** a newly linked change is absent from the refreshed active listing and subsequent
+  snapshots repeat the link, duplicate references or change only activity
+- **THEN** that link does not produce a row or trigger another change-data read
+- **AND** links from other chats or mismatched scopes do not trigger a read
 
 #### Scenario: Completion during a read
 
@@ -517,3 +545,16 @@ layout SHALL NOT change main-panel menus or the custom Labels filter.
 - **WHEN** the host does not advertise popover support or rejects opening
 - **THEN** unavailable menu behaviour is reported honestly, without a false successful opening
 - **AND** no silently clipped iframe dropdown or unapproved host upgrade substitutes for support
+
+### Requirement: Empty tracking text aligns with neighbouring status body text
+
+The `Nothing tracked` text SHALL use the same left inset as the body text of adjacent native Work
+Status sections. The alignment SHALL apply to the empty message without shifting tracked rows or
+footer controls.
+
+#### Scenario: Compare the empty state in Work Status
+
+- **WHEN** the section shows `Nothing tracked` next to native status sections at desktop and narrow
+  touch widths
+- **THEN** the message and neighbouring body text start at the same left edge
+- **AND** the message remains readable and the footer stays in its existing position
