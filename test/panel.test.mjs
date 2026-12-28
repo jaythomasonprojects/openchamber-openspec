@@ -12225,6 +12225,11 @@ test("status reads only selected workflow data and keeps failed summaries and pr
     const status = page.frameLocator("#status");
     await status.getByText("Nothing tracked", { exact: true }).waitFor();
     await page.evaluate(() => {
+      const frame = document.querySelector("#status").contentWindow;
+      window.__selectedStatusHeight = frame.innerHeight;
+      frame.addEventListener("resize", () => {
+        window.__selectedStatusHeight = frame.innerHeight;
+      });
       __skills(["openspec-apply-change"]);
       __profile({ name: "custom", workflows: ["apply"] });
       __sessions([
@@ -12249,6 +12254,13 @@ test("status reads only selected workflow data and keeps failed summaries and pr
     const name = row.getByRole("button", { name: "first-change", exact: true });
     const apply = row.getByRole("button", { name: "Apply", exact: true });
     await apply.locator(":scope:enabled").waitFor();
+    // An owner resize closes the menu even after the host has fitted the frame.
+    await page.waitForFunction(() => {
+      const frame = document.querySelector("#status");
+      const root = frame.contentDocument.querySelector("#root");
+      const height = Math.ceil(root.getBoundingClientRect().height);
+      return frame.clientHeight === height && window.__selectedStatusHeight === height;
+    });
     await row.getByRole("button", { name: "More", exact: true }).click();
     const child = page.frameLocator("#action-popover");
     await child.getByRole("menuitem", { name: "Untrack in this chat", exact: true }).waitFor();
