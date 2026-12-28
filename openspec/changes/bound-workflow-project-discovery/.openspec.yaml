@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-28
+goal: Restore project discovery from worktrees in large workspaces
+  ([#21](https://github.com/jaythomasonprojects/openchamber-openspec/issues/21)).
+affected_areas: [bug, 1.6.0]

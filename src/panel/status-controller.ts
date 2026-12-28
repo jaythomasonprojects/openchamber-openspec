@@ -14,7 +14,7 @@ import {
   changeTracking,
   contextKey,
   currentTrackedSession,
-  trackedChanges,
+  trackedChangeIds,
   trackingItem,
 } from "./tracked-change.js";
 import { createStatusCache, type DisplayRow } from "./status-cache.js";
@@ -38,6 +38,17 @@ import {
 
 type Row = DisplayRow & { live: boolean; change?: DerivedChange; unavailable?: boolean };
 
+function listedTrackedChanges(active: Set<string>, links: Set<string>) {
+  return [...active].filter((id) => links.has(id));
+}
+
+function lostScope(failure: unknown) {
+  return (
+    failure instanceof ServiceRequestError &&
+    ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code)
+  );
+}
+
 export function mountStatusController(host: HostClient, root: HTMLElement) {
   const client = createClient(host);
   const notify = createNotifier(host);
@@ -57,12 +68,14 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   let skills: Skills | null = null;
   let epoch = 0;
   let disposed = false;
-  let reading = false;
+  let reading: { settled: Promise<void>; finish: () => void } | undefined;
+  let scopeConfirmed = false;
   let queued = false;
   let scheduled: ReturnType<typeof setTimeout> | undefined;
   let turnStarted = false;
   let ready = false;
   let waitingCoverage = false;
+  let coveredLinks: Set<string> | null = null;
   let error = "";
   let selected: string[] = [];
   let rows: Row[] = [];
@@ -177,13 +190,14 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     if (!captured) return;
     const generation = epoch;
     const [workflow, destination] = intent.split(":") as [Workflow, Destination];
-    const currentAction = () =>
+    const currentAction = (dispatched = false) =>
       current(captured, generation) &&
-      !!activeRow(change.id) &&
-      rows.some((row) => row.id === change.id && row.change?.stage === change.stage) &&
-      !!skills &&
-      stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) &&
-      workflowDestinations(workflow).includes(destination);
+      (dispatched ||
+        (!!activeRow(change.id) &&
+          rows.some((row) => row.id === change.id && row.change?.stage === change.stage) &&
+          !!skills &&
+          stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) &&
+          workflowDestinations(workflow).includes(destination)));
     const key = JSON.stringify([generation, change.id]);
     if (pending.has(key) || !currentAction()) return;
     pending.add(key);
@@ -224,6 +238,10 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           text: actionPrompt(change, workflow),
         },
         currentAction,
+        {
+          wait: () => (current(captured, generation) ? reading?.settled : undefined),
+          canNavigate: () => current(captured, generation) && scopeConfirmed,
+        },
       );
     } finally {
       pending.delete(key);
@@ -295,7 +313,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         const live = ready && row.live;
         element.dataset.stale = String(!live);
         open.update({ disabled: !live });
-        lastKnown.hidden = live || reading;
+        lastKnown.hidden = live || !!reading;
         const captured = scope;
         const session = captured && currentTrackedSession(captured, snapshot);
         const state = session
@@ -361,7 +379,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     }
     create.handle.update({ disabled: !scope || !ready });
     board.handle.update({ disabled: !directory });
-    refresh.handle.update({ disabled: !directory, loading: reading });
+    refresh.handle.update({ disabled: !directory, loading: !!reading });
     for (const [id, item] of mounted)
       if (!rows.some((row) => row.id === id)) {
         if (item.element.contains(document.activeElement)) board.node.focus();
@@ -396,7 +414,12 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     const generation = epoch;
     const capturedDirectory = directory;
     const valid = () => !disposed && epoch === generation;
-    reading = true;
+    let finish!: () => void;
+    const settled = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    reading = { settled, finish };
+    scopeConfirmed = false;
     error = "";
     ready = false;
     rows = rows.map((row) => ({ ...row, live: false }));
@@ -416,9 +439,11 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       ) {
         empty.hidden = true;
         scope = null;
+        finish();
         rows = [];
         selected = [];
         waitingCoverage = false;
+        coveredLinks = null;
       }
       rows = rows.filter((row) => active.has(row.id));
       selected = selected.filter((id) => active.has(id));
@@ -434,20 +459,24 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           snapshot = value;
           snapshotVersion++;
           if (scope) {
-            const names = trackedChanges(
-              scope,
-              snapshot,
-              new Set((listing?.changes ?? []).map((item) => item.id)),
-            );
-            if (names === null) {
+            const links = trackedChangeIds(scope, snapshot);
+            if (links === null) {
               waitingCoverage = true;
               ready = false;
               rows = rows.map((row) => ({ ...row, live: false }));
               reportMetadata();
-            } else if (waitingCoverage || names.join("\0") !== selected.join("\0")) {
-              waitingCoverage = false;
-              rows = rows.filter((row) => names.includes(row.id));
-              queueRead();
+            } else {
+              const active = new Set((listing?.changes ?? []).map((item) => item.id));
+              const names = listedTrackedChanges(active, links);
+              const previous = coveredLinks;
+              const addedMissingLink =
+                previous !== null && [...links].some((id) => !active.has(id) && !previous.has(id));
+              coveredLinks = links;
+              if (waitingCoverage || addedMissingLink || names.join("\0") !== selected.join("\0")) {
+                waitingCoverage = false;
+                rows = rows.filter((row) => names.includes(row.id));
+                queueRead();
+              }
             }
           }
           render();
@@ -475,20 +504,30 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         scope = identity;
         rows = [];
         selected = [];
+        coveredLinks = null;
       }
       const captured = scope;
-      const names = trackedChanges(captured, snapshot, active);
-      waitingCoverage = names === null;
-      if (names === null) {
+      scopeConfirmed = true;
+      const links = trackedChangeIds(captured, snapshot);
+      waitingCoverage = links === null;
+      if (links === null) {
         reportMetadata();
         return;
       }
+      // The first covered snapshot can include a link created after the listing was read.
+      if (coveredLinks === null && [...links].some((id) => !active.has(id))) queueRead();
+      coveredLinks = links;
+      const names = listedTrackedChanges(active, links);
       selected = names;
       rows = rows.filter((row) => selected.includes(row.id));
       const restored = await cache.restore(captured, device);
       if (!current(captured, generation)) return;
-      const matches = () =>
-        trackedChanges(captured, snapshot, active)?.join("\0") === names.join("\0");
+      const matches = () => {
+        const latest = trackedChangeIds(captured, snapshot);
+        return (
+          latest !== null && listedTrackedChanges(active, latest).join("\0") === names.join("\0")
+        );
+      };
       if (!matches()) {
         queued = true;
         return;
@@ -500,20 +539,18 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
           client.skills(captured),
         ]);
         if (!current(captured, generation)) return;
+        if (summaries.status === "rejected" && lostScope(summaries.reason)) throw summaries.reason;
+        if (profile.status === "rejected" && lostScope(profile.reason)) throw profile.reason;
         if (!matches()) {
           queued = true;
           return;
         }
         if (summaries.status === "rejected") {
-          const failure: unknown = summaries.reason;
-          const scopeLost =
-            failure instanceof ServiceRequestError &&
-            ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
-          if (!rows.length && restored && !scopeLost)
+          if (!rows.length && restored)
             rows = restored
               .filter((row) => names.includes(row.id))
               .map((row) => ({ ...row, live: false, unavailable: true }));
-          throw failure;
+          throw summaries.reason;
         }
         skills = profile.status === "fulfilled" ? profile.value : null;
         if (!skills)
@@ -545,16 +582,17 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
       );
     } catch (caught) {
       if (valid()) {
+        if (lostScope(caught)) scope = null;
         if (
           caught instanceof ServiceRequestError &&
           caught.code === "NO_OPENSPEC_ROOT" &&
           caught.openspec === "absent"
         ) {
-          scope = null;
           listing = null;
           rows = [];
           selected = [];
           waitingCoverage = false;
+          coveredLinks = null;
           ready = true;
         } else {
           error = caught instanceof Error ? caught.message : "Could not read OpenSpec progress.";
@@ -564,7 +602,8 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
         }
       }
     } finally {
-      reading = false;
+      reading = undefined;
+      finish();
       if (valid()) render();
       if (queued) {
         queued = false;
@@ -575,6 +614,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   function context(nextDirectory: string | null, nextSession: string | null) {
     if (directory === nextDirectory && sessionId === nextSession) return;
     epoch++;
+    reading?.finish();
     directory = nextDirectory;
     sessionId = nextSession;
     scope = null;
@@ -588,6 +628,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
     selected = [];
     ready = false;
     waitingCoverage = false;
+    coveredLinks = null;
     error = "";
     turnStarted = false;
     empty.hidden = true;
@@ -618,6 +659,7 @@ export function mountStatusController(host: HostClient, root: HTMLElement) {
   return () => {
     disposed = true;
     epoch++;
+    reading?.finish();
     clearTimeout(scheduled);
     offReady();
     offDirectory();

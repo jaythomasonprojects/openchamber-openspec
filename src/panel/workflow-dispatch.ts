@@ -45,6 +45,10 @@ export async function startWorkflow(
     destination: Destination;
   },
   current: (dispatched?: boolean) => boolean,
+  completion?: {
+    wait: () => Promise<void> | undefined;
+    canNavigate: () => boolean;
+  },
 ) {
   const { workflow, change, name, item, text, destination } = launch;
   let dispatched = false;
@@ -83,6 +87,7 @@ export async function startWorkflow(
         result.worktree.name !== name ||
         result.worktree.directory !== result.directory)
     ) {
+      if (completion) await completion.wait();
       if (current(true))
         await notify(
           "error",
@@ -137,6 +142,7 @@ export async function startWorkflow(
         linkIssue = ` Could not finish tracking in the new worktree. ${caught instanceof Error ? caught.message : "Inspect its session links."}`;
       }
     }
+    if (completion) await completion.wait();
     if (!current(true)) return;
     if (!result.sessionId || result.sent !== "sent") {
       await notify(
@@ -147,14 +153,22 @@ export async function startWorkflow(
       );
       return;
     }
-    // The host already confirms successful change launches.
-    if (linkIssue || !change)
+    const navigationIssue =
+      completion && !completion.canNavigate()
+        ? " Work Status could not check the change listing, so the session was not opened. Open it from the session list."
+        : "";
+    // The host already confirms ordinary successful change launches.
+    if (linkIssue || navigationIssue || !change) {
       await notify(
-        linkIssue ? "info" : "success",
-        `${workflow} submitted in session ${result.sessionId}.${linkIssue}`,
+        linkIssue || navigationIssue ? "info" : "success",
+        `${workflow} submitted in session ${result.sessionId}.${linkIssue}${navigationIssue}`,
       );
-    if (current()) await host.openSession(result.sessionId);
+      if (navigationIssue) return;
+      if (completion) await completion.wait();
+    }
+    if (completion ? completion.canNavigate() : current()) await host.openSession(result.sessionId);
   } catch (caught) {
+    if (dispatched && completion) await completion.wait();
     if (!current(dispatched)) return;
     const refused =
       !knownSession &&

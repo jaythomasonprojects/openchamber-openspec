@@ -4743,26 +4743,33 @@ ${GUEST_UI_LOOK_CSS}`;
         "Host workspace inspection failed. Inspect worktrees and sessions before trying again."
       );
     let off;
-    let settled = false;
+    let finished = false;
     let timer;
     try {
       return await new Promise((resolve, reject) => {
+        let snapshot;
+        const complete = () => {
+          if (snapshot && off) resolve(snapshot);
+        };
         timer = setTimeout(() => {
-          settled = true;
           reject(new Error("Host workspace inspection timed out. No creation was requested."));
         }, 2e4);
         void subscribe((value) => {
-          if (value.state === "loading") return;
-          settled = true;
-          if (value.state === "ready") resolve(value);
-          else reject(new Error("Host workspace inspection failed."));
+          if (finished || snapshot || value.state === "loading") return;
+          if (value.state === "ready") {
+            snapshot = value;
+            complete();
+          } else reject(new Error("Host workspace inspection failed."));
         }).then((unsubscribe) => {
-          off = unsubscribe;
-          if (settled) off();
+          if (finished) unsubscribe();
+          else {
+            off = unsubscribe;
+            complete();
+          }
         }, reject);
       });
     } finally {
-      settled = true;
+      finished = true;
       clearTimeout(timer);
       off?.();
     }
@@ -4774,18 +4781,13 @@ ${GUEST_UI_LOOK_CSS}`;
     );
     const owners = projects.projects.filter((project) => project.directory === directory);
     if (!owners.length) {
-      const mappings = await Promise.all(
-        projects.projects.map(async (project) => ({
-          project,
-          trees: await ready(
-            () => host2.listWorktrees(project.id),
-            (listener) => host2.onWorktrees(project.id, listener)
-          )
-        }))
-      );
-      owners.push(
-        ...mappings.filter(({ trees }) => trees.worktrees.some((tree) => tree.directory === directory)).map(({ project }) => project)
-      );
+      for (const project of projects.projects) {
+        const trees = await ready(
+          () => host2.listWorktrees(project.id),
+          (listener) => host2.onWorktrees(project.id, listener)
+        );
+        if (trees.worktrees.some((tree) => tree.directory === directory)) owners.push(project);
+      }
     }
     if (owners.length !== 1)
       throw new Error(
@@ -11816,7 +11818,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     void notify("success", "Workflow prompt prepared in the open composer.");
     return true;
   }
-  async function startWorkflow(host2, client, notify, scope, launch, current) {
+  async function startWorkflow(host2, client, notify, scope, launch, current, completion) {
     const { workflow, change, name, item, text: text2, destination } = launch;
     let dispatched = false;
     let knownSession = null;
@@ -11838,6 +11840,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       knownSession = result.sessionId;
       const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
       if (destination === "worktree" && result.sessionId && (!result.directory || !result.worktree || result.worktree.name !== name || result.worktree.directory !== result.directory)) {
+        if (completion) await completion.wait();
         if (current(true))
           await notify(
             "error",
@@ -11886,6 +11889,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           linkIssue = ` Could not finish tracking in the new worktree. ${caught instanceof Error ? caught.message : "Inspect its session links."}`;
         }
       }
+      if (completion) await completion.wait();
       if (!current(true)) return;
       if (!result.sessionId || result.sent !== "sent") {
         await notify(
@@ -11894,13 +11898,18 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
         return;
       }
-      if (linkIssue || !change)
+      const navigationIssue = completion && !completion.canNavigate() ? " Work Status could not check the change listing, so the session was not opened. Open it from the session list." : "";
+      if (linkIssue || navigationIssue || !change) {
         await notify(
-          linkIssue ? "info" : "success",
-          `${workflow} submitted in session ${result.sessionId}.${linkIssue}`
+          linkIssue || navigationIssue ? "info" : "success",
+          `${workflow} submitted in session ${result.sessionId}.${linkIssue}${navigationIssue}`
         );
-      if (current()) await host2.openSession(result.sessionId);
+        if (navigationIssue) return;
+        if (completion) await completion.wait();
+      }
+      if (completion ? completion.canNavigate() : current()) await host2.openSession(result.sessionId);
     } catch (caught) {
+      if (dispatched && completion) await completion.wait();
       if (!current(dispatched)) return;
       const refused = !knownSession && caught instanceof HostRequestError && ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY"].includes(caught.code);
       await notify(
@@ -12007,6 +12016,34 @@ Check archival prerequisites, including verification and spec synchronisation; d
       sessionId = next;
       sessionGeneration++;
     }
+    function clearPlanningData() {
+      changes = [];
+      staleIds = /* @__PURE__ */ new Set();
+      unavailableIds = /* @__PURE__ */ new Set();
+      failures = [];
+      listedCount = completedTasks = totalTasks = pendingSummaries = 0;
+      settled = false;
+      selectedChange = null;
+      selectedArchived = false;
+      archivedUnavailable = /* @__PURE__ */ new Set();
+      archivedDetailError = null;
+      archived = [];
+      archiveError = null;
+      archiveRead++;
+      skills = null;
+      skillsRead++;
+      skillsError = null;
+      planningRoot = "";
+      projectOpen = false;
+      projectSelection++;
+      selectedArtifact = "";
+      activeView = "document";
+      taskState = null;
+      files = /* @__PURE__ */ new Map();
+      selection2++;
+      detailOpening++;
+      readGeneration++;
+    }
     function invalidate() {
       refreshedAt.clear();
       boardRefreshedAt = null;
@@ -12022,33 +12059,10 @@ Check archival prerequisites, including verification and spec synchronisation; d
       activity.setScope(null);
       collapse.reset();
       resources.setContext(null);
-      changes = [];
-      staleIds = /* @__PURE__ */ new Set();
-      unavailableIds = /* @__PURE__ */ new Set();
-      failures = [];
-      listedCount = completedTasks = totalTasks = pendingSummaries = 0;
-      loading = settled = false;
-      selectedChange = null;
-      selectedArchived = false;
-      archivedUnavailable = /* @__PURE__ */ new Set();
-      archivedDetailError = null;
-      archived = [];
-      archiveError = null;
-      archiveRead++;
-      skills = null;
-      skillsRead++;
-      skillsError = null;
-      planningRoot = "";
-      projectOpen = false;
-      projectSelection++;
+      clearPlanningData();
+      loading = false;
       canSetup = false;
       setupError = null;
-      selectedArtifact = "";
-      taskState = null;
-      files = /* @__PURE__ */ new Map();
-      selection2++;
-      detailOpening++;
-      readGeneration++;
       search = "";
       labelFilter = { condition: "contains", selected: [] };
       errorMessage = null;
@@ -12103,11 +12117,9 @@ Check archival prerequisites, including verification and spec synchronisation; d
             boardRefreshedAt = null;
           }
           const planningReplaced = !!scope && scope.planning !== listing.planning;
-          const closedProject = projectOpen && planningReplaced;
-          if (planningReplaced) {
-            projectOpen = false;
-            projectSelection++;
-          }
+          const closedProject = planningReplaced && projectOpen;
+          const closedDetail = planningReplaced && !!selectedChange;
+          if (planningReplaced) clearPlanningData();
           scope = scope?.root === listing.root && scope.planning === listing.planning ? scope : { directory: currentDirectory, root: listing.root, planning: listing.planning };
           const current = scope;
           planningRoot = listing.planningRoot;
@@ -12115,6 +12127,17 @@ Check archival prerequisites, including verification and spec synchronisation; d
           setupError = null;
           resources.setContext(current);
           activity.setScope(current);
+          if (planningReplaced) {
+            render();
+            if (closedProject || closedDetail) {
+              boardView.scrollTop = boardScroll;
+              queueMicrotask(() => {
+                if (closedProject)
+                  appRoot.querySelector(".heading h1 button")?.focus();
+                else focusBoard();
+              });
+            }
+          }
           if (contextChanged) {
             let projectId = current.directory;
             try {
@@ -12147,12 +12170,6 @@ Check archival prerequisites, including verification and spec synchronisation; d
           pendingSummaries = listedCount;
           settled = true;
           render();
-          if (closedProject) {
-            boardView.scrollTop = boardScroll;
-            queueMicrotask(
-              () => appRoot.querySelector(".heading h1 button")?.focus()
-            );
-          }
           const summaries = await client.summaries(current, listing.changes);
           if (epoch !== startingEpoch || scope !== current || operation !== boardOperation) return;
           for (const entry of summaries) {

@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-28
+goal: Refresh Work Status when the current chat gains an exact link to a change
+  absent from its cached listing.
+affected_areas: [bug, 1.6.0]

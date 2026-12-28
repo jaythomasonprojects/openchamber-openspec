@@ -11,27 +11,35 @@ async function ready<T extends { state: "loading" | "ready" | "error" }>(
       "Host workspace inspection failed. Inspect worktrees and sessions before trying again.",
     );
   let off: (() => void) | undefined;
-  let settled = false;
-  let timer: ReturnType<typeof setTimeout>;
+  let finished = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await new Promise<T>((resolve, reject) => {
+      let snapshot: T | undefined;
+      const complete = () => {
+        // The SDK can deliver a snapshot before returning the unsubscribe function.
+        if (snapshot && off) resolve(snapshot);
+      };
       timer = setTimeout(() => {
-        settled = true;
         reject(new Error("Host workspace inspection timed out. No creation was requested."));
       }, 20_000);
       void subscribe((value) => {
-        if (value.state === "loading") return;
-        settled = true;
-        if (value.state === "ready") resolve(value);
-        else reject(new Error("Host workspace inspection failed."));
+        if (finished || snapshot || value.state === "loading") return;
+        if (value.state === "ready") {
+          snapshot = value;
+          complete();
+        } else reject(new Error("Host workspace inspection failed."));
       }).then((unsubscribe) => {
-        off = unsubscribe;
-        if (settled) off();
+        if (finished) unsubscribe();
+        else {
+          off = unsubscribe;
+          complete();
+        }
       }, reject);
     });
   } finally {
-    settled = true;
-    clearTimeout(timer!);
+    finished = true;
+    clearTimeout(timer);
     off?.();
   }
 }
@@ -43,20 +51,14 @@ export async function inspectChatDestination(host: HostClient, directory: string
   );
   const owners = projects.projects.filter((project) => project.directory === directory);
   if (!owners.length) {
-    const mappings = await Promise.all(
-      projects.projects.map(async (project) => ({
-        project,
-        trees: await ready(
-          () => host.listWorktrees(project.id),
-          (listener) => host.onWorktrees(project.id, listener),
-        ),
-      })),
-    );
-    owners.push(
-      ...mappings
-        .filter(({ trees }) => trees.worktrees.some((tree) => tree.directory === directory))
-        .map(({ project }) => project),
-    );
+    // A loading worktree list needs a temporary subscription, and the host limits those per frame.
+    for (const project of projects.projects) {
+      const trees = await ready(
+        () => host.listWorktrees(project.id),
+        (listener) => host.onWorktrees(project.id, listener),
+      );
+      if (trees.worktrees.some((tree) => tree.directory === directory)) owners.push(project);
+    }
   }
   if (owners.length !== 1)
     throw new Error(

@@ -68,6 +68,27 @@ function hostHtml(status = false) {
     window.__holdProjectReads = () => { holdProjectReads = true; };
     window.__releaseProjectReads = () => { holdProjectReads = false; pendingProjectReads.splice(0).forEach(finish=>finish()); };
     let worktrees = [];
+    let worktreeSnapshots = {};
+    let worktreesReady = false;
+    window.__snapshotBeforeWorktreeAck = location.search.includes("snapshot-before-worktree-ack");
+    const pendingWorktreeAcks = [];
+    window.__releaseWorktreeAcks = (reject = false) => pendingWorktreeAcks.splice(0).forEach(ack => ack(reject));
+    window.__worktreeSnapshots = value => { worktreeSnapshots = value; worktreesReady = false; };
+    window.__releaseWorktreeSnapshots = () => {
+      worktreesReady = true;
+      for (const [subscriptionId, { source, query }] of subscriptions) {
+        if (query.kind === "worktrees" && worktreeSnapshots[query.projectId]?.state === "loading")
+          publishWorktrees(source, subscriptionId, query.projectId);
+      }
+    };
+    function worktreeSnapshot(projectId) {
+      return { kind: "worktrees", projectId, state: "ready", worktrees, ...worktreeSnapshots[projectId] };
+    }
+    function publishWorktrees(source, subscriptionId, projectId) {
+      source.postMessage({ channel: "openchamber.sdk", v: 1, type: "workspace",
+        payload: { subscriptionId, snapshot: { ...worktreeSnapshot(projectId), state: "ready" } },
+      }, "*");
+    }
     let sessions = JSON.parse(localStorage.getItem("fixture-sessions") || "[]");
     const workflowLinks = location.search.includes("workflow-links");
     if (workflowLinks) sessions = [{
@@ -205,10 +226,12 @@ function hostHtml(status = false) {
         }),
       })) : value;
       localStorage.setItem("fixture-sessions", JSON.stringify(sessions));
-      for (const [subscriptionId, source] of subscriptions) source.postMessage({
-        channel: "openchamber.sdk", v: 1, type: "workspace",
-        payload: { subscriptionId, snapshot: { kind: "sessions", state: "ready", projectId: "origin-project", coverage: [{directory: ready.directory, state: coverageState}], sessions } },
-      }, "*");
+      for (const [subscriptionId, { source, query }] of subscriptions) {
+        if (query.kind === "sessions") source.postMessage({
+          channel: "openchamber.sdk", v: 1, type: "workspace",
+          payload: { subscriptionId, snapshot: { kind: "sessions", state: "ready", projectId: "origin-project", coverage: [{directory: ready.directory, state: coverageState}], sessions } },
+        }, "*");
+      }
     };
     const trackingId = (data, providerId = "openspec-board") => {
       let hash = 0xcbf29ce484222325n;
@@ -285,6 +308,7 @@ function hostHtml(status = false) {
         ? "panel" : ready.surface };
     }
     window.__subscriptionIds = () => [...subscriptions.keys()];
+    window.__workspaceSubscriptions = [];
     window.__disposedUnsubscribes = 0;
     const statusMode = ${status};
     let hasSpecsDelta = true;
@@ -351,7 +375,8 @@ function hostHtml(status = false) {
     let tasks = [{ id: "1", description: "1.1 CLI description", done: true },
       { id: "2", description: "Second description", done: false }];
     let holdFiles = false;
-    let holdListing = false;
+    let holdListing = location.search.includes("hold-initial-listing");
+    let heldListingDirectory;
     let holdSummaries = location.search.includes("hold-summary");
     const pendingSummaries = [];
     let failSummary = location.search.includes("fail-summary");
@@ -406,6 +431,7 @@ function hostHtml(status = false) {
     const pendingCompose = [];
     const pending = [];
     window.__requests = [];
+    window.__surfaceReads = [];
     window.__completed = [];
     window.__edit = (text) => { proposal = text; tasks[1].done = true; changes[0].completedTasks = 2; };
     window.__unedit = () => { tasks[1].done = false; changes[0].completedTasks = 1; };
@@ -455,7 +481,7 @@ function hostHtml(status = false) {
     window.__releaseCompose = () => { holdCompose = false; pendingCompose.splice(0).forEach((finish) => finish()); };
     window.__failCompose = () => { failCompose = true; };
     window.__failOpenUrl = () => { failOpenUrl = true; };
-    window.__holdListing = () => { holdListing = true; };
+    window.__holdListing = (target) => { holdListing = true; heldListingDirectory = target; };
     window.__releaseListing = () => { holdListing = false; pending.shift()?.(); };
     window.__releaseSummaries = () => { holdSummaries = false; pendingSummaries.splice(0).forEach((finish) => finish()); };
     window.__releaseOneSummary = (index) => { pendingSummaries.splice(index, 1)[0]?.(); };
@@ -465,7 +491,10 @@ function hostHtml(status = false) {
     window.__directory = (next) => { ready.directory = next; for (const guest of guests) guest.postMessage({ channel: "openchamber.sdk", v: 1,
       type: "directory", payload: { directory: next } }, "*"); };
     window.__root = (next) => { currentRoot = next; };
-    window.__planning = next => { currentPlanning = next; };
+    window.__planning = (next, areas = {}) => {
+      currentPlanning = next;
+      for (const [id, value] of Object.entries(areas)) __areas(id, value);
+    };
     window.__item = item => { ready.item = item; for (const guest of guests) guest.postMessage({channel:"openchamber.sdk",v:1,type:"item",payload:{item}}, "*"); };
     window.__retainedItem = item => { ready.item = item; };
     const ready = { directory, theme, locale: "en-AU", session: { id: "fixture-session" },
@@ -492,7 +521,7 @@ function hostHtml(status = false) {
           // A retired popover can lose its sender before a queued message reaches the host.
           if (["popover-anchor", "popover-close"].includes(message.type) && retiredPopovers.has(message.payload.id)) return;
           if (["hello", "resize"].includes(message.type) && retiredPopovers.size) return;
-          const owner = message.type === "workspace-unsubscribe" && subscriptions.get(message.payload.subscriptionId);
+           const owner = message.type === "workspace-unsubscribe" && subscriptions.get(message.payload.subscriptionId)?.source;
           if (owner && disposedGuests.has(owner)) {
             subscriptions.delete(message.payload.subscriptionId);
             window.__disposedUnsubscribes++;
@@ -533,6 +562,10 @@ function hostHtml(status = false) {
         const path = message.payload.path;
         const body = JSON.parse(message.payload.body);
         (path === "/action-menu/select" ? __menuRequests : __requests).push({ path, body });
+        if (statusMode && ["/changes", "/summaries", "/project/skills"].includes(path)) {
+          const frame = [...document.querySelectorAll("iframe")].find(frame => frame.contentWindow === source);
+          __surfaceReads.push({ frame: frame?.id, path, body });
+        }
         const send = (value, status = 200) => reply({ status, body: JSON.stringify(value && typeof value === "object" ? { planning: currentPlanning, planningRoot: currentRoot, ...value } : value) });
         if (path === "/action-menu/select") {
           const finish = () => {
@@ -680,19 +713,25 @@ function hostHtml(status = false) {
           if (holdSettingsReads) pendingSettingsReads.push(finish); else finish(); return;
         }
         if (path === "/changes") {
-           if (noRoot) {
+            const held = holdListing && (!heldListingDirectory || heldListingDirectory === body.directory);
+            if (noRoot) {
              const value = { error: { code: "NO_OPENSPEC_ROOT", message: "No usable OpenSpec root", openspec: brokenRoot ? "present" : "absent" } };
              const finish = () => send(value, 404);
-             if (holdListing) pending.push(finish); else finish();
+              if (held) pending.push(finish); else finish();
              return;
            }
-           if (failNextListing) { failNextListing = false;
-             send({ error: { code: "CLI_UNAVAILABLE", message: "Cannot check listing" } }, 503); return; }
-           const launchedTree = workflowLinks && body.directory === startResult.worktree?.directory;
-           const finish = () => send({ directory: body.directory, root: body.directory === directory ? currentRoot : body.directory + "/openspec",
-            ...(launchedTree ? {planning: "fixture-worktree-planning"} : {}),
-            changes: body.directory === directory || launchedTree ? changes.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })) : [] });
-          if (holdListing) pending.push(finish); else finish();
+            const launchedTree = workflowLinks && body.directory === startResult.worktree?.directory;
+            const finish = () => {
+              if (failNextListing) {
+                failNextListing = false;
+                send({ error: { code: "CLI_UNAVAILABLE", message: "Cannot check listing" } }, 503);
+                return;
+              }
+              send({ directory: body.directory, root: body.directory === directory ? currentRoot : body.directory + "/openspec",
+                ...(launchedTree ? {planning: "fixture-worktree-planning"} : {}),
+                changes: body.directory === directory || launchedTree ? changes.map(({ id, completedTasks, totalTasks }) => ({ id, completedTasks, totalTasks })) : [] });
+            };
+            if (held && !failNextListing) pending.push(finish); else finish();
         }
         else if (path === "/summaries") {
           if (body.directory !== directory) { send({ root: body.directory + "/openspec", changes: [] }); return; }
@@ -827,25 +866,50 @@ function hostHtml(status = false) {
         return;
       }
       if (message.type === "workspace-read") {
-        window.__requests.push({path:message.type,body:message.payload});
         const query = message.payload;
+        const activeWorktreeSubscriptions = query.kind === "worktrees"
+          ? [...subscriptions.values()].filter(entry => entry.source === source && entry.query.kind === "worktrees").length
+          : 0;
+        window.__requests.push({path:message.type,body:query,activeWorktreeSubscriptions});
         const value = query.kind === "projects" ? {kind:"projects",state:"ready",projects} :
-           query.kind === "worktrees" ? {kind:"worktrees",projectId:query.projectId,state:"ready",worktrees} :
+           query.kind === "worktrees" ? worktreeSnapshot(query.projectId) :
            {kind:"sessions",projectId:query.projectId,state:"ready",coverage:[
              { directory: ready.directory, state: coverageState },
              ...(workflowLinks && startResult.worktree ? [{directory: startResult.worktree.directory, state: "ready"}] : []),
            ],sessions};
         if (holdWorkspaceReads) pendingWorkspaceReads.push(() => reply(
           query.kind === "projects" ? {kind:"projects",state:"ready",projects} :
-          query.kind === "worktrees" ? {kind:"worktrees",projectId:query.projectId,state:"ready",worktrees} :
+           query.kind === "worktrees" ? worktreeSnapshot(query.projectId) :
           {kind:"sessions",projectId:query.projectId,state:"ready",coverage:[{directory:ready.directory,state:coverageState}],sessions}));
         else if (holdProjectReads && query.kind === "projects") pendingProjectReads.push(()=>reply(value));
         else reply(value);
         return;
       }
       if (message.type === "workspace-subscribe") {
-        subscriptions.set(message.payload.subscriptionId, source);
-        reply(); return;
+        const { subscriptionId, query } = message.payload;
+        const active = [...subscriptions.values()].filter(entry => entry.source === source).length;
+        const refused = active >= 32;
+        __workspaceSubscriptions.push({ subscriptionId, query, active, refused });
+        if (refused) {
+          source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result",
+            id: message.id, ok: false, code: "HOST_REJECTED", error: "Workspace subscription limit reached" }, "*");
+          return;
+        }
+        subscriptions.set(subscriptionId, { source, query });
+        if (query.kind === "worktrees" && __snapshotBeforeWorktreeAck) {
+          if (worktreesReady) {
+            publishWorktrees(source, subscriptionId, query.projectId);
+            reply();
+          } else pendingWorktreeAcks.push(reject => {
+            if (reject) source.postMessage({ channel: "openchamber.sdk", v: 1, type: "result",
+              id: message.id, ok: false, code: "HOST_REJECTED", error: "Worktree subscription rejected" }, "*");
+            else reply();
+          });
+          return;
+        }
+        reply();
+        if (query.kind === "worktrees" && worktreesReady) publishWorktrees(source, subscriptionId, query.projectId);
+        return;
       }
       if (message.type === "workspace-unsubscribe") {
         subscriptions.delete(message.payload.subscriptionId);
@@ -897,7 +961,7 @@ function hostHtml(status = false) {
             const frame = document.querySelector("#status");
             if (frame) {
               const owner = frame.contentWindow;
-              window.__phoneDisposedSubscriptions = [...subscriptions].filter(([, source]) => source === owner).map(([id]) => id);
+              window.__phoneDisposedSubscriptions = [...subscriptions].filter(([, { source }]) => source === owner).map(([id]) => id);
               disposedGuests.add(owner);
               guests.delete(owner);
               frame.remove();
@@ -9096,6 +9160,103 @@ test("detail compact controls retain footer utilities and focus across themes, r
   });
 });
 
+for (const outcome of ["held", "per-change failure", "batch failure"])
+  test(`planning replacement discards old labels with ${outcome} summaries`, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}/?hold-summary`);
+      const panel = page.frameLocator("#panel");
+      const card = panel.getByRole("button", { name: "first-change", exact: true });
+      const detail = panel.locator(".detail");
+      const refreshDetail = detail.getByRole("button", { name: "Refresh", exact: true });
+      const refresh = panel.getByRole("button", { name: "Refresh", exact: true });
+      const search = panel.getByRole("searchbox", { name: "Search changes" });
+      const oldLabel = detail.getByRole("button", { name: "Remove old-label", exact: true });
+      const metadataWrites = () =>
+        page.evaluate(() => __requests.filter((r) => r.path === "/metadata").map((r) => r.body));
+      const addLabel = async () => {
+        const box = detail.locator(".metadata-label-box");
+        await box.click({
+          position: { x: (await box.evaluate((node) => node.clientWidth)) - 4, y: 4 },
+        });
+        const input = detail.getByRole("textbox", { name: "Add label", exact: true });
+        await input.fill("added-label");
+        await input.press("Enter");
+        await detail.getByRole("textbox", { name: "Goal", exact: true }).focus();
+        await page.waitForFunction(() => __completed.includes("/metadata"));
+      };
+
+      await page.waitForFunction(() => __requests.some((r) => r.path === "/summaries"));
+      await page.evaluate(() => {
+        __areas("first-change", ["old-label"]);
+        __releaseSummaries();
+      });
+      await search.fill("first");
+      await card.click();
+      await oldLabel.waitFor();
+      // Let Refresh start before replacement can make an old detail read close the Change.
+      await page.evaluate(() => __holdListing());
+      await refreshDetail.click();
+      await page.waitForFunction(
+        () => __requests.filter((r) => r.path === "/changes").length === 2,
+      );
+      await page.evaluate((outcome) => {
+        __planning("replacement", { "first-change": ["new-label"] });
+        if (outcome === "held") __holdSummaries();
+        if (outcome === "per-change failure") __failSummary();
+        if (outcome === "batch failure") __batchReply("failure");
+        __releaseListing();
+      }, outcome);
+      await page.waitForFunction(
+        ({ directory, root }) =>
+          __requests.some(
+            (r) =>
+              r.path === "/summaries" &&
+              r.body.directory === directory &&
+              r.body.expectedRoot === root &&
+              r.body.expectedPlanning === "replacement",
+          ),
+        { directory, root },
+      );
+      if (outcome !== "held")
+        await page.waitForFunction(
+          (message) =>
+            __requests.some((r) => r.path === "toast" && r.body.message.includes(message)),
+          outcome === "per-change failure" ? "first-change could not be read" : "Batch read failed",
+        );
+
+      if (await oldLabel.isVisible()) await addLabel();
+      assert.deepEqual(
+        await metadataWrites(),
+        [],
+        "the old labels cannot be saved to replacement planning",
+      );
+      assert.equal(await detail.isVisible(), false);
+      assert.equal(await search.isVisible(), true, "returns to Board");
+      assert.equal(await card.count(), 0, "no retained same-ID card");
+      assert.equal(await search.inputValue(), "first");
+
+      if (outcome === "held") await page.evaluate(() => __releaseSummaries());
+      else await refresh.click();
+      await card.waitFor();
+      assert.equal(await detail.isVisible(), false, "a fresh summary does not reopen the Change");
+      await card.click();
+      await detail.getByRole("button", { name: "Remove new-label", exact: true }).waitFor();
+      assert.equal(await oldLabel.count(), 0);
+      await addLabel();
+      assert.deepEqual(await metadataWrites(), [
+        {
+          directory,
+          expectedRoot: root,
+          expectedPlanning: "replacement",
+          change: "first-change",
+          field: "labels",
+          value: ["new-label", "added-label"],
+        },
+      ]);
+    });
+  });
+
 for (const surface of ["card", "detail"])
   test(`${surface} More retains launch guards for stale stages, contexts, removals and pending actions`, async () => {
     await withPanel(async (browser, url) => {
@@ -10497,6 +10658,216 @@ test("current-chat workflow tracks after accepted composition and retains the li
   });
 });
 
+test(
+  "Work Status discovers the last worktree owner across 105 loading projects and releases discovery subscriptions",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      for (const [exactRoot, snapshotBeforeAck] of [
+        [true, false],
+        [false, false],
+        [false, true],
+      ]) {
+        const page = await browser.newPage();
+        await page.goto(
+          `${url}?status&hold-ready${snapshotBeforeAck ? "&snapshot-before-worktree-ack" : ""}`,
+        );
+        await page.waitForFunction(() => typeof window.__releaseReady === "function");
+        const session = {
+          id: "fixture-session",
+          title: "Fixture",
+          projectId: "origin-project",
+          directory,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+          archivedAt: null,
+          worktree: null,
+          activity: "idle",
+          outcome: null,
+          items: ["first-change"],
+        };
+        const projects = Array.from({ length: 105 }, (_, index) => ({
+          id: index === 104 ? session.projectId : `project-${index}`,
+          name: `Project ${index}`,
+          directory: index === 104 && exactRoot ? directory : `/projects/project-${index}`,
+        }));
+        await page.evaluate(
+          ({ projects, session }) => {
+            __projects(projects);
+            __worktreeSnapshots(
+              Object.fromEntries(
+                projects.map(({ id }) => [
+                  id,
+                  {
+                    state: "loading",
+                    worktrees:
+                      id === session.projectId
+                        ? [{ directory, name: "selected", branch: "selected", status: "ready" }]
+                        : [],
+                  },
+                ]),
+              ),
+            );
+            __sessions([session]);
+            __releaseReady();
+          },
+          { projects, session },
+        );
+        if (!exactRoot) {
+          await page.waitForFunction(() => {
+            const reads = __requests.filter(
+              ({ path, body }) => path === "workspace-read" && body.kind === "worktrees",
+            );
+            // Keep the accepted subscriptions loading until the first serial request, or until
+            // the old parallel fan-out has tried every subscription against the cap.
+            return (
+              (reads.length === 1 && __workspaceSubscriptions.length === 1) ||
+              __workspaceSubscriptions.length === 105
+            );
+          });
+          const refusals = await page.evaluate(
+            () => __workspaceSubscriptions.filter(({ refused }) => refused).length,
+          );
+          assert.equal(refusals, 0, "the host refused worktree subscriptions");
+          await page.evaluate(() => {
+            __releaseWorktreeSnapshots();
+            __releaseWorktreeAcks();
+          });
+        }
+
+        const row = page.frameLocator("#status").locator('article[data-change="first-change"]');
+        await row
+          .getByRole("button", { name: "Apply", exact: true })
+          .locator(":scope:enabled")
+          .waitFor();
+        const state = await page.evaluate(() => ({
+          worktreeReads: __requests
+            .filter(({ path, body }) => path === "workspace-read" && body.kind === "worktrees")
+            .map(({ body, activeWorktreeSubscriptions }) => [
+              body.projectId,
+              activeWorktreeSubscriptions,
+            ]),
+          worktreeSubscriptions: __workspaceSubscriptions.filter(
+            ({ query }) => query.kind === "worktrees",
+          ),
+          sessions: __workspaceSubscriptions.filter(({ query }) => query.kind === "sessions"),
+          active: __subscriptionIds(),
+        }));
+        const inspected = exactRoot ? [] : projects.map(({ id }) => id);
+        assert.equal(
+          state.worktreeReads.filter(([, active]) => active !== 0).length,
+          0,
+          "each discovery read must wait for the previous unsubscribe",
+        );
+        assert.deepEqual(
+          state.worktreeReads.map(([id]) => id),
+          inspected,
+        );
+        assert.deepEqual(
+          state.worktreeSubscriptions.map(({ query, active, refused }) => [
+            query.projectId,
+            active,
+            refused,
+          ]),
+          inspected.map((id) => [id, 0, false]),
+        );
+        assert.equal(state.sessions.length, 1);
+        assert.equal(state.sessions[0].query.projectId, session.projectId);
+        assert.deepEqual(state.active, [state.sessions[0].subscriptionId]);
+
+        await page.evaluate(
+          (session) => __sessions([{ ...session, activity: "running" }]),
+          session,
+        );
+        await row.getByRole("img", { name: "Running", exact: true }).waitFor();
+        await page.close();
+      }
+    });
+  },
+);
+
+test("workflow discovery refuses late ambiguity, failed worktree reads and failed subscriptions", async () => {
+  await withPanel(async (browser, url) => {
+    const page = await browser.newPage();
+    await page.clock.install();
+    await page.goto(url);
+    const card = page
+      .frameLocator("#panel")
+      .locator(".change-card")
+      .filter({ hasText: "first-change" });
+    const trigger = card.getByRole("button", { name: "Run Apply in", exact: true });
+    await trigger.waitFor();
+    await page.evaluate(() => {
+      __projects([
+        { id: "origin-project", directory: "/projects/first", name: "First" },
+        { id: "later-project", directory: "/projects/later", name: "Later" },
+      ]);
+    });
+    for (const [state, destination, message, ack] of [
+      ["ready", "New chat", "Cannot identify the originating registered project"],
+      ["error", "New worktree", "Host workspace inspection failed"],
+      ["loading", "New chat", "Host workspace inspection timed out"],
+      ["loading", "New chat", "Host workspace inspection timed out", "pending"],
+      ["loading", "New chat", "Worktree subscription rejected", "rejected"],
+    ]) {
+      const { requestCount, subscriptionCount } = await page.evaluate(
+        ({ state, ack }) => {
+          const match = { directory, name: "selected", branch: "selected", status: "ready" };
+          __snapshotBeforeWorktreeAck = !!ack;
+          __worktreeSnapshots({
+            "origin-project": { worktrees: [match], state: "ready" },
+            "later-project": { worktrees: [match], state },
+          });
+          return {
+            requestCount: __requests.length,
+            subscriptionCount: __workspaceSubscriptions.length,
+          };
+        },
+        { state, ack },
+      );
+      await trigger.click();
+      await page
+        .frameLocator("#action-popover")
+        .getByRole("menuitem", { name: destination, exact: true })
+        .click();
+      if (state === "loading") {
+        await page.waitForFunction(
+          (count) =>
+            __workspaceSubscriptions
+              .slice(count)
+              .some(
+                ({ query }) => query.kind === "worktrees" && query.projectId === "later-project",
+              ),
+          subscriptionCount,
+        );
+        if (ack) await page.evaluate(() => __releaseWorktreeSnapshots());
+        if (ack === "rejected") await page.evaluate(() => __releaseWorktreeAcks(true));
+        else await page.clock.fastForward(20_001);
+      }
+      await page.waitForFunction(
+        ({ message, requestCount }) =>
+          __requests
+            .slice(requestCount)
+            .some(({ path, body }) => path === "toast" && body.message.includes(message)),
+        { message, requestCount },
+      );
+      if (ack === "pending") await page.evaluate(() => __releaseWorktreeAcks());
+      assert.equal(
+        await page.evaluate(() => __requests.some(({ path }) => path === "start-session")),
+        false,
+      );
+    }
+    await page.waitForFunction(() => {
+      const temporary = __workspaceSubscriptions.filter(({ query }) => query.kind === "worktrees");
+      return (
+        temporary.length === 3 &&
+        temporary.every(({ subscriptionId }) => !__subscriptionIds().includes(subscriptionId))
+      );
+    });
+  });
+});
+
 test("Work Status uses a separate fitted host popover for workflow destinations", async () => {
   await withPanel(async (browser, url) => {
     for (const hasTouch of [false, true]) {
@@ -10666,6 +11037,212 @@ test("Work Status uses a separate fitted host popover for workflow destinations"
     }
   });
 });
+
+for (const scenario of [
+  { name: "new chat", destination: "chat" },
+  { name: "new worktree", destination: "worktree" },
+  { name: "failed worktree send", destination: "worktree", sent: "failed" },
+  { name: "uncertain reply", destination: "chat", error: "HOST_REJECTED" },
+  {
+    name: "listing failure, failed send",
+    destination: "worktree",
+    sent: "failed",
+    listFailure: true,
+  },
+  {
+    name: "listing failure, uncertain reply",
+    destination: "chat",
+    error: "HOST_REJECTED",
+    listFailure: true,
+  },
+  { name: "listing failure, successful send", destination: "chat", listFailure: true },
+  {
+    name: "listing failure, successful send without link",
+    destination: "chat",
+    listFailure: true,
+    linkFailure: true,
+  },
+  { name: "replacement planning", destination: "chat", replacement: true },
+  { name: "scope loss in summaries", destination: "chat", scopeLoss: true },
+  { name: "chat A-B-A", destination: "chat", switchChat: true, error: "HOST_REJECTED" },
+  { name: "stale preflight", destination: "chat", preflight: true },
+]) {
+  test(`status launch during Refresh: ${scenario.name}`, { skip: workStatusDisabled }, async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status&workflow-links`);
+      const status = page.frameLocator("#status");
+      await status.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["first-change"],
+          },
+        ]),
+      );
+      const more = status.getByRole("button", { name: "More", exact: true });
+      await more.locator(":scope:enabled").waitFor();
+      const before = await page.evaluate(({ destination, sent, error, preflight, linkFailure }) => {
+        if (preflight) __holdListing(directory);
+        else __holdStart();
+        const worktree =
+          destination === "worktree"
+            ? {
+                directory: "/new-worktree",
+                name: "first-change",
+                branch: "first-change",
+                status: "ready",
+              }
+            : undefined;
+        __startResult({
+          sessionId: "launched-session",
+          directory: worktree?.directory ?? directory,
+          sent: sent ?? "sent",
+          linked: !linkFailure,
+          worktree,
+        });
+        if (error) __startError(error);
+        return __requests.length;
+      }, scenario);
+      const requests = () => page.evaluate((start) => __requests.slice(start), before);
+      const effects = async () =>
+        (await requests()).filter(({ path }) => path === "open-session" || path === "toast");
+      const nextFrame = () =>
+        page.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+      await page.waitForFunction(() => {
+        const frame = document.querySelector("#status");
+        const root = frame.contentDocument.querySelector("#root");
+        return frame.clientHeight === Math.ceil(root.getBoundingClientRect().height);
+      });
+      await nextFrame();
+      await more.press("Enter");
+      await page
+        .frameLocator("#action-popover")
+        .getByRole("menuitem", { name: `Apply in new ${scenario.destination}`, exact: true })
+        .click();
+      await page.waitForFunction(
+        ([start, path]) => __requests.slice(start).some((request) => request.path === path),
+        [before, scenario.preflight ? "/changes" : "start-session"],
+      );
+      await page.evaluate(() => __holdListing(directory));
+      await status.getByRole("button", { name: "Refresh", exact: true }).click();
+      await page.waitForFunction(
+        (start) =>
+          __requests
+            .slice(start)
+            .filter(({ path, body }) => path === "/changes" && body.directory === directory)
+            .length === 2,
+        before,
+      );
+      await status.locator('article[data-stale="true"]').waitFor();
+      await page.evaluate(({ preflight, replacement, scopeLoss, switchChat }) => {
+        if (replacement) __planning("replacement-planning");
+        if (scopeLoss) __batchReply("root");
+        if (switchChat) {
+          __session("other-session");
+          __session("fixture-session");
+        }
+        if (preflight) __releaseFile();
+        else __releaseStart();
+      }, scenario);
+      if (scenario.destination === "worktree")
+        await page.waitForFunction(
+          (start) => __requests.slice(start).some(({ path }) => path === "session-unlink"),
+          before,
+        );
+      await nextFrame();
+      assert.deepEqual(
+        await effects(),
+        [],
+        "the held Refresh has not confirmed the launch context",
+      );
+      await page.evaluate((listFailure) => {
+        if (listFailure) __failNextListing();
+        __releaseListing();
+      }, !!scenario.listFailure);
+      if (scenario.replacement)
+        await status.getByText("Nothing tracked", { exact: true }).waitFor();
+      else if (scenario.scopeLoss)
+        await page.waitForFunction(() =>
+          __requests.some(
+            ({ path, body }) => path === "toast" && /Root changed/.test(body.message),
+          ),
+        );
+      else if (scenario.listFailure)
+        await page.waitForFunction(() =>
+          __requests.some(
+            ({ path, body }) => path === "toast" && /Cannot check listing/.test(body.message),
+          ),
+        );
+      else await more.locator(":scope:enabled").waitFor();
+      await nextFrame();
+      const operations = await requests();
+      const launches = operations.filter(({ path }) => path === "start-session");
+      const listings = operations.filter(({ path }) => path === "/changes");
+      assert.equal(launches.length, scenario.preflight ? 0 : 1);
+      assert.equal(
+        listings.length,
+        2 + Number(scenario.destination === "worktree") + Number(!!scenario.switchChat),
+      );
+      assert.equal(
+        operations.filter(({ path }) => path === "/summaries").length,
+        scenario.replacement || scenario.listFailure ? 0 : 1,
+      );
+      const result = (await effects()).filter(
+        ({ path, body }) =>
+          path !== "toast" || !/Root changed|Cannot check listing/.test(body.message),
+      );
+      if (scenario.preflight || scenario.replacement || scenario.scopeLoss || scenario.switchChat)
+        assert.deepEqual(result, []);
+      else if (scenario.sent || scenario.error) {
+        assert.deepEqual(
+          result.map(({ path }) => path),
+          ["toast"],
+        );
+        const message = result[0].body.message;
+        assert.match(message, /Inspect .* before another attempt/i);
+        if (scenario.sent)
+          assert.match(
+            message,
+            /Session launched-session.*not confirmed \(failed\).*\/new-worktree/,
+          );
+        else assert.match(message, /launch outcome is uncertain/);
+      } else if (scenario.listFailure) {
+        assert.deepEqual(
+          result.map(({ path, body }) => [path, body.kind]),
+          [["toast", "info"]],
+        );
+        const message = result[0].body.message;
+        assert.match(message, /apply submitted in session launched-session\./);
+        assert.match(message, /could not check the change listing.*Open it from the session list/);
+        assert.equal(
+          message.includes("workflow reference could not be saved"),
+          !!scenario.linkFailure,
+        );
+      } else {
+        assert.deepEqual(
+          result.map(({ path, body }) => [path, body.sessionId]),
+          [["open-session", "launched-session"]],
+        );
+      }
+      await page.close();
+    });
+  });
+}
 
 test(
   "status entry themes before paint, sizes its frame and gates absent projects",
@@ -10864,6 +11441,252 @@ test(
         __session("replacement");
         __releaseListing();
       });
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+    });
+  },
+);
+
+test(
+  "status reconciles a newly created change tracked from the Board",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: [],
+          },
+        ]),
+      );
+      await section.getByRole("button", { name: "Open board", exact: true }).click();
+      const board = page.frameLocator("#board");
+      await board.getByRole("button", { name: "first-change", exact: true }).waitFor();
+      const beforeCreate = await page.evaluate(() => __surfaceReads.length);
+      const name = "created-after-status-mounted";
+      await board.getByRole("button", { name: "New change", exact: true }).click();
+      const dialog = board.getByRole("dialog", { name: "New change" });
+      await dialog.getByLabel("Change name", { exact: true }).fill(name);
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      const card = board
+        .locator(".change-card")
+        .filter({ has: board.getByRole("button", { name, exact: true }) });
+      const track = card.getByRole("button", { name: "Track in this chat", exact: true });
+      await track.locator(":scope:enabled").waitFor();
+      const { changes, end } = await page.evaluate(
+        (start) => ({
+          changes: __surfaceReads
+            .slice(start)
+            .filter(({ path }) => path === "/changes")
+            .map(({ frame }) => frame),
+          end: __surfaceReads.length,
+        }),
+        beforeCreate,
+      );
+      assert.deepEqual(changes, ["board"]);
+      await track.click();
+      await page.waitForFunction(() => sessions[0].items.length === 1);
+      const data = {
+        directory,
+        root,
+        planning: "fixture-planning",
+        change: name,
+        collection: "active",
+      };
+      const { persisted, linked, id } = await page.evaluate(
+        (data) => ({
+          persisted: sessions.find(({ id }) => id === "fixture-session").items,
+          linked: __requests.filter(({ path }) => path === "session-link").map(({ body }) => body),
+          id: trackingId(data),
+        }),
+        data,
+      );
+      const linkUrl = `https://openspec.dev/docs/quickstart#openchamber-change-v1-${id.split(":").at(-1)}`;
+      assert.deepEqual(persisted, [{ id, url: linkUrl, data }]);
+      assert.deepEqual(
+        linked.map(({ sessionId, id, url, data }) => ({ sessionId, id, url, data })),
+        [{ sessionId: "fixture-session", id, url: linkUrl, data }],
+      );
+      await section.getByRole("button", { name, exact: true }).locator(":scope:enabled").waitFor({
+        timeout: 3000,
+      });
+      const reads = await page.evaluate((start) => __surfaceReads.slice(start), end);
+      assert.deepEqual(
+        reads
+          .filter(({ path }) => path === "/changes")
+          .map(({ frame, body }) => [frame, body.expectedPlanning]),
+        [
+          ["board", "fixture-planning"], // Track preflight, not a Board reload.
+          ["status", undefined],
+        ],
+      );
+      assert.deepEqual(
+        reads
+          .filter(({ path }) => path === "/summaries")
+          .map(({ frame, body }) => [frame, body.changeIds]),
+        [["status", [name]]],
+      );
+      assert.equal(await section.locator("article").count(), 1);
+    });
+  },
+);
+
+test(
+  "status reconciles a first covered link missing from the held initial listing",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status&hold-initial-listing`);
+      const section = page.frameLocator("#status");
+      await page.waitForFunction(() =>
+        __surfaceReads.some(({ frame, path }) => frame === "status" && path === "/changes"),
+      );
+      await page.evaluate(() => {
+        // Send the old listing before creating and linking the change, in the same host turn.
+        __releaseListing();
+        __addChanges([
+          { id: "just-created", goal: "New change", completedTasks: 0, totalTasks: 1 },
+        ]);
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["just-created", "inactive-change"],
+          },
+        ]);
+      });
+      await section
+        .getByRole("button", { name: "just-created", exact: true })
+        .locator(":scope:enabled")
+        .waitFor({ timeout: 3000 });
+      assert.deepEqual(
+        await page.evaluate(() =>
+          __surfaceReads
+            .filter(({ frame }) => frame === "status")
+            .map(({ path, body }) => [path, body.changeIds]),
+        ),
+        [
+          ["/changes", undefined],
+          ["/changes", undefined],
+          ["/summaries", ["just-created"]],
+          ["/project/skills", undefined],
+        ],
+      );
+      assert.equal(await section.locator("article").count(), 1);
+    });
+  },
+);
+
+test(
+  "status reconciles an inactive exact link only once and ignores unrelated snapshots",
+  { skip: workStatusDisabled },
+  async () => {
+    await withPanel(async (browser, url) => {
+      const page = await browser.newPage();
+      await page.goto(`${url}?status`);
+      const section = page.frameLocator("#status");
+      await section.getByText("Nothing tracked", { exact: true }).waitFor();
+      const before = await page.evaluate(() => __surfaceReads.length);
+      await page.evaluate(() =>
+        __sessions([
+          {
+            id: "fixture-session",
+            title: "Fixture",
+            projectId: "origin-project",
+            directory,
+            parentId: null,
+            createdAt: 1,
+            updatedAt: 1,
+            archivedAt: null,
+            worktree: null,
+            activity: "idle",
+            outcome: null,
+            items: ["inactive-change"],
+          },
+        ]),
+      );
+      await page.waitForFunction(
+        (start) =>
+          __surfaceReads
+            .slice(start)
+            .some(({ frame, path }) => frame === "status" && path === "/changes"),
+        before,
+        { timeout: 3000 },
+      );
+      await section.locator('button[aria-label="Refresh"][aria-busy="false"]').waitFor();
+      for (const variant of ["repeat", "duplicate", "activity", "wrong-scope"]) {
+        await page.evaluate((variant) => {
+          const [session] = sessions;
+          const [inactive] = session.items;
+          const otherData = { ...inactive.data, change: "another-inactive-change" };
+          const exactOther = { id: trackingId(otherData), data: otherData };
+          if (variant === "repeat") __sessions(sessions);
+          if (variant === "duplicate") __sessions([{ ...session, items: [inactive, inactive] }]);
+          if (variant === "activity") __sessions([{ ...session, activity: "running" }]);
+          if (variant === "wrong-scope") {
+            const mismatches = [
+              { directory: "/tmp/other-checkout" },
+              { root: "/tmp/other-root" },
+              { planning: "other-planning" },
+              { collection: "archive" },
+              { kind: "project" },
+            ];
+            __sessions([
+              {
+                ...session,
+                items: [
+                  inactive,
+                  { ...exactOther, id: "wrong-identity" },
+                  ...mismatches.map((mismatch) => {
+                    const data = { ...otherData, ...mismatch };
+                    return { id: trackingId(data), data };
+                  }),
+                ],
+              },
+              { ...session, id: "other-session", items: [exactOther] },
+            ]);
+          }
+        }, variant);
+        await section
+          .locator("body")
+          .evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          );
+        assert.deepEqual(
+          await page.evaluate(
+            (start) => __surfaceReads.slice(start).map(({ path }) => path),
+            before,
+          ),
+          ["/changes"],
+          variant,
+        );
+        assert.equal(await section.locator("article").count(), 0, variant);
+      }
       await section.getByText("Nothing tracked", { exact: true }).waitFor();
     });
   },
@@ -11981,11 +12804,11 @@ test(
       await page.waitForFunction(
         () =>
           __disposedUnsubscribes > 0 &&
-          Array.from(subscriptions.values()).every((source) => !disposedGuests.has(source)),
+          Array.from(subscriptions.values()).every(({ source }) => !disposedGuests.has(source)),
       );
       assert.equal(
         await page.evaluate(() =>
-          Array.from(subscriptions.values()).every((source) => !disposedGuests.has(source)),
+          Array.from(subscriptions.values()).every(({ source }) => !disposedGuests.has(source)),
         ),
         true,
       );
@@ -14839,6 +15662,9 @@ test("planning replacement closes stale confirmations and refresh retains search
     await panel.getByRole("tab", { name: /Tasks · Written/ }).waitFor();
     await panel.getByRole("tab", { name: /Proposal · Written/ }).waitFor();
     await page.waitForFunction(() => __completed.filter((p) => p === "/document").length >= 4);
+    const listings = await page.evaluate(
+      () => __requests.filter((r) => r.path === "/changes").length,
+    );
     await page.evaluate(() => __planning("replacement"));
     await panel.getByRole("button", { name: "Delete change", exact: true }).click();
     await panel.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
@@ -14854,8 +15680,16 @@ test("planning replacement closes stale confirmations and refresh retains search
       1,
     );
     await panel.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    assert.equal(
+      await page.evaluate(() => __requests.filter((r) => r.path === "/changes").length),
+      listings,
+    );
     await panel.getByRole("button", { name: "Refresh", exact: true }).click();
-    await panel.getByRole("button", { name: "Back to changes", exact: true }).click();
+    await panel.locator(".board-shell").waitFor();
+    assert.equal(
+      await panel.getByRole("button", { name: "Back to changes", exact: true }).count(),
+      0,
+    );
     assert.equal(await panel.getByLabel("Search changes", { exact: true }).inputValue(), "first");
     await panel.getByRole("button", { name: "first-change", exact: true }).click();
     await page.waitForFunction(() =>

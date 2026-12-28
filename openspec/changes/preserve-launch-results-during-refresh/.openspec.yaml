@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-28
+goal: Preserve Work Status launch results during Refresh while guarding
+  navigation and feedback by originating scope.
+affected_areas: [bug, 1.6.0]

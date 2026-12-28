@@ -86,18 +86,22 @@ function covered(
   );
 }
 
-export function trackedChanges(
+export function trackedChangeIds(
   scope: BoardScope,
   snapshot: GuestSessionsSnapshot | null,
-  active: Set<string>,
-): string[] | null {
-  if (!scope.sessionId) return [];
+): Set<string> | null {
+  const ids = new Set<string>();
+  if (!scope.sessionId) return ids;
   if (!covered(scope, snapshot)) return null;
   const session = currentTrackedSession(scope, snapshot);
-  if (!session) return [];
-  return [...active].filter((id) =>
-    session.items.some((item) => matchesTrackingItem(scope, item, id)),
-  );
+  for (const item of session?.items ?? []) {
+    const data = item.data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+    const change = data.change;
+    if (typeof change === "string" && !ids.has(change) && matchesTrackingItem(scope, item, change))
+      ids.add(change);
+  }
+  return ids;
 }
 
 export async function changeTracking(

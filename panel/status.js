@@ -3142,26 +3142,33 @@ ${GUEST_UI_LOOK_CSS}`;
         "Host workspace inspection failed. Inspect worktrees and sessions before trying again."
       );
     let off;
-    let settled = false;
+    let finished = false;
     let timer;
     try {
       return await new Promise((resolve, reject) => {
+        let snapshot;
+        const complete = () => {
+          if (snapshot && off) resolve(snapshot);
+        };
         timer = setTimeout(() => {
-          settled = true;
           reject(new Error("Host workspace inspection timed out. No creation was requested."));
         }, 2e4);
         void subscribe((value) => {
-          if (value.state === "loading") return;
-          settled = true;
-          if (value.state === "ready") resolve(value);
-          else reject(new Error("Host workspace inspection failed."));
+          if (finished || snapshot || value.state === "loading") return;
+          if (value.state === "ready") {
+            snapshot = value;
+            complete();
+          } else reject(new Error("Host workspace inspection failed."));
         }).then((unsubscribe) => {
-          off = unsubscribe;
-          if (settled) off();
+          if (finished) unsubscribe();
+          else {
+            off = unsubscribe;
+            complete();
+          }
         }, reject);
       });
     } finally {
-      settled = true;
+      finished = true;
       clearTimeout(timer);
       off?.();
     }
@@ -3173,18 +3180,13 @@ ${GUEST_UI_LOOK_CSS}`;
     );
     const owners = projects.projects.filter((project) => project.directory === directory);
     if (!owners.length) {
-      const mappings = await Promise.all(
-        projects.projects.map(async (project) => ({
-          project,
-          trees: await ready(
-            () => host2.listWorktrees(project.id),
-            (listener) => host2.onWorktrees(project.id, listener)
-          )
-        }))
-      );
-      owners.push(
-        ...mappings.filter(({ trees }) => trees.worktrees.some((tree) => tree.directory === directory)).map(({ project }) => project)
-      );
+      for (const project of projects.projects) {
+        const trees = await ready(
+          () => host2.listWorktrees(project.id),
+          (listener) => host2.onWorktrees(project.id, listener)
+        );
+        if (trees.worktrees.some((tree) => tree.directory === directory)) owners.push(project);
+      }
     }
     if (owners.length !== 1)
       throw new Error(
@@ -3307,14 +3309,19 @@ ${GUEST_UI_LOOK_CSS}`;
   function covered(scope, snapshot) {
     return snapshot !== null && snapshot.projectId === scope.projectId && snapshot.coverage.find((item) => item.directory === scope.directory)?.state === "ready";
   }
-  function trackedChanges(scope, snapshot, active2) {
-    if (!scope.sessionId) return [];
+  function trackedChangeIds(scope, snapshot) {
+    const ids = /* @__PURE__ */ new Set();
+    if (!scope.sessionId) return ids;
     if (!covered(scope, snapshot)) return null;
     const session = currentTrackedSession(scope, snapshot);
-    if (!session) return [];
-    return [...active2].filter(
-      (id) => session.items.some((item) => matchesTrackingItem(scope, item, id))
-    );
+    for (const item of session?.items ?? []) {
+      const data = item.data;
+      if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+      const change = data.change;
+      if (typeof change === "string" && !ids.has(change) && matchesTrackingItem(scope, item, change))
+        ids.add(change);
+    }
+    return ids;
   }
   async function changeTracking(host2, client, notify, scope, change, link, current, canDispatch) {
     const action = link ? "track" : "untrack";
@@ -4319,7 +4326,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     void notify("success", "Workflow prompt prepared in the open composer.");
     return true;
   }
-  async function startWorkflow(host2, client, notify, scope, launch, current) {
+  async function startWorkflow(host2, client, notify, scope, launch, current, completion) {
     const { workflow, change, name, item, text, destination } = launch;
     let dispatched = false;
     let knownSession = null;
@@ -4341,6 +4348,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       knownSession = result.sessionId;
       const resource = result.worktree ? ` Worktree ${result.worktree.name} at ${result.worktree.directory} is retained.` : "";
       if (destination === "worktree" && result.sessionId && (!result.directory || !result.worktree || result.worktree.name !== name || result.worktree.directory !== result.directory)) {
+        if (completion) await completion.wait();
         if (current(true))
           await notify(
             "error",
@@ -4389,6 +4397,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           linkIssue = ` Could not finish tracking in the new worktree. ${caught instanceof Error ? caught.message : "Inspect its session links."}`;
         }
       }
+      if (completion) await completion.wait();
       if (!current(true)) return;
       if (!result.sessionId || result.sent !== "sent") {
         await notify(
@@ -4397,13 +4406,18 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
         return;
       }
-      if (linkIssue || !change)
+      const navigationIssue = completion && !completion.canNavigate() ? " Work Status could not check the change listing, so the session was not opened. Open it from the session list." : "";
+      if (linkIssue || navigationIssue || !change) {
         await notify(
-          linkIssue ? "info" : "success",
-          `${workflow} submitted in session ${result.sessionId}.${linkIssue}`
+          linkIssue || navigationIssue ? "info" : "success",
+          `${workflow} submitted in session ${result.sessionId}.${linkIssue}${navigationIssue}`
         );
-      if (current()) await host2.openSession(result.sessionId);
+        if (navigationIssue) return;
+        if (completion) await completion.wait();
+      }
+      if (completion ? completion.canNavigate() : current()) await host2.openSession(result.sessionId);
     } catch (caught) {
+      if (dispatched && completion) await completion.wait();
       if (!current(dispatched)) return;
       const refused = !knownSession && caught instanceof HostRequestError && ["NOT_GRANTED", "DISABLED", "NO_DIRECTORY"].includes(caught.code);
       await notify(
@@ -4414,6 +4428,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
   }
 
   // src/panel/status-controller.ts
+  function listedTrackedChanges(active2, links) {
+    return [...active2].filter((id) => links.has(id));
+  }
+  function lostScope(failure) {
+    return failure instanceof ServiceRequestError && ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
+  }
   function mountStatusController(host2, root2) {
     const client = createClient(host2);
     const notify = createNotifier(host2);
@@ -4432,12 +4452,14 @@ Check archival prerequisites, including verification and spec synchronisation; d
     let skills = null;
     let epoch = 0;
     let disposed2 = false;
-    let reading = false;
+    let reading;
+    let scopeConfirmed = false;
     let queued = false;
     let scheduled;
     let turnStarted = false;
     let ready2 = false;
     let waitingCoverage = false;
+    let coveredLinks = null;
     let error = "";
     let selected = [];
     let rows = [];
@@ -4530,7 +4552,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       if (!captured) return;
       const generation = epoch;
       const [workflow, destination] = intent.split(":");
-      const currentAction = () => current(captured, generation) && !!activeRow(change.id) && rows.some((row) => row.id === change.id && row.change?.stage === change.stage) && !!skills && stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) && workflowDestinations(workflow).includes(destination);
+      const currentAction = (dispatched = false) => current(captured, generation) && (dispatched || !!activeRow(change.id) && rows.some((row) => row.id === change.id && row.change?.stage === change.stage) && !!skills && stageWorkflows(change.stage, availableWorkflows(skills)).includes(workflow) && workflowDestinations(workflow).includes(destination));
       const key = JSON.stringify([generation, change.id]);
       if (pending.has(key) || !currentAction()) return;
       pending.add(key);
@@ -4570,7 +4592,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
             },
             text: actionPrompt(change, workflow)
           },
-          currentAction
+          currentAction,
+          {
+            wait: () => current(captured, generation) ? reading?.settled : void 0,
+            canNavigate: () => current(captured, generation) && scopeConfirmed
+          }
         );
       } finally {
         pending.delete(key);
@@ -4640,7 +4666,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
           const live = ready2 && row.live;
           element.dataset.stale = String(!live);
           open.update({ disabled: !live });
-          lastKnown.hidden = live || reading;
+          lastKnown.hidden = live || !!reading;
           const captured = scope;
           const session = captured && currentTrackedSession(captured, snapshot);
           const state = session ? activityState(session) ?? (session.activity === "idle" ? "idle" : "unknown") : "unknown";
@@ -4698,7 +4724,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       }
       create.handle.update({ disabled: !scope || !ready2 });
       board.handle.update({ disabled: !directory });
-      refresh.handle.update({ disabled: !directory, loading: reading });
+      refresh.handle.update({ disabled: !directory, loading: !!reading });
       for (const [id, item] of mounted2)
         if (!rows.some((row) => row.id === id)) {
           if (item.element.contains(document.activeElement)) board.node.focus();
@@ -4733,7 +4759,12 @@ Check archival prerequisites, including verification and spec synchronisation; d
       const generation = epoch;
       const capturedDirectory = directory;
       const valid = () => !disposed2 && epoch === generation;
-      reading = true;
+      let finish;
+      const settled = new Promise((resolve) => {
+        finish = resolve;
+      });
+      reading = { settled, finish };
+      scopeConfirmed = false;
       error = "";
       ready2 = false;
       rows = rows.map((row) => ({ ...row, live: false }));
@@ -4747,9 +4778,11 @@ Check archival prerequisites, including verification and spec synchronisation; d
         if (previousListing === null || previousListing && (previousListing.directory !== next.directory || previousListing.root !== next.root || previousListing.planning !== next.planning)) {
           empty.hidden = true;
           scope = null;
+          finish();
           rows = [];
           selected = [];
           waitingCoverage = false;
+          coveredLinks = null;
         }
         rows = rows.filter((row) => active2.has(row.id));
         selected = selected.filter((id) => active2.has(id));
@@ -4765,20 +4798,23 @@ Check archival prerequisites, including verification and spec synchronisation; d
             snapshot = value;
             snapshotVersion++;
             if (scope) {
-              const names3 = trackedChanges(
-                scope,
-                snapshot,
-                new Set((listing?.changes ?? []).map((item) => item.id))
-              );
-              if (names3 === null) {
+              const links2 = trackedChangeIds(scope, snapshot);
+              if (links2 === null) {
                 waitingCoverage = true;
                 ready2 = false;
                 rows = rows.map((row) => ({ ...row, live: false }));
                 reportMetadata();
-              } else if (waitingCoverage || names3.join("\0") !== selected.join("\0")) {
-                waitingCoverage = false;
-                rows = rows.filter((row) => names3.includes(row.id));
-                queueRead();
+              } else {
+                const active3 = new Set((listing?.changes ?? []).map((item) => item.id));
+                const names3 = listedTrackedChanges(active3, links2);
+                const previous = coveredLinks;
+                const addedMissingLink = previous !== null && [...links2].some((id) => !active3.has(id) && !previous.has(id));
+                coveredLinks = links2;
+                if (waitingCoverage || addedMissingLink || names3.join("\0") !== selected.join("\0")) {
+                  waitingCoverage = false;
+                  rows = rows.filter((row) => names3.includes(row.id));
+                  queueRead();
+                }
               }
             }
             render();
@@ -4806,19 +4842,27 @@ Check archival prerequisites, including verification and spec synchronisation; d
           scope = identity;
           rows = [];
           selected = [];
+          coveredLinks = null;
         }
         const captured = scope;
-        const names2 = trackedChanges(captured, snapshot, active2);
-        waitingCoverage = names2 === null;
-        if (names2 === null) {
+        scopeConfirmed = true;
+        const links = trackedChangeIds(captured, snapshot);
+        waitingCoverage = links === null;
+        if (links === null) {
           reportMetadata();
           return;
         }
+        if (coveredLinks === null && [...links].some((id) => !active2.has(id))) queueRead();
+        coveredLinks = links;
+        const names2 = listedTrackedChanges(active2, links);
         selected = names2;
         rows = rows.filter((row) => selected.includes(row.id));
         const restored = await cache.restore(captured, device2);
         if (!current(captured, generation)) return;
-        const matches = () => trackedChanges(captured, snapshot, active2)?.join("\0") === names2.join("\0");
+        const matches = () => {
+          const latest = trackedChangeIds(captured, snapshot);
+          return latest !== null && listedTrackedChanges(active2, latest).join("\0") === names2.join("\0");
+        };
         if (!matches()) {
           queued = true;
           return;
@@ -4830,16 +4874,16 @@ Check archival prerequisites, including verification and spec synchronisation; d
             client.skills(captured)
           ]);
           if (!current(captured, generation)) return;
+          if (summaries.status === "rejected" && lostScope(summaries.reason)) throw summaries.reason;
+          if (profile.status === "rejected" && lostScope(profile.reason)) throw profile.reason;
           if (!matches()) {
             queued = true;
             return;
           }
           if (summaries.status === "rejected") {
-            const failure = summaries.reason;
-            const scopeLost = failure instanceof ServiceRequestError && ["ROOT_CHANGED", "PLANNING_CHANGED", "NO_OPENSPEC_ROOT"].includes(failure.code);
-            if (!rows.length && restored && !scopeLost)
+            if (!rows.length && restored)
               rows = restored.filter((row) => names2.includes(row.id)).map((row) => ({ ...row, live: false, unavailable: true }));
-            throw failure;
+            throw summaries.reason;
           }
           skills = profile.status === "fulfilled" ? profile.value : null;
           if (!skills)
@@ -4871,12 +4915,13 @@ Check archival prerequisites, including verification and spec synchronisation; d
         );
       } catch (caught) {
         if (valid()) {
+          if (lostScope(caught)) scope = null;
           if (caught instanceof ServiceRequestError && caught.code === "NO_OPENSPEC_ROOT" && caught.openspec === "absent") {
-            scope = null;
             listing = null;
             rows = [];
             selected = [];
             waitingCoverage = false;
+            coveredLinks = null;
             ready2 = true;
           } else {
             error = caught instanceof Error ? caught.message : "Could not read OpenSpec progress.";
@@ -4886,7 +4931,8 @@ Check archival prerequisites, including verification and spec synchronisation; d
           }
         }
       } finally {
-        reading = false;
+        reading = void 0;
+        finish();
         if (valid()) render();
         if (queued) {
           queued = false;
@@ -4897,6 +4943,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     function context(nextDirectory, nextSession) {
       if (directory === nextDirectory && sessionId === nextSession) return;
       epoch++;
+      reading?.finish();
       directory = nextDirectory;
       sessionId = nextSession;
       scope = null;
@@ -4910,6 +4957,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
       selected = [];
       ready2 = false;
       waitingCoverage = false;
+      coveredLinks = null;
       error = "";
       turnStarted = false;
       empty.hidden = true;
@@ -4940,6 +4988,7 @@ Check archival prerequisites, including verification and spec synchronisation; d
     return () => {
       disposed2 = true;
       epoch++;
+      reading?.finish();
       clearTimeout(scheduled);
       offReady();
       offDirectory();

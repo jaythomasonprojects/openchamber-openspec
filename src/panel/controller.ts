@@ -151,6 +151,35 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     sessionGeneration++;
   }
 
+  function clearPlanningData() {
+    changes = [];
+    staleIds = new Set();
+    unavailableIds = new Set();
+    failures = [];
+    listedCount = completedTasks = totalTasks = pendingSummaries = 0;
+    settled = false;
+    selectedChange = null;
+    selectedArchived = false;
+    archivedUnavailable = new Set();
+    archivedDetailError = null;
+    archived = [];
+    archiveError = null;
+    archiveRead++;
+    skills = null;
+    skillsRead++;
+    skillsError = null;
+    planningRoot = "";
+    projectOpen = false;
+    projectSelection++;
+    selectedArtifact = "";
+    activeView = "document";
+    taskState = null;
+    files = new Map();
+    selection++;
+    detailOpening++;
+    readGeneration++;
+  }
+
   function invalidate() {
     refreshedAt.clear();
     boardRefreshedAt = null;
@@ -166,33 +195,10 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
     activity.setScope(null);
     collapse.reset();
     resources.setContext(null);
-    changes = [];
-    staleIds = new Set();
-    unavailableIds = new Set();
-    failures = [];
-    listedCount = completedTasks = totalTasks = pendingSummaries = 0;
-    loading = settled = false;
-    selectedChange = null;
-    selectedArchived = false;
-    archivedUnavailable = new Set();
-    archivedDetailError = null;
-    archived = [];
-    archiveError = null;
-    archiveRead++;
-    skills = null;
-    skillsRead++;
-    skillsError = null;
-    planningRoot = "";
-    projectOpen = false;
-    projectSelection++;
+    clearPlanningData();
+    loading = false;
     canSetup = false;
     setupError = null;
-    selectedArtifact = "";
-    taskState = null;
-    files = new Map();
-    selection++;
-    detailOpening++;
-    readGeneration++;
     search = "";
     labelFilter = { condition: "contains", selected: [] };
     errorMessage = null;
@@ -254,11 +260,9 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
           boardRefreshedAt = null;
         }
         const planningReplaced = !!scope && scope.planning !== listing.planning;
-        const closedProject = projectOpen && planningReplaced;
-        if (planningReplaced) {
-          projectOpen = false;
-          projectSelection++;
-        }
+        const closedProject = planningReplaced && projectOpen;
+        const closedDetail = planningReplaced && !!selectedChange;
+        if (planningReplaced) clearPlanningData();
         scope =
           scope?.root === listing.root && scope.planning === listing.planning
             ? scope
@@ -269,6 +273,17 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         setupError = null;
         resources.setContext(current);
         activity.setScope(current);
+        if (planningReplaced) {
+          render();
+          if (closedProject || closedDetail) {
+            boardView.scrollTop = boardScroll;
+            queueMicrotask(() => {
+              if (closedProject)
+                appRoot.querySelector<HTMLButtonElement>(".heading h1 button")?.focus();
+              else focusBoard();
+            });
+          }
+        }
         if (contextChanged) {
           let projectId = current.directory;
           try {
@@ -302,12 +317,6 @@ export function mountController(host: HostClient, appRoot: HTMLElement): () => v
         pendingSummaries = listedCount;
         settled = true;
         render();
-        if (closedProject) {
-          boardView.scrollTop = boardScroll;
-          queueMicrotask(() =>
-            appRoot.querySelector<HTMLButtonElement>(".heading h1 button")?.focus(),
-          );
-        }
         const summaries = await client.summaries(current, listing.changes);
         if (epoch !== startingEpoch || scope !== current || operation !== boardOperation) return;
         for (const entry of summaries) {
